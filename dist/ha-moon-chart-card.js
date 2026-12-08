@@ -21,7 +21,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.7.0";
+} from "./ha-moon-common.js?v=1.7.1";
 
 const DEFAULTS = {
   span: "today",
@@ -535,7 +535,7 @@ class HaMoonChartCard extends MoonCardBase {
       svg += `<g class="bar-g" data-i="${i}"><line class="hover-line" x1="${cx(i).toFixed(1)}" x2="${cx(i).toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
       for (const sh of shapes) {
         const v = b.out[sh.s.entity].vals[i];
-        if (v != null) svg += `<circle class="hover-dot" cx="${cx(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" style="fill:${sh.col}"/>`;
+        if (v != null) svg += `<circle class="hover-dot" cx="${cx(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${(4.5 + Math.max(0.5, Math.min(8, Number(sh.s.stroke_width) || 2)) / 2).toFixed(1)}" style="fill:${sh.col}"/>`;
       }
       svg += `</g>`;
     }
@@ -604,7 +604,7 @@ const STYLE = `
   .baseline { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-width: 1; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .end-dot { fill: var(--card-background-color, #fff); stroke-width: 2.5; }
-  .hover-dot { opacity: 0; stroke: var(--card-background-color, #fff); stroke-width: 1.5; }
+  .hover-dot { opacity: 0; stroke: var(--card-background-color, #fff); stroke-width: 2; }
   .bar-g.active .hover-dot { opacity: 1; }
   .tt-dot { background: var(--c); border: none; }
 `;

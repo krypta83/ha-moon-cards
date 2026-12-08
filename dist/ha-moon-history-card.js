@@ -12,7 +12,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
-} from "./ha-moon-common.js?v=1.7.0";
+} from "./ha-moon-common.js?v=1.7.1";
 
 const DEFAULTS = {
   days: 10,
@@ -183,7 +183,7 @@ class HaMoonHistoryCard extends MoonCardBase {
     this._ensureCard(
       STYLE,
       `${HEADER_HTML}
-      <div class="chart"><div class="plot"></div><div class="tooltip" hidden></div></div>
+      <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
       <div class="footer">${statHtml("total")}<div class="divider"></div>${statHtml("avg")}</div>`
     );
     const root = this.shadowRoot;
@@ -213,6 +213,13 @@ class HaMoonHistoryCard extends MoonCardBase {
 
   get _tooltipEnabled() {
     return ["tooltip", "both"].includes(this._config?.value_display);
+  }
+  get _hoverEnabled() {
+    return true;
+  }
+  _onHover(i) {
+    if (this._tooltipEnabled) this._showTooltip(i);
+    else this._setActive(i);
   }
 
   _showTooltip(i) {
@@ -291,12 +298,10 @@ class HaMoonHistoryCard extends MoonCardBase {
         svg += `<text class="val fade" x="${cx.toFixed(1)}" y="${(top - 5).toFixed(1)}" text-anchor="middle" style="--i:${i};font-size:${fontSize + 1}px">${this._fmt(d.value)}</text>`;
       svg += `</g>`;
     });
-    if (this._tooltipEnabled) {
-      data.forEach((d, i) => {
-        if (d.value == null) return;
-        svg += `<rect class="hit" data-i="${i}" x="${(padL + slot * i).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}"/>`;
-      });
-    }
+    data.forEach((d, i) => {
+      if (d.value == null) return;
+      svg += `<rect class="hit" data-i="${i}" x="${(padL + slot * i).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}"/>`;
+    });
     svg += `</svg>`;
     el.innerHTML = svg;
   }

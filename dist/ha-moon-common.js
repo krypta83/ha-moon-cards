@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.7.0";
+export const VERSION = "1.7.1";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -195,6 +195,10 @@ export const BASE_STYLE = `
   .hit { fill: transparent; }
   .hover-line { stroke: var(--secondary-text-color); stroke-dasharray: 4 3; stroke-width: 1; opacity: 0; }
   .bar-g.active .hover-line { opacity: .6; }
+  /* Balkenkarten: beim Hovern andere Balken abschwächen */
+  .bars .bar-g { transition: opacity .2s ease; }
+  .bars svg.hovering .bar-g:not(.active) { opacity: .3; }
+  .bars .hit { cursor: crosshair; }
   .xtick, .ytick, .axis-title { fill: var(--primary-text-color); font-size: 11px; opacity: .85; }
   .tooltip {
     position: absolute; z-index: 2; pointer-events: none;
@@ -520,7 +524,7 @@ export class MoonCardBase extends HTMLElement {
     // Tooltip über unsichtbare Trefferflächen (.hit[data-i])
     if (!chart) return;
     const show = (ev) => {
-      if (!this._tooltipEnabled) return;
+      if (!this._hoverEnabled) return;
       const hit = ev.composedPath().find((n) => n.classList?.contains("hit"));
       if (!hit) return this._onHoverEnd();
       const i = Number(hit.dataset.i);
@@ -541,6 +545,10 @@ export class MoonCardBase extends HTMLElement {
   get _tooltipEnabled() {
     return true;
   }
+  /** Trefferflächen reagieren auf Hover (Standard: wenn Tooltip/Hover-Werte aktiv) */
+  get _hoverEnabled() {
+    return this._tooltipEnabled;
+  }
   _showTooltip() {}
 
   /** Hover über Abschnitt i – Standard: Tooltip; Unterklassen ergänzen Hover-Werte */
@@ -559,7 +567,9 @@ export class MoonCardBase extends HTMLElement {
   _setActive(i) {
     const root = this.shadowRoot;
     root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
-    root.querySelector(`.bar-g[data-i="${i}"]`)?.classList.add("active");
+    const g = i == null ? null : root.querySelector(`.bar-g[data-i="${i}"]`);
+    g?.classList.add("active");
+    root.querySelector(".plot svg")?.classList.toggle("hovering", !!g);
   }
 
   /** Positioniert den Tooltip über Punkt (x, y) in SVG-Koordinaten */
@@ -571,8 +581,7 @@ export class MoonCardBase extends HTMLElement {
     if (!chart || !svgEl || !tt) return;
     tt.innerHTML = html;
     tt.hidden = false;
-    root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
-    root.querySelector(`.bar-g[data-i="${i}"]`)?.classList.add("active");
+    this._setActive(i);
     const cr = chart.getBoundingClientRect();
     const sr = svgEl.getBoundingClientRect();
     const cx = sr.left - cr.left + x;
@@ -588,7 +597,7 @@ export class MoonCardBase extends HTMLElement {
     const tt = root.querySelector(".tooltip");
     if (tt) tt.hidden = true;
     this._hoverIndex = null;
-    root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
+    this._setActive(null);
   }
 }
 

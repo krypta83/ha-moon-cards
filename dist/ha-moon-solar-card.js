@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.7.0";
+} from "./ha-moon-common.js?v=1.7.1";
 
 const DEFAULTS = {
   icon: "",
@@ -272,7 +272,7 @@ class HaMoonSolarCard extends MoonCardBase {
           <div class="kpi-value forecast-value"></div>
         </div>
       </div>
-      <div class="chart"><div class="plot"></div><div class="tooltip" hidden></div></div>
+      <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
       <div class="footer stacked">
         ${statHtml("peak", false)}<div class="divider"></div>${statHtml("peaktime", false)}<div class="divider"></div>${statHtml("sun", false)}
       </div>`
