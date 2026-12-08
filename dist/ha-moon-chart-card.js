@@ -7,6 +7,8 @@
  * title: Aktuell
  * span: today            # today | today+tomorrow | yesterday+today | 24h | 48h
  * chart: classic         # classic (geglättet) | line | step
+ * show_tooltip: true     # Tooltip beim Überfahren
+ * hover_readouts: true   # Legende zeigt beim Überfahren die Werte des Zeitpunkts
  * series:
  *   - entity: sensor.pv_power
  *     color: solar
@@ -19,7 +21,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.6.0";
+} from "./ha-moon-common.js?v=1.7.0";
 
 const DEFAULTS = {
   span: "today",
@@ -29,6 +31,8 @@ const DEFAULTS = {
   readouts: true,
   show_axis: true,
   chart_height: 140,
+  show_tooltip: true,
+  hover_readouts: true,
 };
 
 // Bedeutungsfarben wie im Energie-Dashboard, sonst HA-Farben oder eigene CSS-Farben
@@ -372,10 +376,37 @@ class HaMoonChartCard extends MoonCardBase {
     return `${this._fmt(v, s.decimals ?? this._config.decimals ?? 0)}${unit ? ` ${unit}` : ""}`;
   }
 
-  _renderLegend() {
+  /** Nachkommastellen: Serie → Karte → Anzeigegenauigkeit der Entität → 0 */
+  _dec(s) {
+    return s.decimals ?? this._config.decimals ?? this._hass?.entities?.[s.entity]?.display_precision ?? 0;
+  }
+
+  _valueText(s, v) {
+    if (v == null) return "–";
+    const unit = this._unitOf(s);
+    return `${this._fmt(v, this._dec(s))}${unit ? ` ${unit}` : ""}`;
+  }
+
+  get _tooltipEnabled() {
+    return this._config?.show_tooltip !== false || this._config?.hover_readouts !== false;
+  }
+
+  _onHover(i) {
+    super._onHover(i);
+    if (this._config.hover_readouts !== false) this._renderLegend(i);
+  }
+
+  _onHoverEnd() {
+    const was = this._hoverIndex != null;
+    super._onHoverEnd();
+    if (was) this._renderLegend();
+  }
+
+  _renderLegend(hover = null) {
     const el = this.shadowRoot.querySelector(".legend");
     if (!el || !this._config) return;
     const c = this._config;
+    const hovering = hover != null && this._bk;
     el.hidden = c.show_legend === false || !this._series.length;
     if (el.hidden) return;
     el.innerHTML = this._series
@@ -384,7 +415,13 @@ class HaMoonChartCard extends MoonCardBase {
         <div class="legend-row">
           <span class="swatch" style="--c:${seriesColor(s.color, i)}"></span>
           <span class="legend-name">${this._seriesName(s)}</span>
-          ${c.readouts !== false ? `<span class="legend-value">${this._readout(s)}</span>` : ""}
+          ${
+            hovering
+              ? `<span class="legend-value hover">${this._valueText(s, this._bk.out[s.entity]?.vals[hover])}</span>`
+              : c.readouts !== false
+                ? `<span class="legend-value">${this._readout(s)}</span>`
+                : ""
+          }
         </div>`
       )
       .join("");
@@ -411,7 +448,7 @@ class HaMoonChartCard extends MoonCardBase {
       if (v == null) return;
       topV = Math.max(topV, v);
       const unit = this._unitOf(s);
-      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${this._seriesName(s)}: <b>${this._fmt(v, s.decimals ?? this._config.decimals ?? 0)}${unit ? ` ${unit}` : ""}</b></div>`;
+      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${this._seriesName(s)}: <b>${this._valueText(s, v)}</b></div>`;
     });
     // Ohne Werte (Zukunft): nur Uhrzeit und gestrichelte Linie
     this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), rows ? geo.y(topV) : geo.top);
@@ -420,7 +457,7 @@ class HaMoonChartCard extends MoonCardBase {
   _renderChart() {
     const el = this.shadowRoot.querySelector(".plot");
     if (!el || !this._config) return;
-    this._hideTooltip();
+    this._onHoverEnd();
     const t = this._t;
     const c = this._config;
     if (!this._series.length) return void (el.innerHTML = `<div class="msg">${t.no_series}</div>`);
@@ -561,6 +598,7 @@ const STYLE = `
   .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; background: var(--c); }
   .legend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .legend-value { flex: none; font-weight: var(--ha-font-weight-medium, 500); white-space: nowrap; }
+  .legend-value.hover { color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
   .chart { margin-top: 16px; min-height: 100px; }
   .now-line { stroke: var(--secondary-text-color); stroke-width: 1; stroke-dasharray: 4 3; opacity: .55; }
   .baseline { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-width: 1; }
@@ -652,6 +690,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
       show_legend: "Legende anzeigen",
       readouts: "Aktuelle Werte in der Legende",
       show_axis: "Zeitachse anzeigen",
+      hover_readouts: "Werte beim Überfahren in der Legende",
       entity: "Entität für Detailansicht (optional)",
     };
   }
@@ -717,6 +756,8 @@ class HaMoonChartCardEditor extends MoonEditorBase {
               { name: "readouts", selector: { boolean: {} } },
               { name: "show_axis", selector: { boolean: {} } },
               { name: "animate", selector: { boolean: {} } },
+              { name: "show_tooltip", selector: { boolean: {} } },
+              { name: "hover_readouts", selector: { boolean: {} } },
               { name: "chart_height", selector: { number: { min: 60, max: 400, step: 10, mode: "box" } } },
               { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
             ],

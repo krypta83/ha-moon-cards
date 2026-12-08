@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.6.0";
+export const VERSION = "1.7.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -522,21 +522,45 @@ export class MoonCardBase extends HTMLElement {
     const show = (ev) => {
       if (!this._tooltipEnabled) return;
       const hit = ev.composedPath().find((n) => n.classList?.contains("hit"));
-      if (!hit) return this._hideTooltip();
-      this._showTooltip(Number(hit.dataset.i));
+      if (!hit) return this._onHoverEnd();
+      const i = Number(hit.dataset.i);
+      if (i !== this._hoverIndex) {
+        this._hoverIndex = i;
+        this._onHover(i);
+      }
       if (ev.pointerType === "touch") this._touchTooltip = true;
     };
     chart.addEventListener("pointermove", show);
     chart.addEventListener("pointerdown", show);
     chart.addEventListener("pointerleave", (ev) => {
-      if (ev.pointerType !== "touch") this._hideTooltip();
+      if (ev.pointerType !== "touch") this._onHoverEnd();
     });
   }
 
+  /** Hover aktiv (Tooltip und/oder Hover-Werte) */
   get _tooltipEnabled() {
     return true;
   }
   _showTooltip() {}
+
+  /** Hover über Abschnitt i – Standard: Tooltip; Unterklassen ergänzen Hover-Werte */
+  _onHover(i) {
+    if (this._config?.show_tooltip === false) this._setActive(i);
+    else this._showTooltip(i);
+  }
+
+  _onHoverEnd() {
+    if (this._hoverIndex == null) return;
+    this._hoverIndex = null;
+    this._hideTooltip();
+  }
+
+  /** Nur Markierung (Hover-Linie) ohne Tooltip */
+  _setActive(i) {
+    const root = this.shadowRoot;
+    root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
+    root.querySelector(`.bar-g[data-i="${i}"]`)?.classList.add("active");
+  }
 
   /** Positioniert den Tooltip über Punkt (x, y) in SVG-Koordinaten */
   _placeTooltip(html, i, x, y) {
@@ -563,6 +587,7 @@ export class MoonCardBase extends HTMLElement {
     const root = this.shadowRoot;
     const tt = root.querySelector(".tooltip");
     if (tt) tt.hidden = true;
+    this._hoverIndex = null;
     root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
   }
 }
@@ -614,6 +639,8 @@ export const COMMON_LABELS = {
   decimals: "Nachkommastellen",
   show_summary: "Zusammenfassung anzeigen",
   animate: "Animation beim Laden",
+  show_tooltip: "Tooltip beim Überfahren",
+  hover_readouts: "Werte beim Überfahren anzeigen",
   summary_color: "Hintergrundfarbe (HA-Farbe)",
   summary_color_custom: "Eigene Hintergrundfarbe (HEX, hat Vorrang)",
   tap_action: "Verhalten bei Antippen",
@@ -653,9 +680,31 @@ function iconButton(path, label, onClick) {
 const EDITOR_STYLE = `
   .moon-ed-section { margin: 8px 0 16px; }
   .moon-ed-section-title { font-weight: 500; font-size: 14px; margin: 0 0 8px; color: var(--primary-text-color); }
-  .moon-ed-row { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
-  .moon-ed-row > ha-form { flex: 1; min-width: 0; }
-  .moon-ed-row .moon-ed-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; margin: 0 4px 0 2px; }
+  /* Zeile wie die HA-Entitätsauswahl (gefülltes Feld mit Unterlinie) */
+  .moon-ed-row {
+    display: flex; align-items: center; gap: 4px; margin-bottom: 8px;
+    min-height: 56px; padding: 0 4px 0 12px; box-sizing: border-box;
+    background: var(--input-fill-color, var(--mdc-text-field-fill-color, #f5f5f5));
+    border-radius: var(--mdc-shape-small, 4px) var(--mdc-shape-small, 4px) 0 0;
+    border-bottom: 1px solid var(--input-idle-line-color, rgba(0, 0, 0, .42));
+    cursor: grab;
+  }
+  .moon-ed-row.dragging { opacity: .5; }
+  .moon-ed-row.drop-target { border-bottom: 2px solid var(--primary-color); }
+  .moon-ed-icon {
+    width: 40px; flex: none; display: flex; align-items: center; justify-content: center;
+    color: var(--secondary-text-color); --mdc-icon-size: 24px; cursor: pointer;
+  }
+  .moon-ed-dot { width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+  .moon-ed-text { flex: 1; min-width: 0; padding: 8px 4px; cursor: pointer; }
+  .moon-ed-name {
+    font-size: 16px; line-height: 24px; color: var(--primary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .moon-ed-ctx {
+    font-size: 14px; line-height: 20px; color: var(--secondary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .moon-ed-btn {
     border: none; background: none; cursor: pointer; padding: 8px; border-radius: 50%;
     color: var(--secondary-text-color); display: inline-flex;
@@ -795,44 +844,68 @@ export class MoonEditorBase extends HTMLElement {
     const entitySchema = [{ name: "entity", selector: { entity: def.domain ? { domain: def.domain } : {} } }];
 
     items.forEach((item, i) => {
+      // Zeile im Stil der HA-Entitätsauswahl: Icon, Name, Bereich ▸ Gerät, Stift, Kreuz
       const row = document.createElement("div");
       row.className = "moon-ed-row";
-      if (def.swatch) {
-        const sw = document.createElement("span");
-        sw.className = "moon-ed-swatch";
-        sw.style.background = def.swatch(item, i);
-        row.append(sw);
+      row.draggable = true;
+      const icon = document.createElement("div");
+      icon.className = "moon-ed-icon";
+      if (def.swatch) icon.style.color = def.swatch(item, i);
+      const st = this._hass.states?.[item.entity];
+      if (st && customElements.get("ha-state-icon")) {
+        const si = document.createElement("ha-state-icon");
+        si.hass = this._hass;
+        si.stateObj = st;
+        icon.append(si);
+      } else {
+        icon.innerHTML = `<span class="moon-ed-dot"></span>`;
       }
-      const f = this._makeForm((v) => {
-        if (!v.entity || v.entity === item.entity) return;
-        const next = this._items(key);
-        next[i] = { ...next[i], entity: v.entity };
-        setItems(next);
-      }, { entity: "" });
-      f.hass = this._hass;
-      f.schema = entitySchema;
-      f.data = { entity: item.entity };
-      row.append(f);
-      if (i > 0) {
-        row.append(
-          iconButton(MDI.up, "Nach oben", () => {
-            const next = this._items(key);
-            [next[i - 1], next[i]] = [next[i], next[i - 1]];
-            setItems(next);
-          })
-        );
-      }
+      const text = document.createElement("div");
+      text.className = "moon-ed-text";
+      const ctx = this._entityContext(item.entity);
+      text.innerHTML = `<div class="moon-ed-name"></div>${ctx ? `<div class="moon-ed-ctx"></div>` : ""}`;
+      text.querySelector(".moon-ed-name").textContent =
+        item.name || st?.attributes?.friendly_name || item.entity;
+      if (ctx) text.querySelector(".moon-ed-ctx").textContent = ctx;
+      const edit = () => {
+        this._sub = { key, index: i };
+        this._update();
+      };
+      text.addEventListener("click", edit);
+      icon.addEventListener("click", edit);
       row.append(
-        iconButton(MDI.pencil, "Bearbeiten", () => {
-          this._sub = { key, index: i };
-          this._update();
-        }),
+        icon,
+        text,
+        iconButton(MDI.pencil, "Bearbeiten", edit),
         iconButton(MDI.close, "Entfernen", () => {
           const next = this._items(key);
           next.splice(i, 1);
           setItems(next);
         })
       );
+      // Reihenfolge per Ziehen ändern
+      row.addEventListener("dragstart", (ev) => {
+        this._dragFrom = i;
+        ev.dataTransfer.effectAllowed = "move";
+        row.classList.add("dragging");
+      });
+      row.addEventListener("dragend", () => row.classList.remove("dragging"));
+      row.addEventListener("dragover", (ev) => {
+        ev.preventDefault();
+        row.classList.add("drop-target");
+      });
+      row.addEventListener("dragleave", () => row.classList.remove("drop-target"));
+      row.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        row.classList.remove("drop-target");
+        const from = this._dragFrom;
+        if (from == null || from === i) return;
+        const next = this._items(key);
+        const [moved] = next.splice(from, 1);
+        next.splice(i, 0, moved);
+        this._dragFrom = null;
+        setItems(next);
+      });
       this._listEl.append(row);
     });
 
@@ -845,6 +918,18 @@ export class MoonEditorBase extends HTMLElement {
     add.schema = entitySchema;
     add.data = {};
     this._listEl.append(add);
+  }
+
+  /** „Bereich ▸ Gerät“ wie in der HA-Entitätsauswahl */
+  _entityContext(entityId) {
+    const h = this._hass;
+    const ent = h?.entities?.[entityId];
+    if (!ent) return "";
+    const dev = ent.device_id ? h.devices?.[ent.device_id] : undefined;
+    const areaId = ent.area_id || dev?.area_id;
+    const area = areaId ? h.areas?.[areaId]?.name : undefined;
+    const device = dev ? dev.name_by_user || dev.name : undefined;
+    return [area, device].filter(Boolean).join(" ▸ ");
   }
 
   /* ---------- Unter-Editor (wie „Editor für Entitätszeilen“) ---------- */

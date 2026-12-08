@@ -55,7 +55,19 @@
     series: [{ entity: "sensor.pv_power", color: "solar", fill: "gradient" }, { entity: "sensor.house_consumption", color: "home" }] };
   const show = () => (document.getElementById("yaml").textContent = JSON.stringify(config, null, 2));
   ed.addEventListener("config-changed", (e) => { config = e.detail.config; ed.setConfig(config); show(); });
-  ed.hass = { states: {}, locale: { language: "de" } };
+  ed.hass = {
+    locale: { language: "de" },
+    states: {
+      "sensor.pv_power": { state: "300", attributes: { friendly_name: "GoodWe PV Power" } },
+      "sensor.house_consumption": { state: "250", attributes: { friendly_name: "Hausverbrauch" } },
+    },
+    entities: {
+      "sensor.pv_power": { device_id: "d1" },
+      "sensor.house_consumption": { device_id: "d1", area_id: "a1" },
+    },
+    devices: { d1: { name: "GoodWe", area_id: "a1" } },
+    areas: { a1: { name: "Technikkeller" } },
+  };
   ed.setConfig(config);
   show();
   window.ed = ed;

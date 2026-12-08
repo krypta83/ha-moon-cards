@@ -95,6 +95,8 @@ Stundenbalken (Vorhersage hell im Hintergrund), Spitze (stärkste Stunde), Uhrze
 | `summary_color`     | grau                    | Hintergrund der Zusammenfassung (HA-Farbe)              |
 | `summary_color_custom` | –                    | Eigene HEX-Farbe für die Zusammenfassung (hat Vorrang)  |
 | `sun_threshold`     | `20`                    | Sonnenstunden: Zeit über diesem % der Tagesspitze       |
+| `show_tooltip`      | `true`                  | Tooltip beim Überfahren der Balken                      |
+| `hover_readouts`    | `true`                  | Beim Überfahren zeigen „Heute bisher“/„Vorhersage“ die Stunde (z.B. `12:00 – 13:00`) mit ihren Werten |
 | `tap_action`, `icon_tap_action`, `hold_action`, `double_tap_action` | wie History Card | Interaktionen |
 
 ## HA Moon Chart Card
@@ -137,14 +139,17 @@ series:
 | `show_legend`   | `true`     | Legende anzeigen                                                         |
 | `readouts`      | `true`     | Aktuelle Werte in der Legende                                            |
 | `show_axis`     | `true`     | Zeitachse anzeigen                                                       |
+| `show_tooltip`  | `true`     | Tooltip beim Überfahren                                                  |
+| `hover_readouts`| `true`     | Beim Überfahren die Werte des Zeitpunkts in der Legende anzeigen         |
 | `decimals`      | HA-Format  | Nachkommastellen (leer = Anzeigeformat der Entität)                      |
 | `entity`        | 1. Serie   | Entität für Detailansicht/Aktionen                                       |
 
 Serien: `entity` (Pflicht), `name`, `color`, `fill` (`gradient`, `solid`, `none`), `stroke_width`
 (Linienstärke in px, Standard `2`), `unit`, `decimals`.
 
-Im Editor werden Serien wie bei den HA-Karten bearbeitet: Liste mit Entitätsauswahl, der Stift öffnet
-„Serie bearbeiten“ mit Zurück-Pfeil. Der aktuelle Zeitpunkt ist mit einer gestrichelten Linie markiert,
+Im Editor werden Serien wie bei den HA-Karten bearbeitet: jede Zeile zeigt Icon, Name und
+„Bereich ▸ Gerät“, lässt sich per Drag & Drop verschieben, der Stift (oder ein Klick auf die Zeile) öffnet
+„Serie bearbeiten“ mit Zurück-Pfeil, das X entfernt die Serie. Der aktuelle Zeitpunkt ist mit einer gestrichelten Linie markiert,
 der Tooltip zeigt beim Überfahren auch Zeiten ohne Werte an.
 Farben: Bedeutungsfarben wie im Energie-Dashboard (`solar`, `home`, `grid`, `grid_return`, `battery`,
 `battery_in`, `gas`, `water`), HA-Farben (`purple`, `amber`, …) oder eigene HEX-Farben.

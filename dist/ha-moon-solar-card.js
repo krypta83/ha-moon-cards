@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.6.0";
+} from "./ha-moon-common.js?v=1.7.0";
 
 const DEFAULTS = {
   icon: "",
@@ -20,7 +20,9 @@ const DEFAULTS = {
   show_forecast: true,
   show_badge: true,
   show_summary: true,
-  sun_threshold: 20, // % der Spitzenleistung, ab der eine Zeit als „Sonnenzeit“ zählt
+  sun_threshold: 20,
+  show_tooltip: true,
+  hover_readouts: true, // % der Spitzenleistung, ab der eine Zeit als „Sonnenzeit“ zählt
 };
 
 const STRINGS = {
@@ -278,8 +280,6 @@ class HaMoonSolarCard extends MoonCardBase {
     const root = this.shadowRoot;
     root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));
     this._applyCommon();
-    root.querySelector(".today-label").textContent = t.so_far;
-    root.querySelector(".forecast-label").textContent = t.forecast;
     root.querySelector(".peak-label").textContent = t.peak;
     root.querySelector(".peaktime-label").textContent = t.peak_time;
     root.querySelector(".sun-label").textContent = t.sun_hours;
@@ -288,9 +288,8 @@ class HaMoonSolarCard extends MoonCardBase {
     const hasForecast = !!(s && s.forecastTotal != null);
     root.querySelector(".subtitle").textContent = hasForecast ? `${t.today} · ${t.vs_forecast}` : t.today;
     const unit = `<span class="unit">kWh</span>`;
-    root.querySelector(".today-value").innerHTML = s ? `${this._fmt(s.total)} ${unit}` : `– ${unit}`;
     root.querySelector(".forecast-block").hidden = !hasForecast;
-    root.querySelector(".forecast-value").innerHTML = hasForecast ? `${this._fmt(s.forecastTotal)} ${unit}` : "";
+    this._renderValues();
 
     // Abweichung zur Vorhersage (bis jetzt)
     const end = root.querySelector(".header-end");
@@ -313,6 +312,47 @@ class HaMoonSolarCard extends MoonCardBase {
       ? `${this._fmt(s.sunHours, 1)} <span class="unit">h</span>`
       : `– <span class="unit">h</span>`;
     this._renderChart();
+  }
+
+  /** „Heute bisher“ / „Vorhersage“ – beim Überfahren: Uhrzeit und Werte der Stunde */
+  _renderValues(h = null) {
+    const root = this.shadowRoot;
+    const t = this._t;
+    const s = this._stats;
+    const d = this._data;
+    const unit = `<span class="unit">kWh</span>`;
+    const todayLabel = root.querySelector(".today-label");
+    const todayValue = root.querySelector(".today-value");
+    const fcLabel = root.querySelector(".forecast-label");
+    const fcValue = root.querySelector(".forecast-value");
+    if (!todayLabel) return;
+    if (h != null && d) {
+      const pad = (x) => String(x).padStart(2, "0");
+      todayLabel.textContent = `${pad(h)}:00 – ${pad(h + 1)}:00`;
+      todayValue.innerHTML = h <= new Date().getHours() ? `${this._fmt(d.actual[h])} ${unit}` : `– ${unit}`;
+      fcLabel.textContent = t.forecast;
+      fcValue.innerHTML = d.forecast ? `${this._fmt(d.forecast[h])} ${unit}` : "";
+      return;
+    }
+    todayLabel.textContent = t.so_far;
+    todayValue.innerHTML = s ? `${this._fmt(s.total)} ${unit}` : `– ${unit}`;
+    fcLabel.textContent = t.forecast;
+    fcValue.innerHTML = s?.forecastTotal != null ? `${this._fmt(s.forecastTotal)} ${unit}` : "";
+  }
+
+  get _tooltipEnabled() {
+    return this._config?.show_tooltip !== false || this._config?.hover_readouts !== false;
+  }
+
+  _onHover(h) {
+    super._onHover(h);
+    if (this._config.hover_readouts !== false) this._renderValues(h);
+  }
+
+  _onHoverEnd() {
+    const was = this._hoverIndex != null;
+    super._onHoverEnd();
+    if (was) this._renderValues();
   }
 
   _showTooltip(h) {
@@ -340,7 +380,7 @@ class HaMoonSolarCard extends MoonCardBase {
   _renderChart() {
     const el = this.shadowRoot.querySelector(".plot");
     if (!el || !this._config) return;
-    this._hideTooltip();
+    this._onHoverEnd();
     const t = this._t;
     if (this._error) return void (el.innerHTML = `<div class="msg err">${this._error}</div>`);
     if (!this._entity) {
@@ -445,6 +485,8 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
       bar_opacity: DEFAULTS.bar_opacity,
       sun_threshold: DEFAULTS.sun_threshold,
       decimals: DEFAULTS.decimals,
+      show_tooltip: true,
+      hover_readouts: true,
       animate: true,
     };
   }
@@ -455,6 +497,7 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
       bar_opacity: "Deckkraft der Balken",
       show_forecast: "Vorhersage anzeigen",
       show_badge: "Abweichung zur Vorhersage anzeigen",
+      hover_readouts: "Stundenwerte beim Überfahren (statt „Heute bisher“)",
       sun_threshold: "Schwelle Sonnenstunden (% der Spitze)",
     };
   }
@@ -489,6 +532,8 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
               { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
               { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
               { name: "animate", selector: { boolean: {} } },
+              { name: "show_tooltip", selector: { boolean: {} } },
+              { name: "hover_readouts", selector: { boolean: {} } },
             ],
           },
         ],

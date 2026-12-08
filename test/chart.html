@@ -24,7 +24,7 @@
 <div class="grid">
   <ha-moon-chart-card data-cfg='{"title":"Aktuell","span":"today","series":[{"entity":"sensor.pv_power","fill":"gradient","color":"solar"},{"entity":"sensor.house_consumption","fill":"gradient","color":"home"}]}'></ha-moon-chart-card>
   <ha-moon-chart-card data-cfg='{"title":"Heute + morgen","span":"today+tomorrow","chart":"line","series":[{"entity":"sensor.pv_power","color":"amber","fill":"solid"},{"entity":"sensor.house_consumption","color":"#2196f3","fill":"none"}]}'></ha-moon-chart-card>
-  <ha-moon-chart-card data-cfg='{"show_head":false,"span":"24h","chart":"step","readouts":false,"series":["sensor.house_consumption"]}'></ha-moon-chart-card>
+  <ha-moon-chart-card data-cfg='{"show_head":false,"span":"24h","chart":"step","readouts":false,"show_tooltip":false,"series":["sensor.house_consumption"]}'></ha-moon-chart-card>
   <ha-moon-solar-card data-cfg='{}'></ha-moon-solar-card>
 </div>
 <script type="module">

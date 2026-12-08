@@ -1,5 +1,5 @@
 // Einstiegspunkt für HACS: lädt alle Karten aus diesem Repo.
 // Bei Änderungen die Version hier und in den Karten-Imports erhöhen (Cache-Busting).
-import "./ha-moon-history-card.js?v=1.6.0";
-import "./ha-moon-solar-card.js?v=1.6.0";
-import "./ha-moon-chart-card.js?v=1.6.0";
+import "./ha-moon-history-card.js?v=1.7.0";
+import "./ha-moon-solar-card.js?v=1.7.0";
+import "./ha-moon-chart-card.js?v=1.7.0";
