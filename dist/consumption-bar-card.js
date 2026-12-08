@@ -9,7 +9,7 @@
  * days: 10
  */
 
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.2.0";
 
 const DEFAULTS = {
   title: "Hausverbrauch",
@@ -18,7 +18,22 @@ const DEFAULTS = {
   icon: "",
   color: "#b89cba",
   decimals: 1,
+  show_summary: true,
 };
+
+// Farbnamen der HA-Farbauswahl (ui_color) → CSS-Variablen des Themes
+const THEME_COLORS = new Set([
+  "primary", "accent", "disabled", "red", "pink", "purple", "deep-purple", "indigo",
+  "blue", "light-blue", "cyan", "teal", "green", "light-green", "lime", "yellow",
+  "amber", "orange", "deep-orange", "brown", "light-grey", "grey", "dark-grey",
+  "blue-grey", "black", "white",
+]);
+function isThemeColor(c) {
+  return THEME_COLORS.has(c);
+}
+function cssColor(c) {
+  return isThemeColor(c) ? `var(--${c}-color)` : c;
+}
 
 const STRINGS = {
   de: {
@@ -155,11 +170,12 @@ class ConsumptionBarCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 5;
+    return this._config?.show_summary === false ? 4 : 5;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: 5, min_columns: 4, min_rows: 4 };
+    const summary = this._config?.show_summary !== false;
+    return { columns: 6, rows: summary ? 5 : 4, min_columns: 4, min_rows: 3 };
   }
 
   get _lang() {
@@ -247,7 +263,7 @@ class ConsumptionBarCard extends HTMLElement {
           <div class="chart"></div>
           <div class="footer">
             <div class="stat">
-              <div class="stat-icon">${SVG_BOLT}</div>
+              <div class="stat-icon total-icon"></div>
               <div>
                 <div class="stat-label total-label"></div>
                 <div class="stat-value total-value"></div>
@@ -255,7 +271,7 @@ class ConsumptionBarCard extends HTMLElement {
             </div>
             <div class="divider"></div>
             <div class="stat">
-              <div class="stat-icon">${SVG_CHART}</div>
+              <div class="stat-icon avg-icon"></div>
               <div>
                 <div class="stat-label avg-label"></div>
                 <div class="stat-value avg-value"></div>
@@ -265,24 +281,26 @@ class ConsumptionBarCard extends HTMLElement {
         </ha-card>`;
     }
     const root = this.shadowRoot;
-    root.querySelector("ha-card").style.setProperty("--cbc-color", c.color);
-    const wrap = root.querySelector(".icon-wrap");
-    if (wrap.dataset.icon !== (c.icon || "")) {
-      wrap.dataset.icon = c.icon || "";
-      if (c.icon) {
-        const hi = document.createElement("ha-icon");
-        hi.icon = c.icon;
-        hi.setAttribute("icon", c.icon);
-        wrap.replaceChildren(hi);
-      } else {
-        wrap.innerHTML = SVG_CHART;
-      }
+    const card = root.querySelector("ha-card");
+    card.style.setProperty("--cbc-color", cssColor(c.color || DEFAULTS.color));
+    const footer = root.querySelector(".footer");
+    footer.hidden = c.show_summary === false;
+    if (c.summary_color) {
+      // HA-Farben werden dezent eingefärbt, eigene CSS-Farben exakt übernommen
+      footer.style.background = isThemeColor(c.summary_color)
+        ? `color-mix(in srgb, ${cssColor(c.summary_color)} 18%, transparent)`
+        : c.summary_color;
+    } else {
+      footer.style.removeProperty("background");
     }
+    this._setIcon(root.querySelector(".icon-wrap"), c.icon, SVG_CHART);
+    this._setIcon(root.querySelector(".total-icon"), c.total_icon, SVG_BOLT);
+    this._setIcon(root.querySelector(".avg-icon"), c.average_icon, SVG_CHART);
     root.querySelector(".title").textContent = c.title || "";
     root.querySelector(".subtitle").textContent =
       t.last_days(c.days) + (c.show_today ? ` · ${t.today}` : "");
-    root.querySelector(".total-label").textContent = t.total;
-    root.querySelector(".avg-label").textContent = t.per_day;
+    root.querySelector(".total-label").textContent = c.total_label || t.total;
+    root.querySelector(".avg-label").textContent = c.average_label || t.per_day;
 
     const unit = `<span class="unit">${this._unit}</span>`;
     if (this._data) {
@@ -297,6 +315,20 @@ class ConsumptionBarCard extends HTMLElement {
       root.querySelector(".avg-value").innerHTML = `– ${unit}`;
     }
     this._renderChart();
+  }
+
+  _setIcon(el, icon, fallbackSvg) {
+    const key = icon || "";
+    if (el.dataset.icon === key && el.firstChild) return;
+    el.dataset.icon = key;
+    if (icon) {
+      const hi = document.createElement("ha-icon");
+      hi.icon = icon;
+      hi.setAttribute("icon", icon);
+      el.replaceChildren(hi);
+    } else {
+      el.innerHTML = fallbackSvg;
+    }
   }
 
   _renderChart() {
@@ -365,25 +397,40 @@ class ConsumptionBarCard extends HTMLElement {
 const STYLE = `
   :host { display: block; }
   ha-card {
-    padding: 16px;
+    padding: 10px 16px 16px;
     box-sizing: border-box;
     height: 100%;
     display: flex;
     flex-direction: column;
     --cbc-color: #b89cba;
   }
-  .header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  /* Header analog zur Tile-Karte von Home Assistant */
+  .header { display: flex; align-items: center; gap: 10px; margin: 0 -6px 8px; min-height: 36px; }
   .icon-wrap {
-    width: 48px; height: 48px; border-radius: 50%;
+    position: relative; flex: none;
+    width: 36px; height: 36px; border-radius: var(--tile-icon-border-radius, 18px);
     display: flex; align-items: center; justify-content: center;
-    background: color-mix(in srgb, var(--cbc-color) 28%, transparent);
-    color: color-mix(in srgb, var(--cbc-color) 75%, var(--primary-text-color));
-    flex: none;
+    color: var(--cbc-color);
   }
-  .icon-wrap ha-icon { --mdc-icon-size: 24px; display: flex; }
-  .icon-wrap svg { width: 24px; height: 24px; }
-  .title { font-size: 16px; font-weight: 600; color: var(--primary-text-color); line-height: 1.3; }
-  .subtitle { font-size: 13px; color: var(--secondary-text-color); }
+  .icon-wrap::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: var(--cbc-color); opacity: 0.2;
+  }
+  .icon-wrap ha-icon { --mdc-icon-size: 24px; display: flex; position: relative; }
+  .icon-wrap svg { width: 24px; height: 24px; position: relative; }
+  .titles { min-width: 0; }
+  .title {
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
+    line-height: var(--ha-line-height-condensed, 20px); letter-spacing: 0.1px;
+    color: var(--primary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .subtitle {
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-normal, 400);
+    line-height: 16px; letter-spacing: 0.4px;
+    color: var(--secondary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .chart { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 160px; }
   svg { display: block; overflow: visible; }
   .grid { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-dasharray: 3 3; }
@@ -399,6 +446,7 @@ const STYLE = `
   .bar-g:hover .bar { opacity: .75; }
   .msg { color: var(--secondary-text-color); font-size: 14px; padding: 24px 0; }
   .msg.err { color: var(--error-color, #db4437); }
+  .footer[hidden] { display: none; }
   .footer {
     display: flex; align-items: center;
     margin-top: 12px; padding: 14px 16px; border-radius: 12px;
@@ -413,6 +461,7 @@ const STYLE = `
     color: var(--secondary-text-color);
   }
   .stat-icon svg { width: 20px; height: 20px; }
+  .stat-icon ha-icon { --mdc-icon-size: 20px; display: flex; }
   .stat-label {
     font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
     color: var(--secondary-text-color);
@@ -425,39 +474,67 @@ const STYLE = `
 /* Editor                                                               */
 /* ------------------------------------------------------------------ */
 
-const EDITOR_SCHEMA = [
-  { name: "title", selector: { text: {} } },
-  {
-    name: "entity",
-    required: true,
-    selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }, { domain: "sensor" }] } },
-  },
-  {
-    type: "grid",
-    name: "",
-    schema: [
-      { name: "days", selector: { number: { min: 1, max: 90, step: 1, mode: "box" } } },
-      { name: "show_today", selector: { boolean: {} } },
-    ],
-  },
-  {
-    type: "expandable",
-    name: "",
-    title: "Darstellung",
-    schema: [
-      {
-        type: "grid",
-        name: "",
-        schema: [
-          { name: "icon", selector: { icon: {} } },
-          { name: "color", selector: { text: {} } },
-          { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
-          { name: "unit", selector: { text: {} } },
-        ],
-      },
-    ],
-  },
-];
+function editorSchema(config) {
+  const summary = config.show_summary !== false;
+  return [
+    { name: "title", selector: { text: {} } },
+    {
+      name: "entity",
+      required: true,
+      selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }, { domain: "sensor" }] } },
+    },
+    {
+      type: "grid",
+      name: "",
+      schema: [
+        { name: "days", selector: { number: { min: 1, max: 90, step: 1, mode: "box" } } },
+        { name: "show_today", selector: { boolean: {} } },
+      ],
+    },
+    {
+      type: "expandable",
+      name: "",
+      title: "Darstellung",
+      icon: "mdi:palette",
+      schema: [
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "icon", selector: { icon: {} } },
+            { name: "color", selector: { ui_color: {} } },
+            { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+            { name: "unit", selector: { text: {} } },
+          ],
+        },
+      ],
+    },
+    {
+      type: "expandable",
+      name: "",
+      title: "Zusammenfassung",
+      icon: "mdi:sigma",
+      schema: [
+        { name: "show_summary", selector: { boolean: {} } },
+        ...(summary
+          ? [
+              { name: "summary_color", selector: { ui_color: {} } },
+              {
+                type: "grid",
+                name: "",
+                schema: [
+                  { name: "total_icon", selector: { icon: {} } },
+                  { name: "total_label", selector: { text: {} } },
+                  { name: "average_icon", selector: { icon: {} } },
+                  { name: "average_label", selector: { text: {} } },
+                ],
+              },
+            ]
+          : []),
+      ],
+    },
+  ];
+}
 
 const EDITOR_LABELS = {
   title: "Titel",
@@ -465,9 +542,15 @@ const EDITOR_LABELS = {
   days: "Anzahl Tage",
   show_today: "Heute anzeigen",
   icon: "Icon (leer = Standard)",
-  color: "Balkenfarbe (z.B. #b89cba)",
+  color: "Farbe",
   decimals: "Nachkommastellen",
   unit: "Einheit (optional)",
+  show_summary: "Zusammenfassung anzeigen",
+  summary_color: "Hintergrundfarbe (leer = Standard)",
+  total_icon: "Icon Gesamt",
+  total_label: "Bezeichnung Gesamt",
+  average_icon: "Icon pro Tag",
+  average_label: "Bezeichnung pro Tag",
 };
 
 class ConsumptionBarCardEditor extends HTMLElement {
@@ -508,8 +591,13 @@ class ConsumptionBarCardEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     this._form.hass = this._hass;
-    this._form.schema = EDITOR_SCHEMA;
-    this._form.data = { days: DEFAULTS.days, show_today: DEFAULTS.show_today, ...this._config };
+    this._form.schema = editorSchema(this._config);
+    this._form.data = {
+      days: DEFAULTS.days,
+      show_today: DEFAULTS.show_today,
+      show_summary: DEFAULTS.show_summary,
+      ...this._config,
+    };
   }
 }
 
