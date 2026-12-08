@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.4.1";
+} from "./ha-moon-common.js?v=1.4.2";
 
 const DEFAULTS = {
   icon: "",
@@ -407,22 +407,21 @@ const STYLE = `
   }
   .values {
     display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-    margin-top: 8px;
+    margin-top: 16px;
   }
-  .values .stat-label { text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
   .val-block { min-width: 0; }
   .val-block.right { text-align: right; }
   .val-block[hidden] { display: none; }
   /* Heute bisher und Vorhersage: gleiche Grösse, gleiche Höhe */
   .kpi-value {
-    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-normal, 400);
+    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-medium, 500);
     line-height: 1.2; color: var(--primary-text-color); white-space: nowrap;
   }
   .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
   .chart { min-height: 120px; margin-top: 16px; }
   /* Drei Kennzahlen: Icon über dem Text, zentriert */
   .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 2px; text-align: center; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
   .footer.stacked .stat > div:last-child { width: 100%; }
   .footer.stacked .divider { margin: 0 4px; }
   .footer.stacked .stat-label { letter-spacing: 0.02em; }

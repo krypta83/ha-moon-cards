@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.4.1";
+export const VERSION = "1.4.2";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -153,8 +153,18 @@ export const BASE_STYLE = `
     color: var(--ha-tile-info-secondary-color, var(--primary-text-color));
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  /* Titel in der Zusammenfassung immer gross */
-  .footer .stat-label { text-transform: uppercase; letter-spacing: 0.06em; }
+  /* Kennzahlen (Zusammenfassung und Solar-Werte): gleiche Labels und Abstände */
+  .footer .stat-label, .values .stat-label {
+    font-size: var(--ha-font-size-xs, 11px);
+    text-transform: uppercase; letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .footer .stat-value {
+    font-size: var(--ha-font-size-l, 16px);
+    font-weight: var(--ha-font-weight-bold, 600);
+    line-height: 1.25;
+  }
+  .footer .stat-value .unit { font-size: var(--ha-font-size-m, 14px); }
   .unit { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
 
   /* Zusammenfassung */
