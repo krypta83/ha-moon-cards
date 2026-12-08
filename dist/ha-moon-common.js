@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.5.0";
+export const VERSION = "1.5.1";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -171,7 +171,7 @@ export const BASE_STYLE = `
   .footer[hidden] { display: none; }
   .footer {
     display: flex; align-items: center;
-    margin-top: 16px; padding: 10px; border-radius: var(--ha-card-border-radius, 12px);
+    margin-top: 16px; padding: 15px 10px; border-radius: var(--ha-card-border-radius, 12px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
   .stat { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
