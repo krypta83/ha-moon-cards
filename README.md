@@ -8,12 +8,21 @@ Tagesverbrauch der letzten N Tage (+ heute) als Balkendiagramm, mit Summe und Du
 Die Daten kommen aus den Langzeitstatistiken des Recorders – die Entität muss ein Energiezähler
 (`state_class: total` / `total_increasing`, z.B. kWh) sein.
 
-### Installation
+### Installation über HACS
 
-1. `www/consumption-bar-card/consumption-bar-card.js` nach `/config/www/consumption-bar-card/` kopieren.
+1. HACS → ⋮ (oben rechts) → **Benutzerdefinierte Repositories**
+2. Repository `https://github.com/krypta83/ha-moon-cards`, Typ **Dashboard** → Hinzufügen
+3. In HACS nach **HA Moon Cards** suchen → Herunterladen
+4. Browser neu laden (Cache leeren). Die Karte heisst im Karten-Dialog **Verbrauch Balkendiagramm**.
+
+HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` automatisch.
+
+### Manuelle Installation
+
+1. Den Inhalt von `dist/` nach `/config/www/ha-moon-cards/` kopieren.
 2. Einstellungen → Dashboards → ⋮ → Ressourcen → Ressource hinzufügen:
-   URL `/local/consumption-bar-card/consumption-bar-card.js`, Typ **JavaScript-Modul**.
-3. Browser neu laden (Cache leeren). Die Karte heisst im Karten-Dialog **Verbrauch Balkendiagramm**.
+   URL `/local/ha-moon-cards/ha-moon-cards.js`, Typ **JavaScript-Modul**.
+3. Browser neu laden (Cache leeren).
 
 ### Optionen (auch im visuellen Editor)
 
@@ -30,3 +39,10 @@ Die Daten kommen aus den Langzeitstatistiken des Recorders – die Entität muss
 
 Zahlen werden im Zahlenformat aus dem HA-Benutzerprofil dargestellt.
 „Ø pro Tag“ berücksichtigt nur abgeschlossene Tage, „Gesamt“ inkl. heute.
+
+## Entwicklung
+
+- Neue Karten als eigene Datei in `dist/` ablegen und in `dist/ha-moon-cards.js` importieren.
+- Nach Änderungen die `?v=`-Version im Import erhöhen, damit Browser die neue Datei laden.
+- `test/test.html` zeigt die Karten mit Beispieldaten ohne Home Assistant
+  (`python -m http.server 8765` im Repo-Root, dann `http://localhost:8765/test/test.html`).

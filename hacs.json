@@ -1,0 +1,6 @@
+{
+  "name": "HA Moon Cards",
+  "filename": "ha-moon-cards.js",
+  "render_readme": true,
+  "homeassistant": "2024.1.0"
+}
