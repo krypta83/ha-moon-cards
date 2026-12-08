@@ -6,7 +6,7 @@
 <style>
   body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
     --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
-    --card-background-color:#fff; --teal-color:#009688; --amber-color:#ffc107; }
+    --card-background-color:#fff; --teal-color:#009688; --amber-color:#ffc107; --purple-color:#926bc7; }
   .grid { display:flex; flex-wrap:wrap; gap:16px; }
   consumption-bar-card { width: 420px; display:block; }
 </style>
@@ -22,6 +22,7 @@
 <body>
 <div class="grid">
   <consumption-bar-card data-cfg='{"title":"Hausverbrauch"}'></consumption-bar-card>
+  <consumption-bar-card data-cfg='{"title":"Tooltip","value_display":"tooltip","show_summary":false}'></consumption-bar-card>
   <consumption-bar-card data-cfg='{"title":"HA-Farben","color":"teal","summary_color":"amber","total_label":"Summe"}'></consumption-bar-card>
   <consumption-bar-card data-cfg='{"title":"Ohne Zusammenfassung","show_summary":false,"summary_color":"#e8f0ff"}'></consumption-bar-card>
   <consumption-bar-card data-cfg='{"title":"Eigene Hintergrundfarbe","summary_color":"#e8f0ff"}'></consumption-bar-card>
@@ -30,7 +31,7 @@
   const values = [12.2, 13.0, 10.0, 7.9, 9.8, 10.9, 8.2, 8.5, 13.6, 9.1, 4.6];
   const hass = {
     locale: { language: "de-CH", number_format: "language" },
-    states: { "sensor.haus_energie": { attributes: { unit_of_measurement: "kWh", device_class: "energy" } } },
+    states: { "sensor.haus_energie": { attributes: { unit_of_measurement: "kWh", device_class: "energy", friendly_name: "GoodWe Hausverbrauch" } } },
     async callWS(msg) {
       const start = new Date(msg.start_time);
       return { [msg.statistic_ids[0]]: values.slice(-(msg.days ?? 11)).map((v, i) => {
@@ -43,6 +44,8 @@
     c.setConfig({ type: "custom:consumption-bar-card", entity: "sensor.haus_energie", days: 10, ...JSON.parse(c.dataset.cfg) });
     c.hass = hass;
   }
+  window.actions = [];
+  document.addEventListener("hass-action", (e) => window.actions.push(e.detail));
 </script>
 </body>
 </html>

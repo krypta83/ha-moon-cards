@@ -33,7 +33,9 @@ HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` autom
 | `days`          | `10`            | Anzahl abgeschlossener Tage (1–90)                   |
 | `show_today`    | `true`          | Heutigen (laufenden) Tag zusätzlich anzeigen         |
 | `icon`          | eingebaut       | Eigenes Icon, z.B. `mdi:home-lightning-bolt`         |
-| `color`         | `#b89cba`       | Farbe für Icon und Balken (HA-Farbe oder CSS-Farbe)  |
+| `color`         | `purple`        | Farbe für Icon und Balken (HA-Farbe oder CSS-Farbe)  |
+| `bar_opacity`   | `0.5`           | Deckkraft der Balkenfüllung (0.1–1)                  |
+| `value_display` | `above`         | Werte `above` (oberhalb), `tooltip` oder `both`      |
 | `decimals`      | `1`             | Nachkommastellen                                     |
 | `unit`          | aus Entität     | Einheit überschreiben                                |
 | `show_summary`  | `true`          | Zusammenfassung (Gesamt / pro Tag) anzeigen          |
@@ -42,11 +44,19 @@ HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` autom
 | `total_label`   | `Gesamt`        | Bezeichnung für „Gesamt“                             |
 | `average_icon`  | eingebaut       | Icon für „pro Tag“                                   |
 | `average_label` | `Ø pro Tag`     | Bezeichnung für „pro Tag“                            |
+| `tap_action`        | `more-info` | Aktion beim Antippen der Karte                   |
+| `icon_tap_action`   | `more-info` | Aktion beim Antippen des Icons                   |
+| `hold_action`       | `none`      | Aktion beim Gedrückthalten                       |
+| `double_tap_action` | `none`      | Aktion beim Doppeltippen                         |
 
 Farben: Im Editor stehen die Farben von Home Assistant zur Auswahl (`red`, `teal`, `amber`, …),
 sie passen sich dem Theme an. Für `summary_color` werden diese dezent eingefärbt.
 Per YAML kann auch eine eigene CSS-Farbe angegeben werden (z.B. `summary_color: "#e8f0ff"`),
 die dann exakt so verwendet wird.
+
+Die Aktionen sind die Standard-Aktionen von Home Assistant (`more-info`, `toggle`, `navigate`,
+`url`, `perform-action`, `assist`, `none`).
+Im Tooltip-Modus zeigt ein Tippen auf einen Balken (Touch) den Tooltip statt die Aktion auszulösen.
 
 Zahlen werden im Zahlenformat aus dem HA-Benutzerprofil dargestellt.
 „Ø pro Tag“ berücksichtigt nur abgeschlossene Tage, „Gesamt“ inkl. heute.
