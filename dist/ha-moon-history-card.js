@@ -1,15 +1,15 @@
 /**
- * Consumption Bar Card
+ * HA Moon History Card
  * Tagesverbrauch der letzten N Tage (+ heute) als Balkendiagramm,
  * basierend auf den Langzeitstatistiken des Recorders.
  *
- * type: custom:consumption-bar-card
+ * type: custom:ha-moon-history-card
  * entity: sensor.hausverbrauch_energie
  * title: Hausverbrauch
  * days: 10
  */
 
-const CARD_VERSION = "1.3.0";
+const CARD_VERSION = "1.3.1";
 
 const DEFAULTS = {
   title: "Hausverbrauch",
@@ -107,7 +107,7 @@ function niceStep(max, targetTicks = 3) {
   return 10 * mag;
 }
 
-class ConsumptionBarCard extends HTMLElement {
+class HaMoonHistoryCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -119,7 +119,7 @@ class ConsumptionBarCard extends HTMLElement {
   }
 
   static getConfigElement() {
-    return document.createElement("consumption-bar-card-editor");
+    return document.createElement("ha-moon-history-card-editor");
   }
 
   static getStubConfig(hass) {
@@ -775,7 +775,7 @@ const EDITOR_LABELS = {
   average_label: "Bezeichnung pro Tag",
 };
 
-class ConsumptionBarCardEditor extends HTMLElement {
+class HaMoonHistoryCardEditor extends HTMLElement {
   setConfig(config) {
     this._config = { ...config };
     this._update();
@@ -825,15 +825,20 @@ class ConsumptionBarCardEditor extends HTMLElement {
   }
 }
 
-customElements.define("consumption-bar-card", ConsumptionBarCard);
-customElements.define("consumption-bar-card-editor", ConsumptionBarCardEditor);
+customElements.define("ha-moon-history-card", HaMoonHistoryCard);
+customElements.define("ha-moon-history-card-editor", HaMoonHistoryCardEditor);
+
+// Alter Name bleibt als Alias, damit bestehende Dashboards weiter funktionieren (veraltet)
+if (!customElements.get("consumption-bar-card")) {
+  customElements.define("consumption-bar-card", class extends HaMoonHistoryCard {});
+}
 
 window.customCards = window.customCards || [];
 window.customCards.push({
-  type: "consumption-bar-card",
+  type: "ha-moon-history-card",
   name: "Verbrauch Balkendiagramm",
   description: "Tagesverbrauch der letzten N Tage als Balkendiagramm mit Summe und Durchschnitt",
   preview: true,
 });
 
-console.info(`%c CONSUMPTION-BAR-CARD %c v${CARD_VERSION} `, "background:#b89cba;color:#fff", "");
+console.info(`%c HA-MOON-HISTORY-CARD %c v${CARD_VERSION} `, "background:#b89cba;color:#fff", "");

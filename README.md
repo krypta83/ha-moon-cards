@@ -2,7 +2,11 @@
 
 Eigene Karten für Home Assistant.
 
-## Consumption Bar Card
+Alle Karten heissen `ha-moon-*`.
+
+## HA Moon History Card
+
+`type: custom:ha-moon-history-card`
 
 Tagesverbrauch der letzten N Tage (+ heute) als Balkendiagramm, mit Summe und Durchschnitt pro Tag.
 Die Daten kommen aus den Langzeitstatistiken des Recorders – die Entität muss ein Energiezähler
@@ -63,7 +67,7 @@ Zahlen werden im Zahlenformat aus dem HA-Benutzerprofil dargestellt.
 
 ## Entwicklung
 
-- Neue Karten als eigene Datei in `dist/` ablegen und in `dist/ha-moon-cards.js` importieren.
+- Neue Karten als `dist/ha-moon-<name>.js` ablegen (Element `ha-moon-<name>`) und in `dist/ha-moon-cards.js` importieren.
 - Nach Änderungen die `?v=`-Version im Import erhöhen, damit Browser die neue Datei laden.
 - `test/test.html` zeigt die Karten mit Beispieldaten ohne Home Assistant
   (`python -m http.server 8765` im Repo-Root, dann `http://localhost:8765/test/test.html`).
