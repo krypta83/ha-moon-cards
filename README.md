@@ -65,9 +65,42 @@ Im Tooltip-Modus zeigt ein Tippen auf einen Balken (Touch) den Tooltip statt die
 Zahlen werden im Zahlenformat aus dem HA-Benutzerprofil dargestellt.
 „Ø pro Tag“ berücksichtigt nur abgeschlossene Tage, „Gesamt“ inkl. heute.
 
+## HA Moon Solar Card
+
+`type: custom:ha-moon-solar-card`
+
+Heutige Solarproduktion pro Stunde im Vergleich zur Vorhersage, im selben Design wie die History Card.
+Alle Daten kommen aus dem **Energie-Dashboard** von Home Assistant:
+
+- Ohne `entity` wird die Solarquelle aus dem Energie-Dashboard verwendet.
+- Die Vorhersage (z.B. Forecast.Solar, Solcast) kommt aus der Vorhersage, die im Energie-Dashboard
+  bei der Solarquelle hinterlegt ist. Ohne Vorhersage werden Vorhersagewerte und Abweichung ausgeblendet.
+- „Heute bisher“ und die Stundenbalken kommen aus den 5-Minuten-Statistiken (Fallback: Stundenwerte).
+
+Angezeigt werden: Produktion heute, Tagesvorhersage, Abweichung zur Vorhersage bis jetzt,
+Stundenbalken (Vorhersage hell im Hintergrund), Spitze (stärkste Stunde), Uhrzeit der Spitze und Sonnenstunden.
+
+| Option              | Standard                | Beschreibung                                            |
+|---------------------|-------------------------|---------------------------------------------------------|
+| `entity`            | Solarquelle Energie-Dashboard | Energiezähler der Solaranlage                     |
+| `title`             | Name der Entität        | Titel                                                   |
+| `icon`              | Icon der Entität        | Eigenes Icon                                            |
+| `color`             | `amber`                 | Farbe für Icon und Balken (HA-Farbe oder CSS-Farbe)     |
+| `bar_opacity`       | `0.85`                  | Deckkraft der Balken                                    |
+| `decimals`          | `2`                     | Nachkommastellen                                        |
+| `show_forecast`     | `true`                  | Vorhersage anzeigen                                     |
+| `show_badge`        | `true`                  | Abweichung zur Vorhersage (bis jetzt) anzeigen          |
+| `show_summary`      | `true`                  | Zusammenfassung anzeigen                                |
+| `summary_color`     | grau                    | Hintergrund der Zusammenfassung                         |
+| `sun_threshold`     | `20`                    | Sonnenstunden: Zeit über diesem % der Tagesspitze       |
+| `peak_icon`, `peak_time_icon`, `sun_hours_icon` | eingebaut | Icons der Zusammenfassung              |
+| `tap_action`, `icon_tap_action`, `hold_action`, `double_tap_action` | wie History Card | Interaktionen |
+
 ## Entwicklung
 
-- Neue Karten als `dist/ha-moon-<name>.js` ablegen (Element `ha-moon-<name>`) und in `dist/ha-moon-cards.js` importieren.
-- Nach Änderungen die `?v=`-Version im Import erhöhen, damit Browser die neue Datei laden.
-- `test/test.html` zeigt die Karten mit Beispieldaten ohne Home Assistant
+- Neue Karten als `dist/ha-moon-<name>-card.js` ablegen (Element `ha-moon-<name>-card`)
+  und in `dist/ha-moon-cards.js` importieren.
+- Gemeinsames Design, Farben, Interaktionen und Editor-Basis liegen in `dist/ha-moon-common.js`.
+- Nach Änderungen die `?v=`-Version in allen Imports erhöhen, damit Browser die neuen Dateien laden.
+- `test/test.html` (History) und `test/solar.html` (Solar) zeigen die Karten mit Beispieldaten ohne Home Assistant
   (`python -m http.server 8765` im Repo-Root, dann `http://localhost:8765/test/test.html`).

@@ -1,0 +1,594 @@
+/**
+ * HA Moon Cards – gemeinsame Basis
+ * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
+ * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
+ */
+
+export const VERSION = "1.4.0";
+
+export const HOLD_MS = 500;
+export const DOUBLE_TAP_MS = 250;
+
+/* ---------------- Farben ---------------- */
+
+// Farbnamen der HA-Farbauswahl (ui_color) → CSS-Variablen des Themes
+export const THEME_COLORS = new Set([
+  "primary", "accent", "disabled", "red", "pink", "purple", "deep-purple", "indigo",
+  "blue", "light-blue", "cyan", "teal", "green", "light-green", "lime", "yellow",
+  "amber", "orange", "deep-orange", "brown", "light-grey", "grey", "dark-grey",
+  "blue-grey", "black", "white",
+]);
+// Fallbacks, falls ein Theme eine Farbvariable nicht definiert
+const THEME_FALLBACK = {
+  purple: "#926bc7", "deep-purple": "#6e41ab", teal: "#009688", amber: "#ffc107",
+  orange: "#ff9800", brown: "#795548",
+};
+export function isThemeColor(c) {
+  return THEME_COLORS.has(c);
+}
+export function cssColor(c) {
+  if (!isThemeColor(c)) return c;
+  return THEME_FALLBACK[c] ? `var(--${c}-color, ${THEME_FALLBACK[c]})` : `var(--${c}-color)`;
+}
+
+/* ---------------- Zahlen & Datum ---------------- */
+
+// Entspricht der Logik im HA-Frontend (Profil → Zahlenformat)
+export function numberLocale(hass) {
+  const loc = hass?.locale || {};
+  const lang = loc.language || hass?.language || "de-CH";
+  switch (loc.number_format) {
+    case "comma_decimal": return ["en-US", "en"];
+    case "decimal_comma": return ["de", "es", "it"];
+    case "space_comma": return ["fr", "sv", "cs"];
+    case "quote_decimal": return ["de-CH"];
+    case "system": return undefined;
+    case "none": return null;
+    default: return [lang, "en-US"];
+  }
+}
+
+export function formatNumber(hass, v, decimals = 1) {
+  const loc = numberLocale(hass);
+  if (loc === null) return Number(v).toFixed(decimals);
+  return new Intl.NumberFormat(loc, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(v);
+}
+
+export function startOfDay(d) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+export function addDays(d, n) {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
+export function toMs(t) {
+  return typeof t === "number" ? t : Date.parse(t);
+}
+
+export function niceStep(max, targetTicks = 3) {
+  if (max <= 0) return 1;
+  const raw = max / targetTicks;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 2.5, 5, 10]) {
+    if (m * mag >= raw) return m * mag;
+  }
+  return 10 * mag;
+}
+
+/* ---------------- Icons ---------------- */
+
+const svg = (paths) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+
+export const ICONS = {
+  chart: svg(`<path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-3"/>`),
+  bolt: svg(`<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>`),
+  sun: svg(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`),
+  clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
+  peak: svg(`<path d="M3 20h18"/><path d="M5 16l4-6 3 3 5-8 2 3"/>`),
+};
+
+/* ---------------- Gemeinsames Design ---------------- */
+
+export const BASE_STYLE = `
+  :host { display: block; }
+  ha-card {
+    padding: 0 16px 10px;
+    box-sizing: border-box;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    --moon-color: #b89cba;
+  }
+  ha-card.clickable { cursor: pointer; }
+  ha-card:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+
+  /* Header analog ha-tile-container: Zeile 56px, seitlich 10px, Abstand 10px */
+  .header {
+    display: flex; flex-direction: row; align-items: center; gap: 10px;
+    box-sizing: border-box; flex: none;
+    margin: 0 -6px; height: var(--row-height, 56px); min-width: 0;
+  }
+  .titles { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; }
+  .icon-wrap {
+    position: relative; flex: none;
+    width: 36px; height: 36px;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    display: flex; align-items: center; justify-content: center;
+    color: var(--moon-color);
+    --mdc-icon-size: 24px;
+  }
+  .icon-wrap::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: var(--moon-color); opacity: 0.2; transition: opacity .18s;
+  }
+  .icon-wrap.clickable { cursor: pointer; }
+  .icon-wrap.clickable:hover::before { opacity: 0.35; }
+  .icon-wrap ha-icon, .icon-wrap ha-state-icon { display: flex; position: relative; }
+  .icon-wrap svg { width: 24px; height: 24px; position: relative; }
+
+  /* Schrift analog ha-tile-info */
+  .title, .stat-value {
+    font-size: var(--ha-tile-info-primary-font-size, var(--ha-font-size-m, 14px));
+    font-weight: var(--ha-tile-info-primary-font-weight, var(--ha-font-weight-medium, 500));
+    line-height: var(--ha-tile-info-primary-line-height, var(--ha-line-height-normal, 1.6));
+    letter-spacing: var(--ha-tile-info-primary-letter-spacing, 0.1px);
+    color: var(--ha-tile-info-primary-color, var(--primary-text-color));
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .subtitle, .stat-label {
+    font-size: var(--ha-tile-info-secondary-font-size, var(--ha-font-size-s, 12px));
+    font-weight: var(--ha-tile-info-secondary-font-weight, var(--ha-font-weight-normal, 400));
+    line-height: var(--ha-tile-info-secondary-line-height, var(--ha-line-height-condensed, 1.2));
+    letter-spacing: var(--ha-tile-info-secondary-letter-spacing, 0.4px);
+    color: var(--ha-tile-info-secondary-color, var(--primary-text-color));
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .unit { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
+
+  /* Zusammenfassung */
+  .footer[hidden] { display: none; }
+  .footer {
+    display: flex; align-items: center;
+    margin: 12px -6px 0; padding: 10px; border-radius: var(--ha-card-border-radius, 12px);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  }
+  .stat { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .stat > div:last-child { min-width: 0; }
+  .divider { width: 1px; align-self: stretch; margin: 0 10px; background: var(--divider-color, rgba(0,0,0,.12)); }
+  .stat-icon {
+    width: 36px; height: 36px; flex: none;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    display: flex; align-items: center; justify-content: center;
+    background: var(--card-background-color, #fff);
+    color: var(--secondary-text-color);
+  }
+  .stat-icon svg { width: 24px; height: 24px; }
+  .stat-icon ha-icon { --mdc-icon-size: 24px; display: flex; }
+  ha-card.compact .footer .stat-icon { display: none; }
+
+  /* Diagramm & Tooltip */
+  .chart { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; }
+  .plot { display: flex; justify-content: center; width: 100%; }
+  svg { display: block; overflow: visible; }
+  .hit { fill: transparent; }
+  .hover-line { stroke: var(--secondary-text-color); stroke-dasharray: 4 3; stroke-width: 1; opacity: 0; }
+  .bar-g.active .hover-line { opacity: .6; }
+  .xtick, .ytick, .axis-title { fill: var(--primary-text-color); font-size: 11px; opacity: .85; }
+  .tooltip {
+    position: absolute; z-index: 2; pointer-events: none;
+    transform: translate(-50%, -100%);
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color);
+    border: 1px solid var(--divider-color, rgba(0,0,0,.12));
+    border-radius: 8px; padding: 6px 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15);
+    font-size: 12px; line-height: 1.5; white-space: nowrap;
+  }
+  .tooltip[hidden] { display: none; }
+  .tt-date { color: var(--secondary-text-color); }
+  .tt-row { display: flex; align-items: center; gap: 6px; }
+  .tt-dot {
+    width: 10px; height: 10px; border-radius: 50%; flex: none;
+    background: color-mix(in srgb, var(--moon-color) calc(var(--moon-opacity, .5) * 100%), transparent);
+    border: 1px solid var(--moon-color);
+  }
+  .tt-dot.ghost { background: color-mix(in srgb, var(--moon-color) 25%, transparent); border-color: transparent; }
+  .msg { color: var(--secondary-text-color); font-size: 14px; padding: 24px 0; }
+  .msg.err { color: var(--error-color, #db4437); }
+`;
+
+/** HTML für einen Eintrag der Zusammenfassung */
+export function statHtml(key) {
+  return `
+    <div class="stat stat-${key}">
+      <div class="stat-icon ${key}-icon"></div>
+      <div>
+        <div class="stat-label ${key}-label"></div>
+        <div class="stat-value ${key}-value"></div>
+      </div>
+    </div>`;
+}
+
+export const HEADER_HTML = `
+  <div class="header">
+    <div class="icon-wrap"></div>
+    <div class="titles">
+      <div class="title"></div>
+      <div class="subtitle"></div>
+    </div>
+    <div class="header-end"></div>
+  </div>`;
+
+/* ---------------- Basisklasse ---------------- */
+
+export class MoonCardBase extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._width = 0;
+  }
+
+  /** Von Unterklassen überschrieben */
+  static get defaults() {
+    return {};
+  }
+  get _strings() {
+    return {};
+  }
+  /** Entität der Karte (Unterklassen können sie z.B. aus dem Energie-Dashboard ermitteln) */
+  get _entity() {
+    return this._config?.entity;
+  }
+  get _fallbackIcon() {
+    return ICONS.chart;
+  }
+  _onResize() {}
+
+  connectedCallback() {
+    this._ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0].contentRect.width);
+      if (w && w !== this._width) {
+        this._width = w;
+        this.shadowRoot.querySelector("ha-card")?.classList.toggle("compact", w < (this._compactBelow || 0));
+        this._onResize();
+      }
+    });
+    this._ro.observe(this);
+  }
+
+  disconnectedCallback() {
+    this._ro?.disconnect();
+  }
+
+  get _lang() {
+    return (this._hass?.locale?.language || this._hass?.language || "de").split("-")[0];
+  }
+
+  get _t() {
+    const s = this._strings;
+    return s[this._lang] || s.en || {};
+  }
+
+  get _locale() {
+    return this._hass?.locale?.language || "de";
+  }
+
+  _fmt(v, decimals = this._config?.decimals ?? 1) {
+    return formatNumber(this._hass, v, decimals);
+  }
+
+  /** Erstellt die Karte beim ersten Aufruf; gibt true zurück, wenn neu erstellt */
+  _ensureCard(style, body) {
+    if (this.shadowRoot.querySelector("ha-card")) return false;
+    this.shadowRoot.innerHTML = `<style>${BASE_STYLE}${style}</style><ha-card>${body}</ha-card>`;
+    this._attachActions();
+    return true;
+  }
+
+  /** Gemeinsame Darstellung: Farbe, Klickbarkeit, Zusammenfassung, Header */
+  _applyCommon() {
+    const c = this._config;
+    const root = this.shadowRoot;
+    const card = root.querySelector("ha-card");
+    card.style.setProperty("--moon-color", cssColor(c.color || this.constructor.defaults.color));
+    if (c.bar_opacity != null) card.style.setProperty("--moon-opacity", String(c.bar_opacity));
+    const clickable = this._actionOf("tap_action", "more-info") !== "none";
+    card.classList.toggle("clickable", clickable);
+    card.setAttribute("tabindex", clickable ? "0" : "-1");
+    card.classList.toggle("compact", !!this._width && this._width < (this._compactBelow || 0));
+    root.querySelector(".icon-wrap").classList.toggle(
+      "clickable",
+      this._actionOf("icon_tap_action", "more-info") !== "none"
+    );
+    const footer = root.querySelector(".footer");
+    if (footer) {
+      footer.hidden = c.show_summary === false;
+      if (c.summary_color) {
+        // HA-Farben werden dezent eingefärbt, eigene CSS-Farben exakt übernommen
+        footer.style.background = isThemeColor(c.summary_color)
+          ? `color-mix(in srgb, ${cssColor(c.summary_color)} 18%, transparent)`
+          : c.summary_color;
+      } else {
+        footer.style.removeProperty("background");
+      }
+    }
+    this._renderHeader();
+  }
+
+  /** Name wie die Tile-Karte: eigener Titel, sonst Entitätsname von HA */
+  _entityName(fallback = "") {
+    const c = this._config;
+    const st = this._hass?.states[this._entity];
+    if (!st) return fallback || this._entity || "";
+    try {
+      if (typeof this._hass.formatEntityName === "function") {
+        const n = this._hass.formatEntityName(st, undefined);
+        if (n) return n;
+      }
+    } catch (e) {
+      /* ältere HA-Versionen */
+    }
+    return st.attributes.friendly_name || this._entity;
+  }
+
+  _renderHeader() {
+    const root = this.shadowRoot;
+    const c = this._config;
+    const titleEl = root.querySelector(".title");
+    if (!titleEl || !c) return;
+    titleEl.textContent = c.title || this._entityName(this._t.default_title);
+    const wrap = root.querySelector(".icon-wrap");
+    const st = this._hass?.states[this._entity];
+    // Icon wie die Tile-Karte: eigenes Icon, sonst Icon der Entität (ha-state-icon)
+    if (st && customElements.get("ha-state-icon")) {
+      let si = wrap.querySelector("ha-state-icon");
+      if (!si) {
+        si = document.createElement("ha-state-icon");
+        wrap.replaceChildren(si);
+        wrap.dataset.icon = "\u0000state";
+      }
+      si.hass = this._hass;
+      si.stateObj = st;
+      si.icon = c.icon || undefined;
+    } else {
+      this._setIcon(wrap, c.icon, this._fallbackIcon);
+    }
+  }
+
+  _setIcon(el, icon, fallbackSvg) {
+    if (!el) return;
+    const key = icon || "";
+    if (el.dataset.icon === key && el.firstChild) return;
+    el.dataset.icon = key;
+    if (icon) {
+      const hi = document.createElement("ha-icon");
+      hi.icon = icon;
+      hi.setAttribute("icon", icon);
+      el.replaceChildren(hi);
+    } else {
+      el.innerHTML = fallbackSvg;
+    }
+  }
+
+  /* ---------- Interaktionen (Standard-HA-Aktionen) ---------- */
+
+  _actionOf(key, def) {
+    return this._config?.[key]?.action ?? def;
+  }
+
+  _fireAction(action, fromIcon = false) {
+    const c = this._config;
+    if (!c) return;
+    const config = fromIcon
+      ? { entity: this._entity, tap_action: c.icon_tap_action ?? { action: "more-info" } }
+      : {
+          entity: this._entity,
+          tap_action: c.tap_action ?? { action: "more-info" },
+          hold_action: c.hold_action,
+          double_tap_action: c.double_tap_action,
+        };
+    this.dispatchEvent(
+      new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { config, action } })
+    );
+  }
+
+  _attachActions() {
+    const root = this.shadowRoot;
+    const card = root.querySelector("ha-card");
+    const icon = root.querySelector(".icon-wrap");
+    const chart = root.querySelector(".chart");
+    let holdTimer = null, held = false, start = null, tapTimer = null;
+
+    card.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      held = false;
+      start = { x: ev.clientX, y: ev.clientY };
+      clearTimeout(holdTimer);
+      if (this._actionOf("hold_action", "none") !== "none") {
+        holdTimer = setTimeout(() => {
+          held = true;
+          this._fireAction("hold");
+        }, HOLD_MS);
+      }
+    });
+    const cancelHold = () => clearTimeout(holdTimer);
+    card.addEventListener("pointercancel", cancelHold);
+    card.addEventListener("pointerleave", cancelHold);
+    card.addEventListener("pointermove", (ev) => {
+      if (start && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) cancelHold();
+    });
+
+    card.addEventListener("click", (ev) => {
+      clearTimeout(holdTimer);
+      if (held) return void (held = false);
+      if (ev.composedPath().includes(icon)) {
+        if (this._actionOf("icon_tap_action", "more-info") !== "none") this._fireAction("tap", true);
+        return;
+      }
+      // Touch auf einen Balken zeigt nur den Tooltip
+      if (this._touchTooltip) return void (this._touchTooltip = false);
+      if (this._actionOf("double_tap_action", "none") !== "none") {
+        if (tapTimer) {
+          clearTimeout(tapTimer);
+          tapTimer = null;
+          this._fireAction("double_tap");
+        } else {
+          tapTimer = setTimeout(() => {
+            tapTimer = null;
+            this._fireAction("tap");
+          }, DOUBLE_TAP_MS);
+        }
+        return;
+      }
+      if (this._actionOf("tap_action", "more-info") !== "none") this._fireAction("tap");
+    });
+    card.addEventListener("keydown", (ev) => {
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target === card) {
+        ev.preventDefault();
+        this._fireAction("tap");
+      }
+    });
+
+    // Tooltip über unsichtbare Trefferflächen (.hit[data-i])
+    if (!chart) return;
+    const show = (ev) => {
+      if (!this._tooltipEnabled) return;
+      const hit = ev.composedPath().find((n) => n.classList?.contains("hit"));
+      if (!hit) return this._hideTooltip();
+      this._showTooltip(Number(hit.dataset.i));
+      if (ev.pointerType === "touch") this._touchTooltip = true;
+    };
+    chart.addEventListener("pointermove", show);
+    chart.addEventListener("pointerdown", show);
+    chart.addEventListener("pointerleave", (ev) => {
+      if (ev.pointerType !== "touch") this._hideTooltip();
+    });
+  }
+
+  get _tooltipEnabled() {
+    return true;
+  }
+  _showTooltip() {}
+
+  /** Positioniert den Tooltip über Punkt (x, y) in SVG-Koordinaten */
+  _placeTooltip(html, i, x, y) {
+    const root = this.shadowRoot;
+    const chart = root.querySelector(".chart");
+    const svgEl = root.querySelector(".plot svg");
+    const tt = root.querySelector(".tooltip");
+    if (!chart || !svgEl || !tt) return;
+    tt.innerHTML = html;
+    tt.hidden = false;
+    root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
+    root.querySelector(`.bar-g[data-i="${i}"]`)?.classList.add("active");
+    const cr = chart.getBoundingClientRect();
+    const sr = svgEl.getBoundingClientRect();
+    const cx = sr.left - cr.left + x;
+    const top = sr.top - cr.top + y;
+    const w = tt.offsetWidth;
+    const left = Math.max(w / 2, Math.min(cr.width - w / 2, cx));
+    tt.style.left = `${left}px`;
+    tt.style.top = `${Math.max(tt.offsetHeight + 4, top - 8)}px`;
+  }
+
+  _hideTooltip() {
+    const root = this.shadowRoot;
+    const tt = root.querySelector(".tooltip");
+    if (tt) tt.hidden = true;
+    root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
+  }
+}
+
+/* ---------------- Editor ---------------- */
+
+export function interactionsSchema() {
+  return {
+    type: "expandable",
+    name: "",
+    title: "Interaktionen",
+    icon: "mdi:gesture-tap",
+    schema: [
+      { name: "tap_action", selector: { ui_action: { default_action: "more-info" } } },
+      { name: "icon_tap_action", selector: { ui_action: { default_action: "more-info" } } },
+      { name: "hold_action", selector: { ui_action: { default_action: "none" } } },
+      { name: "double_tap_action", selector: { ui_action: { default_action: "none" } } },
+    ],
+  };
+}
+
+export const COMMON_LABELS = {
+  title: "Titel (leer = Name der Entität)",
+  icon: "Icon (leer = Icon der Entität)",
+  color: "Farbe",
+  decimals: "Nachkommastellen",
+  show_summary: "Zusammenfassung anzeigen",
+  summary_color: "Hintergrundfarbe (leer = Standard)",
+  tap_action: "Verhalten bei Antippen",
+  icon_tap_action: "Verhalten bei Antippen des Symbols",
+  hold_action: "Verhalten bei Gedrückthalten",
+  double_tap_action: "Verhalten bei Doppeltippen",
+};
+
+export class MoonEditorBase extends HTMLElement {
+  /** Von Unterklassen überschrieben */
+  _schema() {
+    return [];
+  }
+  get _labels() {
+    return COMMON_LABELS;
+  }
+  get _defaults() {
+    return {};
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  async connectedCallback() {
+    // ha-form ist nicht immer geladen – über ein eingebautes Karten-Editor-Element nachladen
+    if (!customElements.get("ha-form") && window.loadCardHelpers) {
+      const helpers = await window.loadCardHelpers();
+      const c = await helpers.createCardElement({ type: "entities", entities: [] });
+      await c.constructor.getConfigElement?.();
+    }
+    this._update();
+  }
+
+  _update() {
+    if (!this._config || !this._hass) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => this._labels[s.name] ?? COMMON_LABELS[s.name] ?? s.name;
+      this._form.computeHelper = (s) => this._helpers?.[s.name];
+      this._form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        const config = { ...ev.detail.value };
+        for (const k of Object.keys(config)) if (config[k] === "" || config[k] == null) delete config[k];
+        this._config = config;
+        this.dispatchEvent(
+          new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })
+        );
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = this._schema(this._config);
+    this._form.data = { ...this._defaults, ...this._config };
+  }
+}

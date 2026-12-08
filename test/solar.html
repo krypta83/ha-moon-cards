@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Solar Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --amber-color:#ffc107; --brown-color:#795548; --purple-color:#926bc7; }
+  .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+  .grid > * { width: 420px; display:block; }
+  .grid > .narrow { width: 340px; }
+</style>
+<script>
+  // Platzhalter für HA-Elemente
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="grid">
+  <ha-moon-solar-card data-cfg='{}'></ha-moon-solar-card>
+  <ha-moon-solar-card data-cfg='{"title":"Solarproduktion","color":"brown","summary_color":"amber"}'></ha-moon-solar-card>
+  <ha-moon-solar-card class="narrow" data-cfg='{"show_badge":false}'></ha-moon-solar-card>
+  <ha-moon-history-card data-cfg='{"entity":"sensor.haus_energie","days":10}'></ha-moon-history-card>
+</div>
+<script type="module">
+  // Simulierte Daten: Glockenkurve 8–16 Uhr, Produktion ~25 % unter Vorhersage
+  const curve = (h) => Math.max(0, Math.cos(((h - 12) / 4.6) * Math.PI / 2));
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const hass = {
+    locale: { language: "de-CH", number_format: "language" },
+    states: {
+      "sensor.pv_energie": { attributes: { unit_of_measurement: "kWh", device_class: "energy", friendly_name: "PV Produktion heute" } },
+      "sensor.haus_energie": { attributes: { unit_of_measurement: "kWh", device_class: "energy", friendly_name: "Hausverbrauch" } },
+    },
+    async callWS(msg) {
+      if (msg.type === "energy/get_prefs")
+        return { energy_sources: [{ type: "solar", stat_energy_from: "sensor.pv_energie", config_entry_solar_forecast: ["fc1"] }] };
+      if (msg.type === "energy/solar_forecast") {
+        const wh = {};
+        for (let h = 0; h < 24; h++) { const d = new Date(today); d.setHours(h); wh[d.toISOString()] = Math.round(1600 * curve(h + 0.5)); }
+        return { fc1: { wh_hours: wh } };
+      }
+      const id = msg.statistic_ids[0];
+      if (id === "sensor.pv_energie") {
+        // 5-Minuten-Werte bis jetzt
+        const rows = [];
+        for (let t = today.getTime(); t < Date.now() - 5 * 60e3; t += 5 * 60e3) {
+          const h = (t - today.getTime()) / 3600e3;
+          rows.push({ start: t, change: 1.25 * curve(h) / 12 * (0.75 + 0.2 * Math.sin(t / 7e5)) });
+        }
+        return { [id]: msg.period === "5minute" ? rows : [] };
+      }
+      const values = [12.2, 13.0, 10.0, 7.9, 9.8, 10.9, 8.2, 8.5, 13.6, 9.1, 4.6];
+      const start = new Date(msg.start_time);
+      return { [id]: values.map((v, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return { start: d.getTime(), change: v }; }) };
+    },
+  };
+  for (const c of document.querySelectorAll(".grid > *")) {
+    c.setConfig({ ...JSON.parse(c.dataset.cfg) });
+    c.hass = hass;
+  }
+  window.actions = [];
+  document.addEventListener("hass-action", (e) => window.actions.push(e.detail));
+</script>
+</body>
+</html>
