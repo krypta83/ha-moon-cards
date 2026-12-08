@@ -1,0 +1,721 @@
+/**
+ * HA Moon Chart Card
+ * Verlauf mehrerer Sensoren (z.B. PV-Leistung und Hausverbrauch) als Linien,
+ * mit Legende und aktuellen Werten – im Design der ha-moon-* Karten.
+ *
+ * type: custom:ha-moon-chart-card
+ * title: Aktuell
+ * span: today            # today | today+tomorrow | yesterday+today | 24h | 48h
+ * chart: classic         # classic (geglättet) | line | step
+ * series:
+ *   - entity: sensor.pv_power
+ *     color: solar
+ *     fill: gradient     # gradient | solid | none
+ *   - entity: sensor.house_consumption
+ *     color: home
+ */
+
+import {
+  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
+  cssColor, startOfDay, addDays, toMs,
+} from "./ha-moon-common.js?v=1.5.0";
+
+const DEFAULTS = {
+  span: "today",
+  chart: "classic",
+  show_head: true,
+  show_legend: true,
+  readouts: true,
+  show_axis: true,
+  chart_height: 140,
+};
+
+// Bedeutungsfarben wie im Energie-Dashboard, sonst HA-Farben oder eigene CSS-Farben
+const SEMANTIC_COLORS = {
+  solar: "var(--energy-solar-color, #ff9800)",
+  home: "var(--energy-home-color, var(--purple-color, #926bc7))",
+  grid: "var(--energy-grid-consumption-color, #488fc2)",
+  grid_return: "var(--energy-grid-return-color, #8353d1)",
+  battery: "var(--energy-battery-out-color, #4db6ac)",
+  battery_in: "var(--energy-battery-in-color, #f06292)",
+  gas: "var(--energy-gas-color, #8e021b)",
+  water: "var(--energy-water-color, #00bcd4)",
+};
+const PALETTE = ["purple", "amber", "blue", "teal", "red", "green", "orange", "pink"];
+
+function seriesColor(color, i) {
+  const c = color || PALETTE[i % PALETTE.length];
+  return SEMANTIC_COLORS[c] || cssColor(c);
+}
+
+const SPANS = ["today", "today+tomorrow", "yesterday+today", "24h", "48h"];
+
+const STRINGS = {
+  de: {
+    default_title: "Verlauf",
+    span: {
+      today: "Heute",
+      "today+tomorrow": "Heute und morgen",
+      "yesterday+today": "Gestern und heute",
+      "24h": "Letzte 24 Stunden",
+      "48h": "Letzte 48 Stunden",
+    },
+    no_series: "Bitte mindestens eine Entität unter „Serien“ hinzufügen",
+    no_data: "Keine Verlaufsdaten vorhanden",
+    loading: "Lade Daten …",
+  },
+  en: {
+    default_title: "History",
+    span: {
+      today: "Today",
+      "today+tomorrow": "Today and tomorrow",
+      "yesterday+today": "Yesterday and today",
+      "24h": "Last 24 hours",
+      "48h": "Last 48 hours",
+    },
+    no_series: "Please add at least one entity under “Series”",
+    no_data: "No history available",
+    loading: "Loading …",
+  },
+};
+
+const REFRESH_MS = 5 * 60 * 1000;
+const LIVE_MS = 60 * 1000;
+
+/** Glatte Kurve ohne Überschwinger (monotone kubische Interpolation) */
+function monotonePath(p) {
+  const n = p.length;
+  if (!n) return "";
+  if (n === 1) return `M${p[0][0]},${p[0][1]}`;
+  const dx = [], m = [];
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = p[i + 1][0] - p[i][0];
+    m[i] = dx[i] ? (p[i + 1][1] - p[i][1]) / dx[i] : 0;
+  }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  t[n - 1] = m[n - 2];
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) {
+      t[i] = 0;
+      t[i + 1] = 0;
+    } else {
+      const a = t[i] / m[i], b = t[i + 1] / m[i], s = a * a + b * b;
+      if (s > 9) {
+        const k = 3 / Math.sqrt(s);
+        t[i] = k * a * m[i];
+        t[i + 1] = k * b * m[i];
+      }
+    }
+  }
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const [x0, y0] = p[i], [x1, y1] = p[i + 1];
+    d += ` C${(x0 + h).toFixed(1)},${(y0 + t[i] * h).toFixed(1)} ${(x1 - h).toFixed(1)},${(y1 - t[i + 1] * h).toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  return d;
+}
+
+function linePath(p, step) {
+  if (!p.length) return "";
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 1; i < p.length; i++) {
+    if (step) d += ` H${p[i][0].toFixed(1)}`;
+    d += ` ${step ? "V" : "L"}${step ? p[i][1].toFixed(1) : `${p[i][0].toFixed(1)},${p[i][1].toFixed(1)}`}`;
+  }
+  return d;
+}
+
+class HaMoonChartCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._raw = null; // { entity: [{t, v}] }
+    this._error = null;
+    this._lastFetch = 0;
+    this._lastLive = 0;
+    this._fetching = false;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _fallbackIcon() {
+    return ICONS.chart;
+  }
+  get _series() {
+    return (this._config?.series || [])
+      .map((s) => (typeof s === "string" ? { entity: s } : s))
+      .filter((s) => s && s.entity);
+  }
+  get _actionEntity() {
+    return this._config?.entity || this._series[0]?.entity;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-chart-card-editor");
+  }
+
+  static getStubConfig(hass) {
+    const power = Object.keys(hass.states)
+      .filter((id) => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "power")
+      .slice(0, 2);
+    return { series: power.map((entity) => ({ entity, fill: "gradient" })) };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    const prev = this._config;
+    this._config = { ...DEFAULTS, ...config };
+    if (!SPANS.includes(this._config.span)) this._config.span = DEFAULTS.span;
+    const key = (c) => JSON.stringify([c?.span, (c?.series || []).map((s) => s?.entity ?? s)]);
+    if (!prev || key(prev) !== key(this._config)) {
+      this._raw = null;
+      this._lastFetch = 0;
+      this._animDone = false;
+      this._fetch();
+    }
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    const changed = !old || this._series.some((s) => old.states[s.entity] !== hass.states[s.entity]);
+    if (changed && Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
+    if (!old) return this._render();
+    if (!changed) return;
+    this._renderLegend();
+    // Linienende mit dem aktuellen Wert höchstens einmal pro Minute nachziehen
+    if (Date.now() - this._lastLive > LIVE_MS) {
+      this._lastLive = Date.now();
+      this._renderChart();
+    }
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._fetch(), REFRESH_MS);
+    this._fetch();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  _onResize() {
+    this._renderChart();
+  }
+
+  getCardSize() {
+    return 2 + (this._config?.show_legend === false ? 0 : this._series.length * 0.5) + 3;
+  }
+
+  getGridOptions() {
+    return { columns: 6, rows: "auto", min_columns: 4, min_rows: 3 };
+  }
+
+  /* ---------------- Zeitraum & Daten ---------------- */
+
+  get _range() {
+    const now = new Date();
+    const today = startOfDay(now);
+    switch (this._config.span) {
+      case "today+tomorrow": return { start: today, end: addDays(today, 2) };
+      case "yesterday+today": return { start: addDays(today, -1), end: addDays(today, 1) };
+      case "24h": return { start: new Date(now - 24 * 3600e3), end: now };
+      case "48h": return { start: new Date(now - 48 * 3600e3), end: now };
+      default: return { start: today, end: addDays(today, 1) };
+    }
+  }
+
+  async _fetch() {
+    const ids = this._series.map((s) => s.entity);
+    if (!this._hass || !this._config || this._fetching || !this.isConnected || !ids.length) return;
+    this._fetching = true;
+    this._lastFetch = Date.now();
+    const { start } = this._range;
+    const until = new Date(Math.min(Date.now(), this._range.end.getTime()));
+    try {
+      const raw = {};
+      // 1. Kurzzeit-Statistik (5-Minuten-Mittelwerte) – schnell und schon geglättet
+      try {
+        const stats = await this._hass.callWS({
+          type: "recorder/statistics_during_period",
+          start_time: start.toISOString(),
+          end_time: until.toISOString(),
+          statistic_ids: ids,
+          period: "5minute",
+          types: ["mean"],
+        });
+        for (const id of ids) {
+          const rows = (stats?.[id] || []).filter((r) => r.mean != null);
+          if (rows.length) raw[id] = rows.map((r) => ({ t: toMs(r.start) + 150e3, v: r.mean }));
+        }
+      } catch (e) {
+        /* Statistik nicht verfügbar – Verlauf verwenden */
+      }
+      // 2. Verlauf für alle Entitäten ohne Statistik
+      const missing = ids.filter((id) => !raw[id]);
+      if (missing.length) {
+        const hist = await this._hass.callWS({
+          type: "history/history_during_period",
+          start_time: start.toISOString(),
+          end_time: until.toISOString(),
+          entity_ids: missing,
+          minimal_response: true,
+          no_attributes: true,
+          significant_changes_only: false,
+        });
+        for (const id of missing) {
+          raw[id] = (hist?.[id] || [])
+            .map((h) => ({ t: (h.lu ?? h.lc ?? 0) * 1000 || toMs(h.last_updated), v: parseFloat(h.s ?? h.state) }))
+            .filter((p) => Number.isFinite(p.v) && Number.isFinite(p.t));
+        }
+      }
+      this._raw = raw;
+      this._error = null;
+    } catch (e) {
+      this._error = e?.message || String(e);
+    } finally {
+      this._fetching = false;
+      this._render();
+    }
+  }
+
+  /** Werte auf ein gemeinsames Zeitraster bringen (Mittelwert pro Abschnitt) */
+  _buckets(count) {
+    const { start, end } = this._range;
+    const t0 = start.getTime(), t1 = end.getTime();
+    const bw = (t1 - t0) / count;
+    const now = Date.now();
+    const last = Math.min(count, Math.ceil((now - t0) / bw));
+    const out = {};
+    for (const s of this._series) {
+      const pts = (this._raw?.[s.entity] || []).slice().sort((a, b) => a.t - b.t);
+      const vals = new Array(count).fill(null);
+      let j = 0, carry = null;
+      while (j < pts.length && pts[j].t < t0) carry = pts[j++].v;
+      for (let i = 0; i < last; i++) {
+        const be = t0 + (i + 1) * bw;
+        let sum = 0, n = 0;
+        while (j < pts.length && pts[j].t < be) {
+          sum += pts[j].v;
+          n++;
+          carry = pts[j++].v;
+        }
+        vals[i] = n ? sum / n : carry;
+      }
+      // Aktueller Zustand als letzter Punkt
+      const st = parseFloat(this._hass?.states[s.entity]?.state);
+      if (Number.isFinite(st) && last > 0) vals[last - 1] = st;
+      out[s.entity] = { vals, current: Number.isFinite(st) ? st : null };
+    }
+    return { out, t0, t1, bw, last, now };
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="legend"></div>
+      <div class="chart"><div class="plot"></div><div class="tooltip" hidden></div></div>`
+    );
+    const root = this.shadowRoot;
+    this._applyCommon();
+    // Icon-Farbe: eigene Farbe oder die der ersten Serie
+    if (!c.color) {
+      root.querySelector("ha-card").style.setProperty("--moon-color", seriesColor(this._series[0]?.color, 0));
+    }
+    root.querySelector(".header").hidden = c.show_head === false;
+    root.querySelector(".subtitle").textContent = t.span?.[c.span] || "";
+    this._renderLegend();
+    this._renderChart();
+  }
+
+  _seriesName(s) {
+    if (s.name) return s.name;
+    const st = this._hass?.states[s.entity];
+    if (!st) return s.entity;
+    try {
+      const n = this._hass.formatEntityName?.(st, undefined);
+      if (n) return n;
+    } catch (e) {
+      /* ältere HA-Versionen */
+    }
+    return st.attributes.friendly_name || s.entity;
+  }
+
+  _readout(s) {
+    const st = this._hass?.states[s.entity];
+    if (!st) return "–";
+    const v = parseFloat(st.state);
+    if (s.decimals == null && this._config.decimals == null && this._hass.formatEntityState) {
+      try {
+        return this._hass.formatEntityState(st);
+      } catch (e) {
+        /* Fallback unten */
+      }
+    }
+    if (!Number.isFinite(v)) return st.state;
+    const unit = s.unit || st.attributes.unit_of_measurement || "";
+    return `${this._fmt(v, s.decimals ?? this._config.decimals ?? 0)}${unit ? ` ${unit}` : ""}`;
+  }
+
+  _renderLegend() {
+    const el = this.shadowRoot.querySelector(".legend");
+    if (!el || !this._config) return;
+    const c = this._config;
+    el.hidden = c.show_legend === false || !this._series.length;
+    if (el.hidden) return;
+    el.innerHTML = this._series
+      .map(
+        (s, i) => `
+        <div class="legend-row">
+          <span class="swatch" style="--c:${seriesColor(s.color, i)}"></span>
+          <span class="legend-name">${this._seriesName(s)}</span>
+          ${c.readouts !== false ? `<span class="legend-value">${this._readout(s)}</span>` : ""}
+        </div>`
+      )
+      .join("");
+  }
+
+  _unitOf(s) {
+    return s.unit || this._hass?.states[s.entity]?.attributes?.unit_of_measurement || "";
+  }
+
+  _showTooltip(i) {
+    const b = this._bk;
+    const geo = this._geo;
+    if (!b || !geo || i >= b.last) return this._hideTooltip();
+    const time = new Date(b.t0 + (i + 0.5) * b.bw);
+    const multiDay = b.t1 - b.t0 > 26 * 3600e3;
+    const label = time.toLocaleString(this._locale, {
+      ...(multiDay ? { weekday: "short" } : {}),
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    let rows = "", topV = -Infinity;
+    this._series.forEach((s, k) => {
+      const v = b.out[s.entity]?.vals[i];
+      if (v == null) return;
+      topV = Math.max(topV, v);
+      const unit = this._unitOf(s);
+      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${this._seriesName(s)}: <b>${this._fmt(v, s.decimals ?? this._config.decimals ?? 0)}${unit ? ` ${unit}` : ""}</b></div>`;
+    });
+    if (!rows) return this._hideTooltip();
+    this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), geo.y(topV));
+  }
+
+  _renderChart() {
+    const el = this.shadowRoot.querySelector(".plot");
+    if (!el || !this._config) return;
+    this._hideTooltip();
+    const t = this._t;
+    const c = this._config;
+    if (!this._series.length) return void (el.innerHTML = `<div class="msg">${t.no_series}</div>`);
+    if (this._error) return void (el.innerHTML = `<div class="msg err">${this._error}</div>`);
+    if (!this._raw) return void (el.innerHTML = `<div class="msg">${t.loading}</div>`);
+
+    const W = Math.max(200, (this._width || 360) - 24);
+    const plotH = Math.max(60, Number(c.chart_height) || DEFAULTS.chart_height);
+    const showAxis = c.show_axis !== false;
+    const padT = 8, padB = showAxis ? 26 : 6, padL = 4, padR = 6;
+    const H = plotH + padT + padB;
+    const plotW = W - padL - padR;
+    const count = Math.max(48, Math.min(288, Math.round(plotW / 3)));
+    const b = this._buckets(count);
+    this._bk = b;
+    const all = Object.values(b.out).flatMap((o) => o.vals.filter((v) => v != null));
+    if (!all.length) return void (el.innerHTML = `<div class="msg">${t.no_data}</div>`);
+
+    const minV = Math.min(0, ...all);
+    const maxV = Math.max(...all);
+    const span = maxV - minV || 1;
+    const yMin = minV, yMax = maxV + span * 0.08;
+    const yb = padT + plotH;
+    const y = (v) => yb - ((v - yMin) / (yMax - yMin)) * plotH;
+    const cx = (i) => padL + (i + 0.5) * (plotW / count);
+    this._geo = { cx, y };
+    const y0 = y(Math.max(yMin, 0));
+    const anim = this._animClass();
+
+    let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"><defs>`;
+    this._series.forEach((s, k) => {
+      const col = seriesColor(s.color, k);
+      svg += `<linearGradient id="g${k}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:${col};stop-opacity:.35"/>
+        <stop offset="1" style="stop-color:${col};stop-opacity:.02"/></linearGradient>`;
+    });
+    svg += `</defs>`;
+    if (showAxis) svg += `<line class="baseline" x1="${padL}" x2="${W - padR}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}"/>`;
+
+    // Flächen zuerst, dann Linien (spätere Serien liegen oben)
+    const shapes = this._series.map((s, k) => {
+      const vals = b.out[s.entity].vals;
+      const pts = [];
+      vals.forEach((v, i) => v != null && pts.push([cx(i), y(v)]));
+      if (!pts.length) return null;
+      const d = c.chart === "step" ? linePath(pts, true) : c.chart === "line" ? linePath(pts, false) : monotonePath(pts);
+      return { s, k, pts, d, col: seriesColor(s.color, k) };
+    }).filter(Boolean);
+
+    for (const sh of shapes) {
+      const fill = sh.s.fill ?? "gradient";
+      if (fill === "none" || sh.pts.length < 2) continue;
+      const first = sh.pts[0], last = sh.pts[sh.pts.length - 1];
+      const area = `${sh.d} L${last[0].toFixed(1)},${y0.toFixed(1)} L${first[0].toFixed(1)},${y0.toFixed(1)} Z`;
+      const style = fill === "solid" ? `fill:${sh.col};fill-opacity:.25` : `fill:url(#g${sh.k})`;
+      svg += `<path class="area" d="${area}" style="${style}"/>`;
+    }
+    for (const sh of shapes) {
+      svg += `<path class="line draw" pathLength="1" d="${sh.d}" style="stroke:${sh.col}"/>`;
+      const last = sh.pts[sh.pts.length - 1];
+      // Endpunkt = aktueller Wert
+      svg += `<circle class="end-dot fade" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.5" style="--i:20;stroke:${sh.col}"/>`;
+    }
+
+    // Hover: Linie und Punkte pro Abschnitt
+    for (let i = 0; i < b.last; i++) {
+      svg += `<g class="bar-g" data-i="${i}"><line class="hover-line" x1="${cx(i).toFixed(1)}" x2="${cx(i).toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
+      for (const sh of shapes) {
+        const v = b.out[sh.s.entity].vals[i];
+        if (v != null) svg += `<circle class="hover-dot" cx="${cx(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" style="fill:${sh.col}"/>`;
+      }
+      svg += `</g>`;
+    }
+
+    if (showAxis) {
+      for (const tk of this._ticks(b.t0, b.t1)) {
+        const x = padL + ((tk - b.t0) / (b.t1 - b.t0)) * plotW;
+        const anchor = tk === b.t0 ? "start" : tk === b.t1 ? "end" : "middle";
+        svg += `<text class="xtick" x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${anchor}">${this._tickLabel(tk)}</text>`;
+      }
+    }
+    const cw = plotW / count;
+    for (let i = 0; i < b.last; i++) {
+      svg += `<rect class="hit" data-i="${i}" x="${(padL + i * cw).toFixed(1)}" y="${padT}" width="${(cw + 0.5).toFixed(1)}" height="${plotH}"/>`;
+    }
+    svg += `</svg>`;
+    el.innerHTML = svg;
+  }
+
+  _ticks(t0, t1) {
+    const hours = (t1 - t0) / 3600e3;
+    const stepH = hours <= 26 ? 12 : 24;
+    const aligned = new Date(t0).getHours() === 0 && new Date(t0).getMinutes() === 0;
+    if (aligned) {
+      // Tagesbereiche: Anfang, Mitte(n), Ende – z.B. „Di 00:00 · 12:00 · Mi 00:00“
+      const step = hours <= 26 ? hours / 2 : hours / 4;
+      const out = [];
+      for (let k = 0; k * step <= hours + 1e-6; k++) out.push(t0 + k * step * 3600e3);
+      out[out.length - 1] = t1;
+      return out;
+    }
+    // Rollende Bereiche: runde Uhrzeiten (alle 6 bzw. 12 Stunden), nicht zu nah am Rand
+    const step = (stepH / 2) * 3600e3;
+    const first = new Date(t0);
+    first.setMinutes(0, 0, 0);
+    first.setHours(Math.ceil((first.getHours() + 1e-9) / (stepH / 2)) * (stepH / 2));
+    const out = [];
+    for (let t = first.getTime(); t < t1; t += step) {
+      if (t - t0 > 0.06 * (t1 - t0) && t1 - t > 0.06 * (t1 - t0)) out.push(t);
+    }
+    return out;
+  }
+
+  _tickLabel(t) {
+    const d = new Date(t);
+    const time = d.toLocaleTimeString(this._locale, { hour: "2-digit", minute: "2-digit" });
+    return d.getHours() === 0 && d.getMinutes() === 0
+      ? `${d.toLocaleDateString(this._locale, { weekday: "short" })} ${time}`
+      : time;
+  }
+}
+
+const STYLE = `
+  .legend { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .legend[hidden] { display: none; }
+  .legend-row {
+    display: flex; align-items: center; gap: 10px; min-width: 0;
+    font-size: var(--ha-font-size-m, 14px); line-height: 1.4; color: var(--primary-text-color);
+  }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; background: var(--c); }
+  .legend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-value { flex: none; font-weight: var(--ha-font-weight-medium, 500); white-space: nowrap; }
+  .chart { margin-top: 16px; min-height: 100px; }
+  .baseline { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-width: 1; }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .end-dot { fill: var(--card-background-color, #fff); stroke-width: 2.5; }
+  .hover-dot { opacity: 0; stroke: var(--card-background-color, #fff); stroke-width: 1.5; }
+  .bar-g.active .hover-dot { opacity: 1; }
+  .tt-dot { background: var(--c); border: none; }
+`;
+
+/* ---------------- Editor ---------------- */
+
+const COLOR_OPTIONS = [
+  { value: "solar", label: "Solar (Energie-Dashboard)" },
+  { value: "home", label: "Haus" },
+  { value: "grid", label: "Netzbezug" },
+  { value: "grid_return", label: "Netzeinspeisung" },
+  { value: "battery", label: "Batterie (Entladen)" },
+  { value: "battery_in", label: "Batterie (Laden)" },
+  { value: "gas", label: "Gas" },
+  { value: "water", label: "Wasser" },
+  ...["primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue",
+    "cyan", "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange",
+    "brown", "grey", "blue-grey"].map((c) => ({ value: c, label: c })),
+];
+
+class HaMoonChartCardEditor extends MoonEditorBase {
+  get _defaults() {
+    return { ...DEFAULTS, animate: true };
+  }
+
+  get _labels() {
+    return {
+      series: "Serien",
+      span: "Zeitraum",
+      chart: "Diagrammart",
+      chart_height: "Diagrammhöhe (px)",
+      show_head: "Kopfzeile anzeigen",
+      show_legend: "Legende anzeigen",
+      readouts: "Aktuelle Werte in der Legende",
+      show_axis: "Zeitachse anzeigen",
+      entity: "Entität für Detailansicht (optional)",
+    };
+  }
+
+  get _helpers() {
+    return {
+      series: "Farbe: Bedeutungsfarbe (Solar, Haus, Netz …), HA-Farbe oder eigene HEX-Farbe.",
+      decimals: "Leer = Format der Entität aus Home Assistant",
+    };
+  }
+
+  _schema() {
+    return [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "series",
+        selector: {
+          object: {
+            multiple: true,
+            label_field: "entity",
+            fields: {
+              entity: { label: "Entität", required: true, selector: { entity: { domain: "sensor" } } },
+              name: { label: "Name (optional)", selector: { text: {} } },
+              color: {
+                label: "Farbe",
+                selector: { select: { mode: "dropdown", custom_value: true, options: COLOR_OPTIONS } },
+              },
+              fill: {
+                label: "Füllung",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "gradient", label: "Verlauf" },
+                      { value: "solid", label: "Flächig" },
+                      { value: "none", label: "Keine" },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          {
+            name: "span",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "today", label: "Heute" },
+                  { value: "today+tomorrow", label: "Heute und morgen" },
+                  { value: "yesterday+today", label: "Gestern und heute" },
+                  { value: "24h", label: "Letzte 24 Stunden" },
+                  { value: "48h", label: "Letzte 48 Stunden" },
+                ],
+              },
+            },
+          },
+          {
+            name: "chart",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "classic", label: "Geglättet" },
+                  { value: "line", label: "Linie" },
+                  { value: "step", label: "Stufen" },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: {} } },
+              { name: "show_head", selector: { boolean: {} } },
+              { name: "show_legend", selector: { boolean: {} } },
+              { name: "readouts", selector: { boolean: {} } },
+              { name: "show_axis", selector: { boolean: {} } },
+              { name: "animate", selector: { boolean: {} } },
+              { name: "chart_height", selector: { number: { min: 60, max: 400, step: 10, mode: "box" } } },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Interaktionen",
+        icon: "mdi:gesture-tap",
+        schema: [
+          { name: "entity", selector: { entity: {} } },
+          ...interactionsSchema().schema,
+        ],
+      },
+    ];
+  }
+}
+
+customElements.define("ha-moon-chart-card", HaMoonChartCard);
+customElements.define("ha-moon-chart-card-editor", HaMoonChartCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-chart-card",
+  name: "Moon Chart (Verlauf)",
+  description: "Verlauf mehrerer Sensoren als Linien mit Legende und aktuellen Werten",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-CHART-CARD %c v${VERSION} `, "background:#7e6a9e;color:#fff", "");

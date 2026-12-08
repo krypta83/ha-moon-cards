@@ -12,7 +12,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
-} from "./ha-moon-common.js?v=1.4.2";
+} from "./ha-moon-common.js?v=1.5.0";
 
 const DEFAULTS = {
   days: 10,
@@ -88,6 +88,7 @@ class HaMoonHistoryCard extends MoonCardBase {
     ) {
       this._data = null;
       this._lastFetch = 0;
+      this._animDone = false;
       this._fetch();
     }
     this._render();
@@ -261,7 +262,8 @@ class HaMoonHistoryCard extends MoonCardBase {
     const labelEvery = Math.max(1, Math.ceil(64 / slot));
     const stepDec = step % 1 === 0 ? 0 : 1;
 
-    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
+    const anim = this._animClass();
+    let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
     svg += `<text class="axis-title" transform="translate(10 ${padT + plotH / 2}) rotate(-90)" text-anchor="middle">${this._unit}</text>`;
     for (let v = 0; v <= yMax + 1e-9; v += step) {
       const yy = y(v).toFixed(1);
@@ -284,9 +286,9 @@ class HaMoonHistoryCard extends MoonCardBase {
       const path = `M${x},${yb} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${yb} Z`;
       svg += `<g class="bar-g" data-i="${i}">`;
       svg += `<line class="hover-line" x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
-      svg += `<path class="bar${d.today ? " today" : ""}" d="${path}"/>`;
+      svg += `<path class="bar grow${d.today ? " today" : ""}" style="--i:${i}" d="${path}"/>`;
       if (showValues)
-        svg += `<text class="val" x="${cx.toFixed(1)}" y="${(top - 5).toFixed(1)}" text-anchor="middle" style="font-size:${fontSize + 1}px">${this._fmt(d.value)}</text>`;
+        svg += `<text class="val fade" x="${cx.toFixed(1)}" y="${(top - 5).toFixed(1)}" text-anchor="middle" style="--i:${i};font-size:${fontSize + 1}px">${this._fmt(d.value)}</text>`;
       svg += `</g>`;
     });
     if (this._tooltipEnabled) {
@@ -324,6 +326,7 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
       show_summary: DEFAULTS.show_summary,
       value_display: DEFAULTS.value_display,
       bar_opacity: DEFAULTS.bar_opacity,
+      animate: true,
     };
   }
 
@@ -386,6 +389,7 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
                 },
               },
               { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+              { name: "animate", selector: { boolean: {} } },
               { name: "unit", selector: { text: {} } },
             ],
           },

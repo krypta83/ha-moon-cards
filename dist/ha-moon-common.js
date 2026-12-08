@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.4.2";
+export const VERSION = "1.5.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -215,6 +215,28 @@ export const BASE_STYLE = `
     border: 1px solid var(--moon-color);
   }
   .tt-dot.ghost { background: color-mix(in srgb, var(--moon-color) 25%, transparent); border-color: transparent; }
+  .header[hidden] { display: none; }
+
+  /* Lade-Animationen (einmal pro Datenladen) */
+  @keyframes moon-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes moon-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes moon-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  svg.anim .grow {
+    transform-box: fill-box; transform-origin: 50% 100%;
+    animation: moon-grow .7s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: calc(var(--i, 0) * 35ms + var(--anim-offset, 0ms));
+  }
+  svg.anim .fade {
+    animation: moon-fade .5s ease-out both;
+    animation-delay: calc(var(--i, 0) * 35ms + .35s + var(--anim-offset, 0ms));
+  }
+  svg.anim .draw {
+    stroke-dasharray: 1; animation: moon-draw 1.2s cubic-bezier(.4, 0, .2, 1) both;
+    animation-delay: var(--anim-offset, 0ms);
+  }
+  svg.anim .area { animation: moon-fade .9s ease-out both; animation-delay: calc(.4s + var(--anim-offset, 0ms)); }
+  @media (prefers-reduced-motion: reduce) { svg.anim * { animation: none !important; } }
+
   .msg { color: var(--secondary-text-color); font-size: 14px; padding: 24px 0; }
   .msg.err { color: var(--error-color, #db4437); }
 `;
@@ -260,6 +282,10 @@ export class MoonCardBase extends HTMLElement {
   /** Entität der Karte (Unterklassen können sie z.B. aus dem Energie-Dashboard ermitteln) */
   get _entity() {
     return this._config?.entity;
+  }
+  /** Entität für Aktionen (z.B. Detailansicht) */
+  get _actionEntity() {
+    return this._entity;
   }
   get _fallbackIcon() {
     return ICONS.chart;
@@ -394,6 +420,24 @@ export class MoonCardBase extends HTMLElement {
     }
   }
 
+  /**
+   * Animation nach neuem Datenladen (Option animate, Standard an).
+   * Wird innerhalb der Animationszeit neu gezeichnet (z.B. Grössenänderung),
+   * läuft sie über eine negative Verzögerung nahtlos weiter.
+   * Rückgabe: Attribute für das <svg>-Element.
+   */
+  _animClass() {
+    if (this._config?.animate === false) return "";
+    const now = performance.now();
+    if (!this._animDone) {
+      this._animDone = true;
+      this._animStart = now;
+    }
+    const elapsed = now - (this._animStart || 0);
+    if (elapsed > 2000) return "";
+    return `anim" style="--anim-offset:${-Math.round(elapsed)}ms`;
+  }
+
   /* ---------- Interaktionen (Standard-HA-Aktionen) ---------- */
 
   _actionOf(key, def) {
@@ -404,9 +448,9 @@ export class MoonCardBase extends HTMLElement {
     const c = this._config;
     if (!c) return;
     const config = fromIcon
-      ? { entity: this._entity, tap_action: c.icon_tap_action ?? { action: "more-info" } }
+      ? { entity: this._actionEntity, tap_action: c.icon_tap_action ?? { action: "more-info" } }
       : {
-          entity: this._entity,
+          entity: this._actionEntity,
           tap_action: c.tap_action ?? { action: "more-info" },
           hold_action: c.hold_action,
           double_tap_action: c.double_tap_action,
@@ -569,6 +613,7 @@ export const COMMON_LABELS = {
   color: "Farbe",
   decimals: "Nachkommastellen",
   show_summary: "Zusammenfassung anzeigen",
+  animate: "Animation beim Laden",
   summary_color: "Hintergrundfarbe (HA-Farbe)",
   summary_color_custom: "Eigene Hintergrundfarbe (HEX, hat Vorrang)",
   tap_action: "Verhalten bei Antippen",

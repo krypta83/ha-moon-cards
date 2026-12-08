@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.4.2";
+} from "./ha-moon-common.js?v=1.5.0";
 
 const DEFAULTS = {
   icon: "",
@@ -95,6 +95,7 @@ class HaMoonSolarCard extends MoonCardBase {
     if (!prev || prev.entity !== this._config.entity || prev.show_forecast !== this._config.show_forecast) {
       this._data = null;
       this._lastFetch = 0;
+      this._animDone = false;
       this._fetch();
     }
     this._render();
@@ -365,13 +366,14 @@ class HaMoonSolarCard extends MoonCardBase {
     this._geo = { cx, y };
 
     // Stab mit runden Enden; sehr kleine Werte werden als Punkt gezeichnet
+    const anim = this._animClass();
     const pill = (h, v, cls) => {
       const x = cx(h) - barW / 2;
       const hh = Math.max(barW, yb - y(v));
-      return `<rect class="${cls}" x="${x.toFixed(1)}" y="${(yb - hh).toFixed(1)}" width="${barW.toFixed(1)}" height="${hh.toFixed(1)}" rx="${(barW / 2).toFixed(1)}"/>`;
+      return `<rect class="${cls} grow" style="--i:${h}" x="${x.toFixed(1)}" y="${(yb - hh).toFixed(1)}" width="${barW.toFixed(1)}" height="${hh.toFixed(1)}" rx="${(barW / 2).toFixed(1)}"/>`;
     };
 
-    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
+    let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
     for (let h = 0; h < 24; h++) {
       const a = actual[h];
       const f = forecast?.[h] || 0;
@@ -443,6 +445,7 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
       bar_opacity: DEFAULTS.bar_opacity,
       sun_threshold: DEFAULTS.sun_threshold,
       decimals: DEFAULTS.decimals,
+      animate: true,
     };
   }
 
@@ -485,6 +488,7 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
               { name: "color", selector: { ui_color: { default_color: "amber" } } },
               { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
               { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+              { name: "animate", selector: { boolean: {} } },
             ],
           },
         ],

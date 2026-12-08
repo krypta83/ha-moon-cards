@@ -97,11 +97,64 @@ Stundenbalken (Vorhersage hell im Hintergrund), Spitze (stärkste Stunde), Uhrze
 | `sun_threshold`     | `20`                    | Sonnenstunden: Zeit über diesem % der Tagesspitze       |
 | `tap_action`, `icon_tap_action`, `hold_action`, `double_tap_action` | wie History Card | Interaktionen |
 
+## HA Moon Chart Card
+
+`type: custom:ha-moon-chart-card`
+
+Verlauf mehrerer Sensoren (z.B. PV-Leistung und Hausverbrauch) als Linien mit Legende und aktuellen Werten.
+Daten kommen aus der 5-Minuten-Statistik (Fallback: Verlauf), der aktuelle Zustand bildet den Endpunkt.
+
+```yaml
+type: custom:ha-moon-chart-card
+title: Aktuell
+span: today
+chart: classic
+show_head: true
+show_legend: true
+readouts: true
+show_axis: true
+grid_options:
+  rows: auto
+series:
+  - entity: sensor.pv_power
+    fill: gradient
+    color: solar
+  - entity: sensor.house_consumption
+    fill: gradient
+    color: home
+```
+
+| Option          | Standard   | Beschreibung                                                             |
+|-----------------|------------|--------------------------------------------------------------------------|
+| `series`        | –          | Liste der Serien (siehe unten)                                           |
+| `title`         | `Verlauf`  | Titel                                                                    |
+| `icon`          | eingebaut  | Eigenes Icon                                                             |
+| `color`         | 1. Serie   | Farbe des Icons im Header                                                |
+| `span`          | `today`    | `today`, `today+tomorrow`, `yesterday+today`, `24h`, `48h`               |
+| `chart`         | `classic`  | `classic` (geglättet), `line`, `step`                                    |
+| `chart_height`  | `140`      | Höhe des Diagramms in px                                                 |
+| `show_head`     | `true`     | Kopfzeile anzeigen                                                       |
+| `show_legend`   | `true`     | Legende anzeigen                                                         |
+| `readouts`      | `true`     | Aktuelle Werte in der Legende                                            |
+| `show_axis`     | `true`     | Zeitachse anzeigen                                                       |
+| `decimals`      | HA-Format  | Nachkommastellen (leer = Anzeigeformat der Entität)                      |
+| `entity`        | 1. Serie   | Entität für Detailansicht/Aktionen                                       |
+
+Serien: `entity` (Pflicht), `name`, `color`, `fill` (`gradient`, `solid`, `none`), `unit`, `decimals`.
+Farben: Bedeutungsfarben wie im Energie-Dashboard (`solar`, `home`, `grid`, `grid_return`, `battery`,
+`battery_in`, `gas`, `water`), HA-Farben (`purple`, `amber`, …) oder eigene HEX-Farben.
+
+## Animation
+
+Alle Karten animieren beim Laden: Balken wachsen von unten, Linien zeichnen sich von links nach rechts.
+Abschaltbar pro Karte mit `animate: false` (im Editor unter „Darstellung“). Bei aktivierter
+Systemeinstellung „Bewegung reduzieren“ wird nicht animiert.
+
 ## Entwicklung
 
 - Neue Karten als `dist/ha-moon-<name>-card.js` ablegen (Element `ha-moon-<name>-card`)
   und in `dist/ha-moon-cards.js` importieren.
 - Gemeinsames Design, Farben, Interaktionen und Editor-Basis liegen in `dist/ha-moon-common.js`.
 - Nach Änderungen die `?v=`-Version in allen Imports erhöhen, damit Browser die neuen Dateien laden.
-- `test/test.html` (History) und `test/solar.html` (Solar) zeigen die Karten mit Beispieldaten ohne Home Assistant
+- `test/test.html` (History), `test/solar.html` (Solar) und `test/chart.html` (Chart) zeigen die Karten mit Beispieldaten ohne Home Assistant
   (`python -m http.server 8765` im Repo-Root, dann `http://localhost:8765/test/test.html`).
