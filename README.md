@@ -140,7 +140,12 @@ series:
 | `decimals`      | HA-Format  | Nachkommastellen (leer = Anzeigeformat der Entität)                      |
 | `entity`        | 1. Serie   | Entität für Detailansicht/Aktionen                                       |
 
-Serien: `entity` (Pflicht), `name`, `color`, `fill` (`gradient`, `solid`, `none`), `unit`, `decimals`.
+Serien: `entity` (Pflicht), `name`, `color`, `fill` (`gradient`, `solid`, `none`), `stroke_width`
+(Linienstärke in px, Standard `2`), `unit`, `decimals`.
+
+Im Editor werden Serien wie bei den HA-Karten bearbeitet: Liste mit Entitätsauswahl, der Stift öffnet
+„Serie bearbeiten“ mit Zurück-Pfeil. Der aktuelle Zeitpunkt ist mit einer gestrichelten Linie markiert,
+der Tooltip zeigt beim Überfahren auch Zeiten ohne Werte an.
 Farben: Bedeutungsfarben wie im Energie-Dashboard (`solar`, `home`, `grid`, `grid_return`, `battery`,
 `battery_in`, `gas`, `water`), HA-Farben (`purple`, `amber`, …) oder eigene HEX-Farben.
 
@@ -156,5 +161,6 @@ Systemeinstellung „Bewegung reduzieren“ wird nicht animiert.
   und in `dist/ha-moon-cards.js` importieren.
 - Gemeinsames Design, Farben, Interaktionen und Editor-Basis liegen in `dist/ha-moon-common.js`.
 - Nach Änderungen die `?v=`-Version in allen Imports erhöhen, damit Browser die neuen Dateien laden.
-- `test/test.html` (History), `test/solar.html` (Solar) und `test/chart.html` (Chart) zeigen die Karten mit Beispieldaten ohne Home Assistant
+- `test/test.html` (History), `test/solar.html` (Solar), `test/chart.html` (Chart) und
+  `test/editor.html` (Editor mit vereinfachter ha-form-Attrappe) zeigen die Karten mit Beispieldaten ohne Home Assistant
   (`python -m http.server 8765` im Repo-Root, dann `http://localhost:8765/test/test.html`).

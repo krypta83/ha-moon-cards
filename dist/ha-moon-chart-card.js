@@ -11,6 +11,7 @@
  *   - entity: sensor.pv_power
  *     color: solar
  *     fill: gradient     # gradient | solid | none
+ *     stroke_width: 2    # Linienstärke in px
  *   - entity: sensor.house_consumption
  *     color: home
  */
@@ -18,7 +19,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.5.1";
+} from "./ha-moon-common.js?v=1.6.0";
 
 const DEFAULTS = {
   span: "today",
@@ -396,7 +397,7 @@ class HaMoonChartCard extends MoonCardBase {
   _showTooltip(i) {
     const b = this._bk;
     const geo = this._geo;
-    if (!b || !geo || i >= b.last) return this._hideTooltip();
+    if (!b || !geo) return this._hideTooltip();
     const time = new Date(b.t0 + (i + 0.5) * b.bw);
     const multiDay = b.t1 - b.t0 > 26 * 3600e3;
     const label = time.toLocaleString(this._locale, {
@@ -412,8 +413,8 @@ class HaMoonChartCard extends MoonCardBase {
       const unit = this._unitOf(s);
       rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${this._seriesName(s)}: <b>${this._fmt(v, s.decimals ?? this._config.decimals ?? 0)}${unit ? ` ${unit}` : ""}</b></div>`;
     });
-    if (!rows) return this._hideTooltip();
-    this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), geo.y(topV));
+    // Ohne Werte (Zukunft): nur Uhrzeit und gestrichelte Linie
+    this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), rows ? geo.y(topV) : geo.top);
   }
 
   _renderChart() {
@@ -445,7 +446,7 @@ class HaMoonChartCard extends MoonCardBase {
     const yb = padT + plotH;
     const y = (v) => yb - ((v - yMin) / (yMax - yMin)) * plotH;
     const cx = (i) => padL + (i + 0.5) * (plotW / count);
-    this._geo = { cx, y };
+    this._geo = { cx, y, top: padT };
     const y0 = y(Math.max(yMin, 0));
     const anim = this._animClass();
 
@@ -478,14 +479,22 @@ class HaMoonChartCard extends MoonCardBase {
       svg += `<path class="area" d="${area}" style="${style}"/>`;
     }
     for (const sh of shapes) {
-      svg += `<path class="line draw" pathLength="1" d="${sh.d}" style="stroke:${sh.col}"/>`;
+      const sw = Math.max(0.5, Math.min(8, Number(sh.s.stroke_width) || 2));
+      svg += `<path class="line draw" pathLength="1" d="${sh.d}" style="stroke:${sh.col};stroke-width:${sw}"/>`;
       const last = sh.pts[sh.pts.length - 1];
       // Endpunkt = aktueller Wert
-      svg += `<circle class="end-dot fade" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.5" style="--i:20;stroke:${sh.col}"/>`;
+      svg += `<circle class="end-dot fade" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="${(2.5 + sw / 2).toFixed(1)}" style="--i:20;stroke:${sh.col};stroke-width:${Math.max(2, sw)}"/>`;
     }
 
-    // Hover: Linie und Punkte pro Abschnitt
-    for (let i = 0; i < b.last; i++) {
+    // Aktueller Zeitpunkt als gestrichelte Linie (nur wenn „jetzt“ nicht am Rand liegt)
+    const nowFrac = (b.now - b.t0) / (b.t1 - b.t0);
+    if (nowFrac > 0.01 && nowFrac < 0.99) {
+      const xn = (padL + nowFrac * plotW).toFixed(1);
+      svg += `<line class="now-line fade" style="--i:20" x1="${xn}" x2="${xn}" y1="${padT}" y2="${yb}"/>`;
+    }
+
+    // Hover: Linie und Punkte pro Abschnitt (über den ganzen Zeitraum)
+    for (let i = 0; i < count; i++) {
       svg += `<g class="bar-g" data-i="${i}"><line class="hover-line" x1="${cx(i).toFixed(1)}" x2="${cx(i).toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
       for (const sh of shapes) {
         const v = b.out[sh.s.entity].vals[i];
@@ -502,7 +511,7 @@ class HaMoonChartCard extends MoonCardBase {
       }
     }
     const cw = plotW / count;
-    for (let i = 0; i < b.last; i++) {
+    for (let i = 0; i < count; i++) {
       svg += `<rect class="hit" data-i="${i}" x="${(padL + i * cw).toFixed(1)}" y="${padT}" width="${(cw + 0.5).toFixed(1)}" height="${plotH}"/>`;
     }
     svg += `</svg>`;
@@ -553,6 +562,7 @@ const STYLE = `
   .legend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .legend-value { flex: none; font-weight: var(--ha-font-weight-medium, 500); white-space: nowrap; }
   .chart { margin-top: 16px; min-height: 100px; }
+  .now-line { stroke: var(--secondary-text-color); stroke-width: 1; stroke-dasharray: 4 3; opacity: .55; }
   .baseline { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-width: 1; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .end-dot { fill: var(--card-background-color, #fff); stroke-width: 2.5; }
@@ -577,7 +587,57 @@ const COLOR_OPTIONS = [
     "brown", "grey", "blue-grey"].map((c) => ({ value: c, label: c })),
 ];
 
+const FILL_OPTIONS = [
+  { value: "gradient", label: "Verlauf" },
+  { value: "solid", label: "Flächig" },
+  { value: "none", label: "Keine" },
+];
+
 class HaMoonChartCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      series: {
+        title: "Serien",
+        subTitle: "Serie bearbeiten",
+        addLabel: "Entität hinzufügen",
+        domain: "sensor",
+        newItem: (entity) => ({ entity, fill: "gradient" }),
+        swatch: (item, i) => seriesColor(item.color, i),
+        itemDefaults: { fill: "gradient", stroke_width: 2 },
+        labels: {
+          entity: "Entität",
+          name: "Name (leer = Name der Entität)",
+          color: "Farbe",
+          fill: "Füllung",
+          stroke_width: "Linienstärke (px)",
+          unit: "Einheit (optional)",
+          decimals: "Nachkommastellen (leer = HA-Format)",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+          { name: "name", selector: { text: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "color", selector: { select: { mode: "dropdown", custom_value: true, options: COLOR_OPTIONS } } },
+              { name: "fill", selector: { select: { mode: "dropdown", options: FILL_OPTIONS } } },
+            ],
+          },
+          { name: "stroke_width", selector: { number: { min: 0.5, max: 8, step: 0.5, mode: "slider", unit_of_measurement: "px" } } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "unit", selector: { text: {} } },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
   get _defaults() {
     return { ...DEFAULTS, animate: true };
   }
@@ -598,7 +658,6 @@ class HaMoonChartCardEditor extends MoonEditorBase {
 
   get _helpers() {
     return {
-      series: "Farbe: Bedeutungsfarbe (Solar, Haus, Netz …), HA-Farbe oder eigene HEX-Farbe.",
       decimals: "Leer = Format der Entität aus Home Assistant",
     };
   }
@@ -606,36 +665,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
   _schema() {
     return [
       { name: "title", selector: { text: {} } },
-      {
-        name: "series",
-        selector: {
-          object: {
-            multiple: true,
-            label_field: "entity",
-            fields: {
-              entity: { label: "Entität", required: true, selector: { entity: { domain: "sensor" } } },
-              name: { label: "Name (optional)", selector: { text: {} } },
-              color: {
-                label: "Farbe",
-                selector: { select: { mode: "dropdown", custom_value: true, options: COLOR_OPTIONS } },
-              },
-              fill: {
-                label: "Füllung",
-                selector: {
-                  select: {
-                    mode: "dropdown",
-                    options: [
-                      { value: "gradient", label: "Verlauf" },
-                      { value: "solid", label: "Flächig" },
-                      { value: "none", label: "Keine" },
-                    ],
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+      { type: "moon_list", name: "series" },
       {
         type: "grid",
         name: "",

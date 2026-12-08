@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.5.1";
+export const VERSION = "1.6.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -622,6 +622,56 @@ export const COMMON_LABELS = {
   double_tap_action: "Verhalten bei Doppeltippen",
 };
 
+// MDI-Pfade für die Editor-Schaltflächen
+const MDI = {
+  pencil: "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z",
+  close: "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
+  back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
+  up: "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z",
+};
+
+function iconButton(path, label, onClick) {
+  let b;
+  if (customElements.get("ha-icon-button")) {
+    b = document.createElement("ha-icon-button");
+    b.path = path;
+    b.label = label;
+  } else {
+    b = document.createElement("button");
+    b.className = "moon-ed-btn";
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="${path}"/></svg>`;
+  }
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+const EDITOR_STYLE = `
+  .moon-ed-section { margin: 8px 0 16px; }
+  .moon-ed-section-title { font-weight: 500; font-size: 14px; margin: 0 0 8px; color: var(--primary-text-color); }
+  .moon-ed-row { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+  .moon-ed-row > ha-form { flex: 1; min-width: 0; }
+  .moon-ed-row .moon-ed-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; margin: 0 4px 0 2px; }
+  .moon-ed-btn {
+    border: none; background: none; cursor: pointer; padding: 8px; border-radius: 50%;
+    color: var(--secondary-text-color); display: inline-flex;
+  }
+  .moon-ed-btn:hover { background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .moon-ed-row ha-icon-button { color: var(--secondary-text-color); flex: none; }
+  .moon-ed-subhead { display: flex; align-items: center; gap: 4px; margin: 0 0 12px -8px; }
+  .moon-ed-subhead-title { font-size: 18px; font-weight: 400; color: var(--primary-text-color); }
+`;
+
+/**
+ * Editor-Basis. Listen (z.B. Serien) werden wie bei den HA-Karten bearbeitet:
+ * Zeilen mit Entitätsauswahl, Stift öffnet einen Unter-Editor mit Zurück-Pfeil.
+ * Im Schema markiert { type: "moon_list", name: "<key>" } die Position der Liste,
+ * die Beschreibung liefert _lists[key].
+ */
 export class MoonEditorBase extends HTMLElement {
   /** Von Unterklassen überschrieben */
   _schema() {
@@ -631,6 +681,10 @@ export class MoonEditorBase extends HTMLElement {
     return COMMON_LABELS;
   }
   get _defaults() {
+    return {};
+  }
+  /** { key: { title, subTitle, addLabel, domain, itemSchema(item), newItem(entity), labels, swatch(item, i) } } */
+  get _lists() {
     return {};
   }
 
@@ -654,28 +708,180 @@ export class MoonEditorBase extends HTMLElement {
     this._update();
   }
 
+  _label(name, extra) {
+    return extra?.[name] ?? this._labels[name] ?? COMMON_LABELS[name] ?? name;
+  }
+
+  _commit(config) {
+    for (const k of HEX_KEYS) if (Array.isArray(config[k])) config[k] = rgbToHex(config[k]);
+    for (const k of Object.keys(config)) if (config[k] === "" || config[k] == null) delete config[k];
+    this._config = config;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+
+  _makeForm(onChange, labels) {
+    const f = document.createElement("ha-form");
+    f.computeLabel = (s) => this._label(s.name, labels);
+    f.computeHelper = (s) => this._helpers?.[s.name];
+    f.addEventListener("value-changed", (ev) => {
+      ev.stopPropagation();
+      onChange({ ...ev.detail.value });
+    });
+    return f;
+  }
+
+  _items(key) {
+    return (this._config[key] || []).map((it) => (typeof it === "string" ? { entity: it } : { ...it }));
+  }
+
   _update() {
     if (!this._config || !this._hass) return;
-    if (!this._form) {
-      this._form = document.createElement("ha-form");
-      this._form.computeLabel = (s) => this._labels[s.name] ?? COMMON_LABELS[s.name] ?? s.name;
-      this._form.computeHelper = (s) => this._helpers?.[s.name];
-      this._form.addEventListener("value-changed", (ev) => {
-        ev.stopPropagation();
-        const config = { ...ev.detail.value };
-        for (const k of HEX_KEYS) if (Array.isArray(config[k])) config[k] = rgbToHex(config[k]);
-        for (const k of Object.keys(config)) if (config[k] === "" || config[k] == null) delete config[k];
-        this._config = config;
-        this.dispatchEvent(
-          new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })
-        );
-      });
-      this.appendChild(this._form);
+    if (this._sub && this._lists[this._sub.key] && this._sub.index < this._items(this._sub.key).length) {
+      this._renderSub();
+    } else {
+      this._sub = null;
+      this._renderMain();
     }
-    this._form.hass = this._hass;
-    this._form.schema = this._schema(this._config);
+  }
+
+  /* ---------- Hauptansicht ---------- */
+
+  _renderMain() {
+    if (this._mode !== "main") {
+      this._mode = "main";
+      this.innerHTML = `<style>${EDITOR_STYLE}</style>`;
+      const onMain = (config) => this._commit(config);
+      this._formBefore = this._makeForm(onMain);
+      this._listEl = document.createElement("div");
+      this._listEl.className = "moon-ed-section";
+      this._formAfter = this._makeForm(onMain);
+      this.append(this._formBefore, this._listEl, this._formAfter);
+      this._listKeyRendered = null;
+    }
+    const schema = this._schema(this._config);
+    const idx = schema.findIndex((s) => s.type === "moon_list");
     const data = { ...this._defaults, ...this._config };
     for (const k of HEX_KEYS) if (typeof data[k] === "string") data[k] = hexToRgb(data[k]);
-    this._form.data = data;
+    for (const [form, part] of [
+      [this._formBefore, idx < 0 ? schema : schema.slice(0, idx)],
+      [this._formAfter, idx < 0 ? [] : schema.slice(idx + 1)],
+    ]) {
+      form.hidden = !part.length;
+      form.hass = this._hass;
+      form.schema = part;
+      form.data = data;
+    }
+    this._listEl.hidden = idx < 0;
+    if (idx >= 0) this._renderList(schema[idx].name);
+  }
+
+  _renderList(key) {
+    const def = this._lists[key];
+    const items = this._items(key);
+    // Zeilen nur neu aufbauen, wenn sich die Liste geändert hat (Fokus bleibt erhalten)
+    const sig = JSON.stringify(items);
+    if (this._listKeyRendered === sig) {
+      this._listEl.querySelectorAll("ha-form").forEach((f) => (f.hass = this._hass));
+      return;
+    }
+    this._listKeyRendered = sig;
+    this._listEl.innerHTML = "";
+    const title = document.createElement("div");
+    title.className = "moon-ed-section-title";
+    title.textContent = def.title || this._label(key);
+    this._listEl.append(title);
+
+    const setItems = (next) => this._commit({ ...this._config, [key]: next });
+    const entitySchema = [{ name: "entity", selector: { entity: def.domain ? { domain: def.domain } : {} } }];
+
+    items.forEach((item, i) => {
+      const row = document.createElement("div");
+      row.className = "moon-ed-row";
+      if (def.swatch) {
+        const sw = document.createElement("span");
+        sw.className = "moon-ed-swatch";
+        sw.style.background = def.swatch(item, i);
+        row.append(sw);
+      }
+      const f = this._makeForm((v) => {
+        if (!v.entity || v.entity === item.entity) return;
+        const next = this._items(key);
+        next[i] = { ...next[i], entity: v.entity };
+        setItems(next);
+      }, { entity: "" });
+      f.hass = this._hass;
+      f.schema = entitySchema;
+      f.data = { entity: item.entity };
+      row.append(f);
+      if (i > 0) {
+        row.append(
+          iconButton(MDI.up, "Nach oben", () => {
+            const next = this._items(key);
+            [next[i - 1], next[i]] = [next[i], next[i - 1]];
+            setItems(next);
+          })
+        );
+      }
+      row.append(
+        iconButton(MDI.pencil, "Bearbeiten", () => {
+          this._sub = { key, index: i };
+          this._update();
+        }),
+        iconButton(MDI.close, "Entfernen", () => {
+          const next = this._items(key);
+          next.splice(i, 1);
+          setItems(next);
+        })
+      );
+      this._listEl.append(row);
+    });
+
+    // Neue Zeile hinzufügen
+    const add = this._makeForm((v) => {
+      if (!v.entity) return;
+      setItems([...this._items(key), def.newItem ? def.newItem(v.entity) : { entity: v.entity }]);
+    }, { entity: def.addLabel || "Entität hinzufügen" });
+    add.hass = this._hass;
+    add.schema = entitySchema;
+    add.data = {};
+    this._listEl.append(add);
+  }
+
+  /* ---------- Unter-Editor (wie „Editor für Entitätszeilen“) ---------- */
+
+  _renderSub() {
+    const { key, index } = this._sub;
+    const def = this._lists[key];
+    const item = this._items(key)[index];
+    if (this._mode !== "sub") {
+      this._mode = "sub";
+      this.innerHTML = `<style>${EDITOR_STYLE}</style>`;
+      const head = document.createElement("div");
+      head.className = "moon-ed-subhead";
+      head.append(
+        iconButton(MDI.back, "Zurück", () => {
+          this._sub = null;
+          this._update();
+        })
+      );
+      const t = document.createElement("span");
+      t.className = "moon-ed-subhead-title";
+      head.append(t);
+      this._subTitle = t;
+      this._subForm = this._makeForm((v) => {
+        const { key: k, index: i } = this._sub;
+        const next = this._items(k);
+        const clean = { ...v };
+        for (const f of Object.keys(clean)) if (clean[f] === "" || clean[f] == null) delete clean[f];
+        if (!clean.entity) clean.entity = next[i].entity;
+        next[i] = clean;
+        this._commit({ ...this._config, [k]: next });
+      }, def.labels);
+      this.append(head, this._subForm);
+    }
+    this._subTitle.textContent = def.subTitle || "Bearbeiten";
+    this._subForm.hass = this._hass;
+    this._subForm.schema = def.itemSchema(item);
+    this._subForm.data = { ...(def.itemDefaults || {}), ...item };
   }
 }

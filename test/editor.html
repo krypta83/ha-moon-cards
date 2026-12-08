@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Editor – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px; display:flex; gap:24px; align-items:flex-start;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --purple-color:#926bc7; --amber-color:#ffc107; }
+  #ed { width: 420px; background:#fff; padding:16px; border-radius:12px; border:1px solid #e4ded3; }
+  #yaml { width: 360px; white-space: pre; font: 12px monospace; background:#fff; padding:12px; border-radius:12px; }
+  .f { display:flex; flex-direction:column; gap:6px; }
+  .f label { font-size:11px; color:#7a7168; }
+  .f input, .f select { padding:6px; border:1px solid #ccc; border-radius:6px; }
+  .f .row { display:flex; flex-direction:column; }
+</style>
+<script>
+  // Vereinfachte Attrappe von ha-form: zeigt Felder als Eingaben und meldet Änderungen wie HA
+  customElements.define("ha-form", class extends HTMLElement {
+    set schema(v) { this._schema = v; this._r(); }
+    set data(v) { this._data = v || {}; this._r(); }
+    set hass(v) {}
+    _flat(s) { return s.flatMap((x) => x.schema ? this._flat(x.schema) : [x]); }
+    _r() {
+      if (!this._schema) return;
+      this._data = this._data || {};
+      this.className = "f";
+      this.innerHTML = "";
+      for (const f of this._flat(this._schema)) {
+        const w = document.createElement("div"); w.className = "row";
+        const l = document.createElement("label"); l.textContent = this.computeLabel ? this.computeLabel(f) : f.name;
+        const i = document.createElement("input"); i.dataset.name = f.name;
+        const v = this._data[f.name];
+        i.value = v == null ? "" : Array.isArray(v) ? v.join(",") : typeof v === "object" ? JSON.stringify(v) : v;
+        i.addEventListener("change", () => {
+          let val = i.value;
+          if (f.selector?.number) val = val === "" ? undefined : Number(val);
+          if (f.selector?.boolean) val = val === "true";
+          this.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...this._data, [f.name]: val } } }));
+        });
+        w.append(l, i); this.append(w);
+      }
+    }
+  });
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div id="ed"></div>
+<div id="yaml"></div>
+<script type="module">
+  await customElements.whenDefined("ha-moon-chart-card-editor");
+  const ed = document.createElement("ha-moon-chart-card-editor");
+  document.getElementById("ed").append(ed);
+  let config = { type: "custom:ha-moon-chart-card", title: "Aktuell",
+    series: [{ entity: "sensor.pv_power", color: "solar", fill: "gradient" }, { entity: "sensor.house_consumption", color: "home" }] };
+  const show = () => (document.getElementById("yaml").textContent = JSON.stringify(config, null, 2));
+  ed.addEventListener("config-changed", (e) => { config = e.detail.config; ed.setConfig(config); show(); });
+  ed.hass = { states: {}, locale: { language: "de" } };
+  ed.setConfig(config);
+  show();
+  window.ed = ed;
+  window.getConfig = () => config;
+</script>
+</body>
+</html>

@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.5.1";
+} from "./ha-moon-common.js?v=1.6.0";
 
 const DEFAULTS = {
   icon: "",
