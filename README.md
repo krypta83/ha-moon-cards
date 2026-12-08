@@ -33,10 +33,10 @@ HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` autom
 | Option          | Standard        | Beschreibung                                         |
 |-----------------|-----------------|------------------------------------------------------|
 | `entity`        | –               | Energiezähler-Sensor (Pflicht)                       |
-| `title`         | `Hausverbrauch` | Titel                                                |
+| `title`         | Name der Entität | Titel                                               |
 | `days`          | `10`            | Anzahl abgeschlossener Tage (1–90)                   |
 | `show_today`    | `true`          | Heutigen (laufenden) Tag zusätzlich anzeigen         |
-| `icon`          | eingebaut       | Eigenes Icon, z.B. `mdi:home-lightning-bolt`         |
+| `icon`          | Icon der Entität | Eigenes Icon, z.B. `mdi:home-lightning-bolt`        |
 | `color`         | `purple`        | Farbe für Icon und Balken (HA-Farbe oder CSS-Farbe)  |
 | `bar_opacity`   | `0.5`           | Deckkraft der Balkenfüllung (0.1–1)                  |
 | `value_display` | `above`         | Werte `above` (oberhalb), `tooltip` oder `both`      |

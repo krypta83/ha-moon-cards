@@ -5,14 +5,13 @@
  *
  * type: custom:ha-moon-history-card
  * entity: sensor.hausverbrauch_energie
- * title: Hausverbrauch
+ * name/icon: optional, Standard aus der Entität (wie Tile-Karte)
  * days: 10
  */
 
-const CARD_VERSION = "1.3.1";
+const CARD_VERSION = "1.3.2";
 
 const DEFAULTS = {
-  title: "Hausverbrauch",
   days: 10,
   show_today: true,
   icon: "",
@@ -128,7 +127,7 @@ class HaMoonHistoryCard extends HTMLElement {
         id.startsWith("sensor.") &&
         hass.states[id].attributes.device_class === "energy"
     );
-    return { title: DEFAULTS.title, entity: energy || "", days: DEFAULTS.days };
+    return { entity: energy || "", days: DEFAULTS.days };
   }
 
   setConfig(config) {
@@ -157,6 +156,7 @@ class HaMoonHistoryCard extends HTMLElement {
     // Statistiken werden höchstens alle 5 Min neu geladen
     if (changed && Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
     if (!old) this._render();
+    else if (changed) this._renderHeader();
   }
 
   connectedCallback() {
@@ -310,10 +310,9 @@ class HaMoonHistoryCard extends HTMLElement {
     } else {
       footer.style.removeProperty("background");
     }
-    this._setIcon(root.querySelector(".icon-wrap"), c.icon, SVG_CHART);
+    this._renderHeader();
     this._setIcon(root.querySelector(".total-icon"), c.total_icon, SVG_BOLT);
     this._setIcon(root.querySelector(".avg-icon"), c.average_icon, SVG_CHART);
-    root.querySelector(".title").textContent = c.title || "";
     root.querySelector(".subtitle").textContent =
       t.last_days(c.days) + (c.show_today ? ` · ${t.today}` : "");
     root.querySelector(".total-label").textContent = c.total_label || t.total;
@@ -443,7 +442,7 @@ class HaMoonHistoryCard extends HTMLElement {
     const tt = root.querySelector(".tooltip");
     const locale = this._hass?.locale?.language || "de";
     const st = this._hass?.states[this._config.entity];
-    const name = st?.attributes?.friendly_name || this._config.title || this._config.entity;
+    const name = this._entityName();
     tt.innerHTML = `
       <div class="tt-date">${d.date.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" })}</div>
       <div class="tt-row"><span class="tt-dot"></span>${name}: <b>${this._fmt(d.value)} ${this._unit}</b></div>`;
@@ -466,6 +465,46 @@ class HaMoonHistoryCard extends HTMLElement {
     const tt = root.querySelector(".tooltip");
     if (tt) tt.hidden = true;
     root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
+  }
+
+  /** Name wie die Tile-Karte: eigener Titel, sonst Entitätsname von HA */
+  _entityName() {
+    const c = this._config;
+    const st = this._hass?.states[c.entity];
+    if (!st) return c.entity || "";
+    try {
+      if (typeof this._hass.formatEntityName === "function") {
+        const n = this._hass.formatEntityName(st, undefined);
+        if (n) return n;
+      }
+    } catch (e) {
+      /* ältere HA-Versionen */
+    }
+    return st.attributes.friendly_name || c.entity;
+  }
+
+  _renderHeader() {
+    const root = this.shadowRoot;
+    const c = this._config;
+    const titleEl = root.querySelector(".title");
+    if (!titleEl || !c) return;
+    titleEl.textContent = c.title || this._entityName();
+    const wrap = root.querySelector(".icon-wrap");
+    const st = this._hass?.states[c.entity];
+    // Icon wie die Tile-Karte: eigenes Icon, sonst Icon der Entität (ha-state-icon)
+    if (st && customElements.get("ha-state-icon")) {
+      let si = wrap.querySelector("ha-state-icon");
+      if (!si) {
+        si = document.createElement("ha-state-icon");
+        wrap.replaceChildren(si);
+        wrap.dataset.icon = "\u0000state";
+      }
+      si.hass = this._hass;
+      si.stateObj = st;
+      si.icon = c.icon || undefined;
+    } else {
+      this._setIcon(wrap, c.icon, SVG_CHART);
+    }
   }
 
   _setIcon(el, icon, fallbackSvg) {
@@ -562,7 +601,7 @@ class HaMoonHistoryCard extends HTMLElement {
 const STYLE = `
   :host { display: block; }
   ha-card {
-    padding: 10px 16px 16px;
+    padding: 0 16px 16px;
     box-sizing: border-box;
     height: 100%;
     display: flex;
@@ -570,30 +609,42 @@ const STYLE = `
     --cbc-color: #b89cba;
   }
   /* Header analog zur Tile-Karte von Home Assistant */
-  .header { display: flex; align-items: center; gap: 10px; margin: 0 -6px 8px; min-height: 36px; }
+  /* Header analog ha-tile-container: Zeile 56px, seitlich 10px, Abstand 10px */
+  .header {
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 -6px; min-height: var(--row-height, 56px);
+  }
   .icon-wrap {
     position: relative; flex: none;
-    width: 36px; height: 36px; border-radius: var(--tile-icon-border-radius, 18px);
+    width: 36px; height: 36px;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
     display: flex; align-items: center; justify-content: center;
     color: var(--cbc-color);
+    --mdc-icon-size: 24px;
   }
   .icon-wrap::before {
     content: ""; position: absolute; inset: 0; border-radius: inherit;
-    background: var(--cbc-color); opacity: 0.2;
+    background: var(--cbc-color); opacity: 0.2; transition: opacity .18s;
   }
-  .icon-wrap ha-icon { --mdc-icon-size: 24px; display: flex; position: relative; }
+  .icon-wrap.clickable:hover::before { opacity: 0.35; }
+  .icon-wrap ha-icon, .icon-wrap ha-state-icon { display: flex; position: relative; }
   .icon-wrap svg { width: 24px; height: 24px; position: relative; }
   .titles { min-width: 0; }
-  .title {
-    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
-    line-height: var(--ha-line-height-condensed, 20px); letter-spacing: 0.1px;
-    color: var(--primary-text-color);
+  /* Schrift analog ha-tile-info */
+  .title, .stat-value {
+    font-size: var(--ha-tile-info-primary-font-size, var(--ha-font-size-m, 14px));
+    font-weight: var(--ha-tile-info-primary-font-weight, var(--ha-font-weight-medium, 500));
+    line-height: var(--ha-tile-info-primary-line-height, var(--ha-line-height-normal, 1.6));
+    letter-spacing: var(--ha-tile-info-primary-letter-spacing, 0.1px);
+    color: var(--ha-tile-info-primary-color, var(--primary-text-color));
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .subtitle {
-    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-normal, 400);
-    line-height: 16px; letter-spacing: 0.4px;
-    color: var(--secondary-text-color);
+  .subtitle, .stat-label {
+    font-size: var(--ha-tile-info-secondary-font-size, var(--ha-font-size-s, 12px));
+    font-weight: var(--ha-tile-info-secondary-font-weight, var(--ha-font-weight-normal, 400));
+    line-height: var(--ha-tile-info-secondary-line-height, var(--ha-line-height-condensed, 1.2));
+    letter-spacing: var(--ha-tile-info-secondary-letter-spacing, 0.4px);
+    color: var(--ha-tile-info-secondary-color, var(--primary-text-color));
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   ha-card.clickable { cursor: pointer; }
@@ -639,25 +690,22 @@ const STYLE = `
   .footer[hidden] { display: none; }
   .footer {
     display: flex; align-items: center;
-    margin-top: 12px; padding: 14px 16px; border-radius: 12px;
+    margin: 12px -6px 0; padding: 10px; border-radius: var(--ha-card-border-radius, 12px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
-  .stat { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .divider { width: 1px; align-self: stretch; margin: 0 14px; background: var(--divider-color, rgba(0,0,0,.12)); }
+  .stat { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .stat > div:last-child { min-width: 0; }
+  .divider { width: 1px; align-self: stretch; margin: 0 10px; background: var(--divider-color, rgba(0,0,0,.12)); }
   .stat-icon {
-    width: 40px; height: 40px; border-radius: 50%; flex: none;
+    width: 36px; height: 36px; flex: none;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
     display: flex; align-items: center; justify-content: center;
     background: var(--card-background-color, #fff);
     color: var(--secondary-text-color);
   }
-  .stat-icon svg { width: 20px; height: 20px; }
-  .stat-icon ha-icon { --mdc-icon-size: 20px; display: flex; }
-  .stat-label {
-    font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
-    color: var(--secondary-text-color);
-  }
-  .stat-value { font-size: 20px; font-weight: 600; color: var(--primary-text-color); white-space: nowrap; }
-  .unit { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
+  .stat-icon svg { width: 24px; height: 24px; }
+  .stat-icon ha-icon { --mdc-icon-size: 24px; display: flex; }
+  .unit { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
 `;
 
 /* ------------------------------------------------------------------ */
@@ -753,11 +801,11 @@ function editorSchema(config) {
 }
 
 const EDITOR_LABELS = {
-  title: "Titel",
+  title: "Titel (leer = Name der Entität)",
   entity: "Entität (Energiezähler)",
   days: "Anzahl Tage",
   show_today: "Heute anzeigen",
-  icon: "Icon (leer = Standard)",
+  icon: "Icon (leer = Icon der Entität)",
   color: "Farbe",
   bar_opacity: "Deckkraft der Balken",
   value_display: "Werte anzeigen",
