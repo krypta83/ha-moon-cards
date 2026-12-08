@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.4.0";
+export const VERSION = "1.4.1";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -100,8 +100,9 @@ export const ICONS = {
 
 export const BASE_STYLE = `
   :host { display: block; }
+  /* Innenabstand wie HA-Karten: 12px links, rechts, unten */
   ha-card {
-    padding: 0 16px 10px;
+    padding: 0 12px 12px;
     box-sizing: border-box;
     height: 100%;
     display: flex;
@@ -115,7 +116,7 @@ export const BASE_STYLE = `
   .header {
     display: flex; flex-direction: row; align-items: center; gap: 10px;
     box-sizing: border-box; flex: none;
-    margin: 0 -6px; height: var(--row-height, 56px); min-width: 0;
+    margin: 0 -2px; height: var(--row-height, 56px); min-width: 0;
   }
   .titles { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; }
   .icon-wrap {
@@ -152,13 +153,15 @@ export const BASE_STYLE = `
     color: var(--ha-tile-info-secondary-color, var(--primary-text-color));
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  /* Titel in der Zusammenfassung immer gross */
+  .footer .stat-label { text-transform: uppercase; letter-spacing: 0.06em; }
   .unit { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
 
   /* Zusammenfassung */
   .footer[hidden] { display: none; }
   .footer {
     display: flex; align-items: center;
-    margin: 12px -6px 0; padding: 10px; border-radius: var(--ha-card-border-radius, 12px);
+    margin-top: 16px; padding: 10px; border-radius: var(--ha-card-border-radius, 12px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
   .stat { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -176,7 +179,7 @@ export const BASE_STYLE = `
   ha-card.compact .footer .stat-icon { display: none; }
 
   /* Diagramm & Tooltip */
-  .chart { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; }
+  .chart { position: relative; flex: 1; margin-top: 8px; display: flex; align-items: center; justify-content: center; }
   .plot { display: flex; justify-content: center; width: 100%; }
   svg { display: block; overflow: visible; }
   .hit { fill: transparent; }
@@ -207,10 +210,10 @@ export const BASE_STYLE = `
 `;
 
 /** HTML für einen Eintrag der Zusammenfassung */
-export function statHtml(key) {
+export function statHtml(key, withIcon = true) {
   return `
     <div class="stat stat-${key}">
-      <div class="stat-icon ${key}-icon"></div>
+      ${withIcon ? `<div class="stat-icon ${key}-icon"></div>` : ""}
       <div>
         <div class="stat-label ${key}-label"></div>
         <div class="stat-value ${key}-value"></div>
@@ -312,7 +315,9 @@ export class MoonCardBase extends HTMLElement {
     const footer = root.querySelector(".footer");
     if (footer) {
       footer.hidden = c.show_summary === false;
-      if (c.summary_color) {
+      if (c.summary_color_custom) {
+        footer.style.background = c.summary_color_custom;
+      } else if (c.summary_color) {
         // HA-Farben werden dezent eingefärbt, eigene CSS-Farben exakt übernommen
         footer.style.background = isThemeColor(c.summary_color)
           ? `color-mix(in srgb, ${cssColor(c.summary_color)} 18%, transparent)`
@@ -525,13 +530,37 @@ export function interactionsSchema() {
   };
 }
 
+/** Farbwahl für die Zusammenfassung: HA-Farben + eigene HEX-Farbe */
+export function summaryColorSchema() {
+  return {
+    type: "grid",
+    name: "",
+    schema: [
+      { name: "summary_color", selector: { ui_color: {} } },
+      { name: "summary_color_custom", selector: { color_rgb: {} } },
+    ],
+  };
+}
+
+// Felder, die im Editor als RGB-Farbwähler erscheinen, aber als HEX gespeichert werden
+const HEX_KEYS = ["summary_color_custom"];
+const hexToRgb = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!m) return undefined;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const rgbToHex = (rgb) =>
+  "#" + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+
 export const COMMON_LABELS = {
   title: "Titel (leer = Name der Entität)",
   icon: "Icon (leer = Icon der Entität)",
   color: "Farbe",
   decimals: "Nachkommastellen",
   show_summary: "Zusammenfassung anzeigen",
-  summary_color: "Hintergrundfarbe (leer = Standard)",
+  summary_color: "Hintergrundfarbe (HA-Farbe)",
+  summary_color_custom: "Eigene Hintergrundfarbe (HEX, hat Vorrang)",
   tap_action: "Verhalten bei Antippen",
   icon_tap_action: "Verhalten bei Antippen des Symbols",
   hold_action: "Verhalten bei Gedrückthalten",
@@ -579,6 +608,7 @@ export class MoonEditorBase extends HTMLElement {
       this._form.addEventListener("value-changed", (ev) => {
         ev.stopPropagation();
         const config = { ...ev.detail.value };
+        for (const k of HEX_KEYS) if (Array.isArray(config[k])) config[k] = rgbToHex(config[k]);
         for (const k of Object.keys(config)) if (config[k] === "" || config[k] == null) delete config[k];
         this._config = config;
         this.dispatchEvent(
@@ -589,6 +619,8 @@ export class MoonEditorBase extends HTMLElement {
     }
     this._form.hass = this._hass;
     this._form.schema = this._schema(this._config);
-    this._form.data = { ...this._defaults, ...this._config };
+    const data = { ...this._defaults, ...this._config };
+    for (const k of HEX_KEYS) if (typeof data[k] === "string") data[k] = hexToRgb(data[k]);
+    this._form.data = data;
   }
 }

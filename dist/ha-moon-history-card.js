@@ -11,8 +11,8 @@
 
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
-  statHtml, interactionsSchema, startOfDay, addDays, toMs, niceStep,
-} from "./ha-moon-common.js?v=1.4.0";
+  statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
+} from "./ha-moon-common.js?v=1.4.1";
 
 const DEFAULTS = {
   days: 10,
@@ -240,7 +240,7 @@ class HaMoonHistoryCard extends MoonCardBase {
       return void (el.innerHTML = `<div class="msg">${t.no_data}</div>`);
 
     const data = this._data;
-    const W = Math.max(200, (this._width || 360) - 32);
+    const W = Math.max(200, (this._width || 360) - 24);
     const H = 160;
     const valuesAbove = this._config.value_display !== "tooltip";
     const padL = 44, padR = 6, padT = valuesAbove ? 22 : 10, padB = 26;
@@ -400,7 +400,7 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
           { name: "show_summary", selector: { boolean: {} } },
           ...(summary
             ? [
-                { name: "summary_color", selector: { ui_color: {} } },
+                summaryColorSchema(),
                 {
                   type: "grid",
                   name: "",

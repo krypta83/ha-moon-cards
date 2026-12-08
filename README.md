@@ -43,7 +43,8 @@ HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` autom
 | `decimals`      | `1`             | Nachkommastellen                                     |
 | `unit`          | aus Entität     | Einheit überschreiben                                |
 | `show_summary`  | `true`          | Zusammenfassung (Gesamt / pro Tag) anzeigen          |
-| `summary_color` | grau            | Hintergrund der Zusammenfassung (siehe unten)        |
+| `summary_color` | grau            | Hintergrund der Zusammenfassung (HA-Farbe)           |
+| `summary_color_custom` | –        | Eigene HEX-Farbe, z.B. `"#efe6d8"` (hat Vorrang)     |
 | `total_icon`    | eingebaut       | Icon für „Gesamt“                                    |
 | `total_label`   | `Gesamt`        | Bezeichnung für „Gesamt“                             |
 | `average_icon`  | eingebaut       | Icon für „pro Tag“                                   |
@@ -55,8 +56,8 @@ HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` autom
 
 Farben: Im Editor stehen die Farben von Home Assistant zur Auswahl (`red`, `teal`, `amber`, …),
 sie passen sich dem Theme an. Für `summary_color` werden diese dezent eingefärbt.
-Per YAML kann auch eine eigene CSS-Farbe angegeben werden (z.B. `summary_color: "#e8f0ff"`),
-die dann exakt so verwendet wird.
+Für eine eigene Farbe gibt es im Editor zusätzlich einen Farbwähler (`summary_color_custom`),
+der als HEX gespeichert und exakt so verwendet wird.
 
 Die Aktionen sind die Standard-Aktionen von Home Assistant (`more-info`, `toggle`, `navigate`,
 `url`, `perform-action`, `assist`, `none`).
@@ -91,9 +92,9 @@ Stundenbalken (Vorhersage hell im Hintergrund), Spitze (stärkste Stunde), Uhrze
 | `show_forecast`     | `true`                  | Vorhersage anzeigen                                     |
 | `show_badge`        | `true`                  | Abweichung zur Vorhersage (bis jetzt) anzeigen          |
 | `show_summary`      | `true`                  | Zusammenfassung anzeigen                                |
-| `summary_color`     | grau                    | Hintergrund der Zusammenfassung                         |
+| `summary_color`     | grau                    | Hintergrund der Zusammenfassung (HA-Farbe)              |
+| `summary_color_custom` | –                    | Eigene HEX-Farbe für die Zusammenfassung (hat Vorrang)  |
 | `sun_threshold`     | `20`                    | Sonnenstunden: Zeit über diesem % der Tagesspitze       |
-| `peak_icon`, `peak_time_icon`, `sun_hours_icon` | eingebaut | Icons der Zusammenfassung              |
 | `tap_action`, `icon_tap_action`, `hold_action`, `double_tap_action` | wie History Card | Interaktionen |
 
 ## Entwicklung

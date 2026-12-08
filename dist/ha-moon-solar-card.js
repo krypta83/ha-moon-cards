@@ -9,8 +9,8 @@
 
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
-  statHtml, interactionsSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.4.0";
+  statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
+} from "./ha-moon-common.js?v=1.4.1";
 
 const DEFAULTS = {
   icon: "",
@@ -60,7 +60,6 @@ const PREFS_MS = 30 * 60 * 1000;
 class HaMoonSolarCard extends MoonCardBase {
   constructor() {
     super();
-    this._compactBelow = 300; // sehr schmale Karte: Icons in der Zusammenfassung ausblenden
     this._data = null;
     this._error = null;
     this._lastFetch = 0;
@@ -263,24 +262,21 @@ class HaMoonSolarCard extends MoonCardBase {
       <div class="values">
         <div class="val-block">
           <div class="stat-label today-label"></div>
-          <div class="big-value today-value"></div>
+          <div class="kpi-value today-value"></div>
         </div>
         <div class="val-block right forecast-block">
           <div class="stat-label forecast-label"></div>
-          <div class="mid-value forecast-value"></div>
+          <div class="kpi-value forecast-value"></div>
         </div>
       </div>
       <div class="chart"><div class="plot"></div><div class="tooltip" hidden></div></div>
       <div class="footer stacked">
-        ${statHtml("peak")}<div class="divider"></div>${statHtml("peaktime")}<div class="divider"></div>${statHtml("sun")}
+        ${statHtml("peak", false)}<div class="divider"></div>${statHtml("peaktime", false)}<div class="divider"></div>${statHtml("sun", false)}
       </div>`
     );
     const root = this.shadowRoot;
     root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));
     this._applyCommon();
-    this._setIcon(root.querySelector(".peak-icon"), c.peak_icon, ICONS.peak);
-    this._setIcon(root.querySelector(".peaktime-icon"), c.peak_time_icon, ICONS.clock);
-    this._setIcon(root.querySelector(".sun-icon"), c.sun_hours_icon, ICONS.sun);
     root.querySelector(".today-label").textContent = t.so_far;
     root.querySelector(".forecast-label").textContent = t.forecast;
     root.querySelector(".peak-label").textContent = t.peak;
@@ -355,7 +351,7 @@ class HaMoonSolarCard extends MoonCardBase {
 
     const { actual, forecast } = this._data;
     const curH = new Date().getHours();
-    const W = Math.max(200, (this._width || 360) - 32);
+    const W = Math.max(200, (this._width || 360) - 24);
     const H = 120;
     const padL = 14, padR = 14, padT = 4, padB = 24;
     const plotW = W - padL - padR;
@@ -410,27 +406,26 @@ const STYLE = `
     color: var(--primary-text-color); white-space: nowrap;
   }
   .values {
-    display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
-    margin: 4px -6px 4px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    margin-top: 8px;
   }
+  .values .stat-label { text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
   .val-block { min-width: 0; }
   .val-block.right { text-align: right; }
   .val-block[hidden] { display: none; }
-  .big-value {
-    font-size: var(--ha-font-size-4xl, 32px); font-weight: var(--ha-font-weight-normal, 400);
-    line-height: 1.15; color: var(--primary-text-color); white-space: nowrap;
+  /* Heute bisher und Vorhersage: gleiche Grösse, gleiche Höhe */
+  .kpi-value {
+    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-normal, 400);
+    line-height: 1.2; color: var(--primary-text-color); white-space: nowrap;
   }
-  .big-value .unit { font-size: var(--ha-font-size-m, 14px); }
-  .mid-value {
-    font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500);
-    line-height: 1.4; color: var(--primary-text-color); white-space: nowrap;
-  }
-  .mid-value .unit { font-size: var(--ha-font-size-s, 12px); }
-  .chart { min-height: 120px; }
+  .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
+  .chart { min-height: 120px; margin-top: 16px; }
   /* Drei Kennzahlen: Icon über dem Text, zentriert */
   .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 6px; text-align: center; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 2px; text-align: center; }
   .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
   .ghost { fill: var(--moon-color); fill-opacity: .22; }
   .bar { fill: var(--moon-color); fill-opacity: var(--moon-opacity, .85); transition: fill-opacity .15s; }
   .bar.now { fill-opacity: calc(var(--moon-opacity, .85) * .7); }
@@ -459,9 +454,6 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
       show_forecast: "Vorhersage anzeigen",
       show_badge: "Abweichung zur Vorhersage anzeigen",
       sun_threshold: "Schwelle Sonnenstunden (% der Spitze)",
-      peak_icon: "Icon Spitze",
-      peak_time_icon: "Icon Spitze um",
-      sun_hours_icon: "Icon Sonnenstunden",
     };
   }
 
@@ -523,17 +515,8 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
           { name: "show_summary", selector: { boolean: {} } },
           ...(summary
             ? [
-                { name: "summary_color", selector: { ui_color: {} } },
+                summaryColorSchema(),
                 { name: "sun_threshold", selector: { number: { min: 5, max: 80, step: 5, mode: "slider", unit_of_measurement: "%" } } },
-                {
-                  type: "grid",
-                  name: "",
-                  schema: [
-                    { name: "peak_icon", selector: { icon: {} } },
-                    { name: "peak_time_icon", selector: { icon: {} } },
-                    { name: "sun_hours_icon", selector: { icon: {} } },
-                  ],
-                },
               ]
             : []),
         ],
