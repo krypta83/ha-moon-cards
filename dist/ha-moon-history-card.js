@@ -9,7 +9,7 @@
  * days: 10
  */
 
-const CARD_VERSION = "1.3.2";
+const CARD_VERSION = "1.3.3";
 
 const DEFAULTS = {
   days: 10,
@@ -601,7 +601,7 @@ class HaMoonHistoryCard extends HTMLElement {
 const STYLE = `
   :host { display: block; }
   ha-card {
-    padding: 0 16px 16px;
+    padding: 0 16px 10px;
     box-sizing: border-box;
     height: 100%;
     display: flex;
@@ -611,9 +611,11 @@ const STYLE = `
   /* Header analog zur Tile-Karte von Home Assistant */
   /* Header analog ha-tile-container: Zeile 56px, seitlich 10px, Abstand 10px */
   .header {
-    display: flex; align-items: center; gap: 10px;
-    margin: 0 -6px; min-height: var(--row-height, 56px);
+    display: flex; flex-direction: row; align-items: center; gap: 10px;
+    box-sizing: border-box; flex: none;
+    margin: 0 -6px; height: var(--row-height, 56px); min-width: 0;
   }
+  .titles { display: flex; flex-direction: column; justify-content: center; }
   .icon-wrap {
     position: relative; flex: none;
     width: 36px; height: 36px;
