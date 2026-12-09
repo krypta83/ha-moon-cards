@@ -10,7 +10,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
 } from "./ha-moon-common.js";
 
@@ -184,13 +184,11 @@ class HaMoonHistoryCard extends MoonCardBase {
       STYLE,
       `${HEADER_HTML}
       <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
-      <div class="footer">${statHtml("total")}<div class="divider"></div>${statHtml("avg")}</div>`
+      <div class="footer">${statHtml("total", false)}<div class="divider"></div>${statHtml("avg", false)}</div>`
     );
     const root = this.shadowRoot;
     root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));
     this._applyCommon();
-    this._setIcon(root.querySelector(".total-icon"), c.total_icon, ICONS.bolt);
-    this._setIcon(root.querySelector(".avg-icon"), c.average_icon, ICONS.chart);
     root.querySelector(".subtitle").textContent =
       t.last_days(c.days) + (c.show_today ? ` · ${t.today}` : "");
     root.querySelector(".total-label").textContent = c.total_label || t.total;
@@ -343,9 +341,7 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
       bar_opacity: "Deckkraft der Balken",
       value_display: "Werte anzeigen",
       unit: "Einheit (optional)",
-      total_icon: "Icon Gesamt",
       total_label: "Bezeichnung Gesamt",
-      average_icon: "Icon pro Tag",
       average_label: "Bezeichnung pro Tag",
     };
   }
@@ -414,9 +410,7 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
                   type: "grid",
                   name: "",
                   schema: [
-                    { name: "total_icon", selector: { icon: {} } },
                     { name: "total_label", selector: { text: {} } },
-                    { name: "average_icon", selector: { icon: {} } },
                     { name: "average_label", selector: { text: {} } },
                   ],
                 },
