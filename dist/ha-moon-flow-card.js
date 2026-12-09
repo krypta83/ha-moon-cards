@@ -8,16 +8,20 @@
  *   - entity: sensor.pv1_power
  *     name: Dach Süd
  *   - entity: sensor.pv2_power
+ *     color: amber                      # optional: Farbe und Icon pro Anlage
+ *     icon: mdi:solar-panel-large
  * grid_entity: sensor.grid_power        # positiv = Bezug, negativ = Einspeisung
  * battery_entity: sensor.battery_power  # positiv = Entladen, negativ = Laden
  * battery_soc_entity: sensor.battery_soc
  * home_entity: sensor.house_power       # optional – sonst berechnet
+ * grid_color / grid_export_color / grid_icon, battery_color / battery_charge_color / battery_icon,
+ * home_color / home_icon                # optional: eigene Farben (HA-Farbe oder HEX) und Icons
  */
 
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
-  statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.9.0";
+  statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, cssColor,
+} from "./ha-moon-common.js?v=1.10.0";
 
 const DEFAULTS = {
   icon: "",
@@ -26,6 +30,7 @@ const DEFAULTS = {
   battery_invert: false,
   flow_animation: true,
   show_badge: true,
+  show_status: true,
   show_summary: true,
   decimals: 1,
 };
@@ -57,6 +62,8 @@ const STRINGS = {
     production_today: "Produktion",
     import_today: "Bezug",
     export_today: "Einspeisung",
+    status_solar: "Solar",
+    status_battery: "Batterie",
     no_entities: "Keine Leistungssensoren – bitte im Editor Solar, Netz oder Batterie wählen",
   },
   en: {
@@ -75,6 +82,8 @@ const STRINGS = {
     production_today: "Production",
     import_today: "Import",
     export_today: "Export",
+    status_solar: "Solar",
+    status_battery: "Battery",
     no_entities: "No power sensors – select solar, grid or battery in the editor",
   },
 };
@@ -289,6 +298,20 @@ class HaMoonFlowCard extends MoonCardBase {
     return { solar, solarTotal, grid, battery, home, soc: Number.isFinite(soc) ? soc : null };
   }
 
+  /** Farbe eines Knotens: eigene Angabe (HA-Farbe oder HEX) vor Energie-Dashboard-Farbe */
+  _color(kind, i = 0) {
+    const c = this._config;
+    const own =
+      kind === "solar" ? this._nodes.solar[i]?.color
+      : kind === "grid" ? c.grid_color
+      : kind === "grid_return" ? c.grid_export_color
+      : kind === "battery" ? c.battery_color
+      : kind === "battery_in" ? c.battery_charge_color
+      : kind === "home" ? c.home_color
+      : null;
+    return own ? cssColor(own) : COLORS[kind];
+  }
+
   _fmtW(w) {
     if (w == null) return "–";
     const a = Math.abs(w);
@@ -391,7 +414,8 @@ class HaMoonFlowCard extends MoonCardBase {
   _build() {
     const el = this.shadowRoot.querySelector(".flow");
     const n = this._nodes;
-    const key = JSON.stringify([n.solar, n.grid, n.battery, n.home, n.soc]);
+    const c = this._config;
+    const key = JSON.stringify([n.solar, n.grid, n.battery, n.home, n.soc, c.grid_icon, c.battery_icon, c.home_icon]);
     if (key === this._layoutKey && el.firstChild) return;
     this._layoutKey = key;
     this._segKeys = {};
@@ -411,6 +435,11 @@ class HaMoonFlowCard extends MoonCardBase {
     svg += `<circle class="hub" cx="${HUB_X}" cy="${L.hubY}" r="4"/></svg>`;
     const t = this._t;
     const icon = { solar: ICONS.solar, grid: ICONS.tower, home: ICONS.home, battery: ICONS.battery };
+    const ownIcon = { grid: c.grid_icon, home: c.home_icon, battery: c.battery_icon };
+    const iconOf = (nd) => {
+      const own = nd.kind === "solar" ? n.solar[Number(nd.key.slice(5))]?.icon : ownIcon[nd.kind];
+      return own ? `<ha-icon icon="${own}"></ha-icon>` : icon[nd.kind];
+    };
     const names = { grid: t.grid, home: t.home, battery: t.battery };
     let html = svg;
     for (const nd of L.nodes) {
@@ -418,7 +447,7 @@ class HaMoonFlowCard extends MoonCardBase {
         <div class="node ${nd.kind}${nd.entity ? " clickable" : ""}" data-node="${nd.key}"
           ${nd.entity ? `data-entity="${nd.entity}"` : ""}
           style="left:${((nd.x / W) * 100).toFixed(2)}%;top:${((nd.y / L.H) * 100).toFixed(2)}%;width:${(((2 * R) / W) * 100).toFixed(2)}%">
-          <div class="circle"><span class="ico">${icon[nd.kind]}</span><span class="val"></span></div>
+          <div class="circle"><span class="ico">${iconOf(nd)}</span><span class="val"></span></div>
           <div class="label ${nd.above ? "above" : "below"}"><div class="name"></div><div class="state"></div></div>
         </div>`;
     }
@@ -451,27 +480,29 @@ class HaMoonFlowCard extends MoonCardBase {
     // Fluss pro Abschnitt: Leistung, Richtung (true = zum Knotenpunkt), Farbe
     const flows = {};
     v.solar.forEach((p, i) => {
-      setNode(`solar${i}`, this._fmtW(p), "", COLORS.solar);
-      flows[`solar${i}`] = { w: p, toHub: true, color: COLORS.solar };
+      const col = this._color("solar", i);
+      setNode(`solar${i}`, this._fmtW(p), "", col);
+      flows[`solar${i}`] = { w: p, toHub: true, color: col };
     });
     if (v.grid != null || this._nodes.grid) {
       const g = v.grid || 0;
       const imp = g > 0;
-      const col = Math.abs(g) < 1 ? COLORS.grid : imp ? COLORS.grid : COLORS.grid_return;
-      setNode("grid", this._fmtW(v.grid), Math.abs(g) < 1 ? "" : imp ? t.import : t.export, col);
+      const col = imp || Math.abs(g) < 1 ? this._color("grid") : this._color("grid_return");
+      setNode("grid", this._fmtW(v.grid), "", col);
       flows.grid = { w: Math.abs(g), toHub: imp, color: col };
     }
     if (this._nodes.battery) {
       const b = v.battery || 0;
       const dis = b > 0;
-      const col = Math.abs(b) < 1 ? COLORS.battery : dis ? COLORS.battery : COLORS.battery_in;
+      const col = dis || Math.abs(b) < 1 ? this._color("battery") : this._color("battery_in");
       const soc = v.soc != null ? `${this._fmt(v.soc, 0)} %` : "";
       const state = Math.abs(b) < 1 ? t.idle : dis ? t.discharging : t.charging;
       setNode("battery", this._fmtW(v.battery), soc ? `${state} · ${soc}` : state, col);
       flows.battery = { w: Math.abs(b), toHub: dis, color: col };
     }
-    setNode("home", this._fmtW(v.home), "", COLORS.home);
-    flows.home = { w: v.home, toHub: false, color: COLORS.home };
+    const homeCol = this._color("home");
+    setNode("home", this._fmtW(v.home), "", homeCol);
+    flows.home = { w: v.home, toHub: false, color: homeCol };
 
     const animate = c.flow_animation !== false;
     for (const s of this._L.segs) {
@@ -499,19 +530,34 @@ class HaMoonFlowCard extends MoonCardBase {
       g.innerHTML = dots;
     }
 
-    // Badge: Autarkie jetzt (Anteil des Hausverbrauchs ohne Netzbezug)
+    // Chips: Netzstatus (Bezug / Solar / Batterie / Einspeisung) und Autarkie jetzt
     const end = root.querySelector(".header-end");
+    let chips = "";
+    if (c.show_status !== false && this._nodes.grid) {
+      const g = v.grid || 0;
+      const [label, col] =
+        g >= 10 ? [t.import, this._color("grid")]
+        : g <= -10 ? [t.export, this._color("grid_return")]
+        : (v.battery || 0) >= 10 && v.battery > v.solarTotal ? [t.status_battery, this._color("battery")]
+        : [t.status_solar, this._color("solar", 0)];
+      chips += `<span class="badge status" style="--c:${col}"><span class="chip-dot"></span>${label}</span>`;
+    }
     if (c.show_badge !== false && v.home > 10 && (this._nodes.solar.length || this._nodes.battery)) {
       const aut = Math.max(0, Math.min(100, (1 - Math.max(0, v.grid || 0) / v.home) * 100));
-      end.innerHTML = `<span class="badge">${this._fmt(aut, 0)} % ${t.autarky}</span>`;
-    } else {
-      end.innerHTML = "";
+      chips += `<span class="badge">${this._fmt(aut, 0)} % ${t.autarky}</span>`;
     }
+    if (end.innerHTML !== chips) end.innerHTML = chips;
   }
 }
 
 const STYLE = `
   .header-end:empty { display: none; }
+  .header-end { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .badge.status {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: color-mix(in srgb, var(--c) 16%, transparent);
+  }
+  .chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
   .badge {
     flex: none; padding: 4px 12px; border-radius: var(--ha-border-radius-pill, 9999px);
     font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
@@ -543,6 +589,7 @@ const STYLE = `
   .node.clickable:hover .circle { background: color-mix(in srgb, var(--c) 18%, var(--card-background-color, #fff)); }
   .ico { color: var(--c); display: flex; width: clamp(16px, 6cqw, 24px); height: clamp(16px, 6cqw, 24px); }
   .ico svg { width: 100%; height: 100%; }
+  .ico ha-icon { --mdc-icon-size: clamp(16px, 6cqw, 24px); display: flex; }
   .val {
     font-size: clamp(10px, 3.3cqw, 13px); font-weight: var(--ha-font-weight-medium, 500);
     color: var(--primary-text-color); white-space: nowrap; line-height: 1.15;
@@ -576,14 +623,24 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
         addLabel: "Solar-Leistung hinzufügen",
         domain: "sensor",
         newItem: (entity) => ({ entity }),
-        swatch: () => COLORS.solar,
+        swatch: (item) => (item.color ? cssColor(item.color) : COLORS.solar),
         labels: {
           entity: "Leistung (W/kW)",
           name: "Name (leer = PV 1, PV 2 …)",
+          color: "Farbe",
+          icon: "Icon",
         },
         itemSchema: () => [
           { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
           { name: "name", selector: { text: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "color", selector: { ui_color: { default_color: "orange" } } },
+              { name: "icon", selector: { icon: { placeholder: "mdi:solar-power-variant" } } },
+            ],
+          },
         ],
       },
     };
@@ -595,6 +652,7 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
       battery_invert: false,
       flow_animation: true,
       show_badge: true,
+      show_status: true,
       show_summary: true,
       decimals: 1,
     };
@@ -611,8 +669,17 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
       battery_invert: "Vorzeichen umkehren (positiv = Laden)",
       battery_soc_entity: "Ladezustand (%)",
       home_entity: "Hausverbrauch (optional)",
+      grid_color: "Farbe Bezug",
+      grid_export_color: "Farbe Einspeisung",
+      grid_icon: "Icon",
+      battery_color: "Farbe Entladen",
+      battery_charge_color: "Farbe Laden",
+      battery_icon: "Icon",
+      home_color: "Farbe",
+      home_icon: "Icon",
       flow_animation: "Fluss animieren",
-      show_badge: "Autarkie anzeigen",
+      show_badge: "Chip Autarkie",
+      show_status: "Chip Netzstatus (Bezug / Solar / Einspeisung)",
       decimals: "Nachkommastellen (Tageswerte)",
     };
   }
@@ -639,6 +706,15 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
           { name: "grid_entity", selector: power },
           { name: "grid_invert", selector: { boolean: {} } },
           { name: "grid_export_entity", selector: power },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "grid_color", selector: { ui_color: { default_color: "blue" } } },
+              { name: "grid_export_color", selector: { ui_color: { default_color: "deep-purple" } } },
+              { name: "grid_icon", selector: { icon: { placeholder: "mdi:transmission-tower" } } },
+            ],
+          },
         ],
       },
       {
@@ -650,6 +726,15 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
           { name: "battery_entity", selector: power },
           { name: "battery_invert", selector: { boolean: {} } },
           { name: "battery_soc_entity", selector: power },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "battery_color", selector: { ui_color: { default_color: "teal" } } },
+              { name: "battery_charge_color", selector: { ui_color: { default_color: "pink" } } },
+              { name: "battery_icon", selector: { icon: { placeholder: "mdi:home-battery" } } },
+            ],
+          },
         ],
       },
       {
@@ -657,7 +742,17 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
         name: "",
         title: "Haus",
         icon: "mdi:home-lightning-bolt",
-        schema: [{ name: "home_entity", selector: power }],
+        schema: [
+          { name: "home_entity", selector: power },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "home_color", selector: { ui_color: { default_color: "purple" } } },
+              { name: "home_icon", selector: { icon: { placeholder: "mdi:home" } } },
+            ],
+          },
+        ],
       },
       {
         type: "expandable",
@@ -672,6 +767,7 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
               { name: "icon", selector: { icon: {} } },
               { name: "color", selector: { ui_color: { default_color: "blue" } } },
               { name: "flow_animation", selector: { boolean: {} } },
+              { name: "show_status", selector: { boolean: {} } },
               { name: "show_badge", selector: { boolean: {} } },
             ],
           },
@@ -685,7 +781,7 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
           ...(summary
-            ? [summaryColorSchema(), { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } }]
+            ? [...summaryColorSchema(), { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } }]
             : []),
         ],
       },

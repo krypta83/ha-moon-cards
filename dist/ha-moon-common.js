@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.9.0";
+export const VERSION = "1.10.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -20,8 +20,12 @@ export const THEME_COLORS = new Set([
 ]);
 // Fallbacks, falls ein Theme eine Farbvariable nicht definiert
 const THEME_FALLBACK = {
-  purple: "#926bc7", "deep-purple": "#6e41ab", teal: "#009688", amber: "#ffc107",
-  orange: "#ff9800", brown: "#795548",
+  primary: "#03a9f4", accent: "#ff9800", disabled: "#bdbdbd",
+  red: "#f44336", pink: "#e91e63", purple: "#926bc7", "deep-purple": "#6e41ab", indigo: "#3f51b5",
+  blue: "#2196f3", "light-blue": "#03a9f4", cyan: "#00bcd4", teal: "#009688", green: "#4caf50",
+  "light-green": "#8bc34a", lime: "#cddc39", yellow: "#ffeb3b", amber: "#ffc107", orange: "#ff9800",
+  "deep-orange": "#ff6f22", brown: "#795548", "light-grey": "#bdbdbd", grey: "#9e9e9e",
+  "dark-grey": "#606060", "blue-grey": "#607d8b", black: "#000000", white: "#ffffff",
 };
 export function isThemeColor(c) {
   return THEME_COLORS.has(c);
@@ -359,15 +363,17 @@ export class MoonCardBase extends HTMLElement {
     const footer = root.querySelector(".footer");
     if (footer) {
       footer.hidden = c.show_summary === false;
-      if (c.summary_color_custom) {
-        footer.style.background = c.summary_color_custom;
-      } else if (c.summary_color) {
-        // HA-Farben werden dezent eingefärbt, eigene CSS-Farben exakt übernommen
-        footer.style.background = isThemeColor(c.summary_color)
-          ? `color-mix(in srgb, ${cssColor(c.summary_color)} 18%, transparent)`
-          : c.summary_color;
-      } else {
+      // Deckkraft (0–100 %): Vorgabe je nach Farbquelle – neutral 7 %, HA-Farbe 18 %, eigene/HEX-Farbe 100 %
+      const custom = c.summary_color_custom;
+      const ha = c.summary_color;
+      const op = Number(c.summary_opacity);
+      const hasOp = c.summary_opacity != null && c.summary_opacity !== "" && Number.isFinite(op);
+      if (!custom && !ha && !hasOp) {
         footer.style.removeProperty("background");
+      } else {
+        const base = custom || (ha ? cssColor(ha) : "var(--primary-text-color)");
+        const pct = hasOp ? Math.max(0, Math.min(100, op)) : custom ? 100 : ha ? (isThemeColor(ha) ? 18 : 100) : 7;
+        footer.style.background = `color-mix(in srgb, ${base} ${pct}%, transparent)`;
       }
     }
     this._renderHeader();
@@ -622,16 +628,22 @@ export function interactionsSchema() {
   };
 }
 
-/** Farbwahl für die Zusammenfassung: HA-Farben + eigene HEX-Farbe */
+/** Farbwahl für die Zusammenfassung: HA-Farben + eigene HEX-Farbe + Deckkraft (als Liste zum Einfügen mit ...) */
 export function summaryColorSchema() {
-  return {
-    type: "grid",
-    name: "",
-    schema: [
-      { name: "summary_color", selector: { ui_color: {} } },
-      { name: "summary_color_custom", selector: { color_rgb: {} } },
-    ],
-  };
+  return [
+    {
+      type: "grid",
+      name: "",
+      schema: [
+        { name: "summary_color", selector: { ui_color: {} } },
+        { name: "summary_color_custom", selector: { color_rgb: {} } },
+      ],
+    },
+    {
+      name: "summary_opacity",
+      selector: { number: { min: 0, max: 100, step: 1, mode: "slider", unit_of_measurement: "%" } },
+    },
+  ];
 }
 
 // Felder, die im Editor als RGB-Farbwähler erscheinen, aber als HEX gespeichert werden
@@ -654,12 +666,18 @@ export const COMMON_LABELS = {
   animate: "Animation beim Laden",
   show_tooltip: "Tooltip beim Überfahren",
   hover_readouts: "Werte beim Überfahren anzeigen",
-  summary_color: "Hintergrundfarbe (HA-Farbe)",
-  summary_color_custom: "Eigene Hintergrundfarbe (HEX, hat Vorrang)",
+  summary_color: "Hintergrundfarbe",
+  summary_color_custom: "Eigene Farbe (HEX)",
+  summary_opacity: "Deckkraft des Hintergrunds",
   tap_action: "Verhalten bei Antippen",
   icon_tap_action: "Verhalten bei Antippen des Symbols",
   hold_action: "Verhalten bei Gedrückthalten",
   double_tap_action: "Verhalten bei Doppeltippen",
+};
+
+export const COMMON_HELPERS = {
+  summary_color_custom: "Hat Vorrang vor der Hintergrundfarbe.",
+  summary_opacity: "Leer = Vorgabe (neutral 7 %, HA-Farbe 18 %, eigene Farbe 100 %).",
 };
 
 // MDI-Pfade für die Editor-Schaltflächen
@@ -784,7 +802,7 @@ export class MoonEditorBase extends HTMLElement {
   _makeForm(onChange, labels) {
     const f = document.createElement("ha-form");
     f.computeLabel = (s) => this._label(s.name, labels);
-    f.computeHelper = (s) => this._helpers?.[s.name];
+    f.computeHelper = (s) => this._helpers?.[s.name] ?? COMMON_HELPERS[s.name];
     f.addEventListener("value-changed", (ev) => {
       ev.stopPropagation();
       onChange({ ...ev.detail.value });

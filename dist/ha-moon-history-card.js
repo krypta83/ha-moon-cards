@@ -12,7 +12,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
-} from "./ha-moon-common.js?v=1.9.0";
+} from "./ha-moon-common.js?v=1.10.0";
 
 const DEFAULTS = {
   days: 10,
@@ -409,7 +409,7 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
           { name: "show_summary", selector: { boolean: {} } },
           ...(summary
             ? [
-                summaryColorSchema(),
+                ...summaryColorSchema(),
                 {
                   type: "grid",
                   name: "",

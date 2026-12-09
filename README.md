@@ -45,6 +45,7 @@ HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` autom
 | `show_summary`  | `true`          | Zusammenfassung (Gesamt / pro Tag) anzeigen          |
 | `summary_color` | grau            | Hintergrund der Zusammenfassung (HA-Farbe)           |
 | `summary_color_custom` | –        | Eigene HEX-Farbe, z.B. `"#efe6d8"` (hat Vorrang)     |
+| `summary_opacity` | je nach Farbe | Deckkraft des Hintergrunds in % (0–100, Slider im Editor) |
 | `total_icon`    | eingebaut       | Icon für „Gesamt“                                    |
 | `total_label`   | `Gesamt`        | Bezeichnung für „Gesamt“                             |
 | `average_icon`  | eingebaut       | Icon für „pro Tag“                                   |
@@ -57,7 +58,8 @@ HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` autom
 Farben: Im Editor stehen die Farben von Home Assistant zur Auswahl (`red`, `teal`, `amber`, …),
 sie passen sich dem Theme an. Für `summary_color` werden diese dezent eingefärbt.
 Für eine eigene Farbe gibt es im Editor zusätzlich einen Farbwähler (`summary_color_custom`),
-der als HEX gespeichert und exakt so verwendet wird.
+der als HEX gespeichert und exakt so verwendet wird. Mit `summary_opacity` (alle Karten mit Zusammenfassung)
+lässt sich die Deckkraft einstellen; ohne Angabe gilt: neutral 7 %, HA-Farbe 18 %, eigene Farbe 100 %.
 
 Die Aktionen sind die Standard-Aktionen von Home Assistant (`more-info`, `toggle`, `navigate`,
 `url`, `perform-action`, `assist`, `none`).
@@ -153,7 +155,7 @@ battery_soc_entity: sensor.battery_soc
 
 | Option               | Standard          | Beschreibung                                                   |
 |----------------------|-------------------|----------------------------------------------------------------|
-| `solar`              | Energie-Dashboard | Leistungssensoren (W/kW) der Solaranlagen, mit optionalem `name` |
+| `solar`              | Energie-Dashboard | Leistungssensoren (W/kW) der Solaranlagen, mit optionalem `name`, `color`, `icon` |
 | `grid_entity`        | Energie-Dashboard | Netzleistung, positiv = Bezug, negativ = Einspeisung           |
 | `grid_invert`        | `false`           | Vorzeichen der Netzleistung umkehren                           |
 | `grid_export_entity` | –                 | Separater Einspeisesensor (dann: Netz = `grid_entity` − Einspeisung) |
@@ -161,10 +163,14 @@ battery_soc_entity: sensor.battery_soc
 | `battery_invert`     | `false`           | Vorzeichen der Batterieleistung umkehren                       |
 | `battery_soc_entity` | –                 | Ladezustand in %                                               |
 | `home_entity`        | berechnet         | Hausverbrauch; leer = Solar + Netz + Batterie                  |
+| `grid_color`, `grid_export_color`, `grid_icon` | Energie-Dashboard | Farbe bei Bezug / Einspeisung, Icon des Netzes |
+| `battery_color`, `battery_charge_color`, `battery_icon` | Energie-Dashboard | Farbe beim Entladen / Laden, Icon der Batterie |
+| `home_color`, `home_icon` | Energie-Dashboard | Farbe und Icon des Hauses                               |
 | `flow_animation`     | `true`            | Fluss animieren                                                |
-| `show_badge`         | `true`            | Autarkie anzeigen                                              |
+| `show_status`        | `true`            | Chip mit Netzstatus: Bezug, Solar, Batterie oder Einspeisung   |
+| `show_badge`         | `true`            | Chip mit Autarkie                                              |
 | `show_summary`       | `true`            | Tageswerte: Produktion, Bezug, Einspeisung                     |
-| `title`, `icon`, `color`, `summary_color`, `summary_color_custom`, Aktionen | | wie bei den anderen Karten |
+| `title`, `icon`, `color`, `summary_color`, `summary_color_custom`, `summary_opacity`, Aktionen | | wie bei den anderen Karten |
 
 Ohne Angaben verwendet die Karte die Leistungssensoren aus dem Energie-Dashboard, sofern dort welche hinterlegt sind.
 

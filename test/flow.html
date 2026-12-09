@@ -21,8 +21,8 @@
 </head>
 <body>
 <div class="grid">
-  <ha-moon-flow-card data-cfg='{"solar":[{"entity":"sensor.pv1_power","name":"Dach Süd"},{"entity":"sensor.pv2_power","name":"Dach West"}],"grid_entity":"sensor.grid_power","battery_entity":"sensor.battery_power","battery_soc_entity":"sensor.battery_soc"}'></ha-moon-flow-card>
-  <ha-moon-flow-card data-cfg='{"title":"Netzbezug","solar":["sensor.pv_small"],"grid_entity":"sensor.grid_import","grid_export_entity":"sensor.grid_export"}'></ha-moon-flow-card>
+  <ha-moon-flow-card data-cfg='{"solar":[{"entity":"sensor.pv1_power","name":"Dach Süd","color":"yellow"},{"entity":"sensor.pv2_power","name":"Dach West"}],"grid_entity":"sensor.grid_power","battery_entity":"sensor.battery_power","battery_soc_entity":"sensor.battery_soc"}'></ha-moon-flow-card>
+  <ha-moon-flow-card data-cfg='{"title":"Netzbezug","solar":["sensor.pv_small"],"grid_entity":"sensor.grid_import","grid_export_entity":"sensor.grid_export","grid_color":"#e53935","home_color":"amber","home_icon":"mdi:home-lightning-bolt","summary_color":"blue","summary_opacity":40}'></ha-moon-flow-card>
   <ha-moon-flow-card class="narrow" data-cfg='{}'></ha-moon-flow-card>
 </div>
 <script type="module">

@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.9.0";
+} from "./ha-moon-common.js?v=1.10.0";
 
 const DEFAULTS = {
   icon: "",
@@ -667,7 +667,7 @@ class HaMoonConsumptionCardEditor extends MoonEditorBase {
         name: "",
         title: "Zusammenfassung",
         icon: "mdi:sigma",
-        schema: [{ name: "show_summary", selector: { boolean: {} } }, ...(summary ? [summaryColorSchema()] : [])],
+        schema: [{ name: "show_summary", selector: { boolean: {} } }, ...(summary ? summaryColorSchema() : [])],
       },
       interactionsSchema(),
     ];

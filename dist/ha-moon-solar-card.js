@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.9.0";
+} from "./ha-moon-common.js?v=1.10.0";
 
 const DEFAULTS = {
   icon: "",
@@ -563,7 +563,7 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
           { name: "show_summary", selector: { boolean: {} } },
           ...(summary
             ? [
-                summaryColorSchema(),
+                ...summaryColorSchema(),
                 { name: "sun_threshold", selector: { number: { min: 5, max: 80, step: 5, mode: "slider", unit_of_measurement: "%" } } },
               ]
             : []),
