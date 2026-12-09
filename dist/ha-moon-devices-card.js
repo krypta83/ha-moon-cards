@@ -1,0 +1,668 @@
+/**
+ * HA Moon Devices Card
+ * Alle Geräte, die gerade Strom beziehen – sortiert nach Leistung, mit Anteil und Summe.
+ *
+ * type: custom:ha-moon-devices-card
+ * mode: auto            # auto = alle Leistungssensoren (W/kW) automatisch, manual = eigene Liste
+ * source: power         # nur auto: power = alle Leistungssensoren, energy = Geräte aus dem Energie-Dashboard
+ * exclude:              # nur auto: ignorierte Entitäten
+ *   - sensor.wechselrichter_leistung
+ * entities:             # nur manual
+ *   - entity: sensor.waschmaschine_leistung
+ *     name: Waschmaschine
+ *     icon: mdi:washing-machine
+ *     color: blue
+ * home_entity: sensor.hausverbrauch_leistung   # optional – für „Nicht erfasst“
+ */
+
+import {
+  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
+  statHtml, interactionsSchema, summaryColorSchema, cssColor,
+} from "./ha-moon-common.js?v=1.11.0";
+
+const DEFAULTS = {
+  icon: "",
+  color: "amber",
+  mode: "auto",
+  source: "power",
+  min_power: 5,
+  max_items: 8,
+  sort: "power",
+  show_inactive: true,
+  show_bars: true,
+  show_area: true,
+  show_badge: true,
+  show_summary: true,
+  animate: true,
+  decimals: 2,
+};
+
+const STRINGS = {
+  de: {
+    default_title: "Aktive Geräte",
+    active: "aktiv",
+    none: "Keine Geräte beziehen gerade Strom",
+    no_entities: "Keine Geräte gewählt – bitte im Editor hinzufügen",
+    off: "Aus",
+    more: "weitere",
+    total: "Gesamt",
+    count: "Aktiv",
+    rest: "Nicht erfasst",
+    peak: "Grösster",
+    of: "von",
+  },
+  en: {
+    default_title: "Active devices",
+    active: "active",
+    none: "No devices are drawing power right now",
+    no_entities: "No devices selected – add them in the editor",
+    off: "Off",
+    more: "more",
+    total: "Total",
+    count: "Active",
+    rest: "Untracked",
+    peak: "Largest",
+    of: "of",
+  },
+};
+
+const PREFS_MS = 30 * 60 * 1000;
+const SCAN_MS = 60 * 1000;
+const POWER_UNITS = { w: 1, kw: 1000, mw: 1e6 };
+
+/** Leistung in W, null wenn keine Leistung */
+function powerOf(st) {
+  if (!st) return null;
+  const v = parseFloat(st.state);
+  if (!Number.isFinite(v)) return null;
+  const f = POWER_UNITS[String(st.attributes?.unit_of_measurement || "W").toLowerCase()];
+  return f ? v * f : null;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+class HaMoonDevicesCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._prefsAt = 0;
+    this._scanAt = 0;
+    this._candidates = [];
+    this._rows = new Map();
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _fallbackIcon() {
+    return ICONS.plug;
+  }
+  get _actionEntity() {
+    return this._config?.home_entity || this._list[0]?.entity;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-devices-card-editor");
+  }
+
+  static getStubConfig() {
+    return { mode: "auto" };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...DEFAULTS, ...config };
+    this._scanAt = 0;
+    this._animDone = false;
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!old) {
+      this._loadPrefs();
+      this._render();
+      return;
+    }
+    const ids = this._watched;
+    if (ids.some((e) => old.states[e] !== hass.states[e]) || Date.now() - this._scanAt > SCAN_MS) this._render();
+  }
+
+  getCardSize() {
+    return 2 + Math.ceil(this._shownCount * 0.9) + (this._config?.show_summary === false ? 0 : 2);
+  }
+
+  getGridOptions() {
+    const rows = 1 + Math.ceil(this._shownCount * 0.85) + (this._config?.show_summary === false ? 0 : 2);
+    return { columns: 6, rows: Math.max(3, rows), min_columns: 4, min_rows: 3 };
+  }
+
+  get _shownCount() {
+    return Math.max(1, Math.min(this._lastShown || 3, Number(this._config?.max_items) || 99));
+  }
+
+  /* ---------------- Daten ---------------- */
+
+  /** Energie-Dashboard: Quellen-Sensoren ausschliessen, Geräte mit Leistungssensor übernehmen */
+  async _loadPrefs() {
+    if (!this._hass || Date.now() - this._prefsAt < PREFS_MS) return;
+    this._prefsAt = Date.now();
+    try {
+      this._prefs = await this._hass.callWS({ type: "energy/get_prefs" });
+    } catch (e) {
+      this._prefs = null;
+    }
+    const rate = (s) => s.stat_rate || s.power?.[0]?.stat_rate || s.power_config?.stat_rate;
+    this._sourceRates = new Set();
+    for (const s of this._prefs?.energy_sources || []) {
+      if (rate(s)) this._sourceRates.add(rate(s));
+      for (const f of [...(s.flow_from || []), ...(s.flow_to || [])]) if (rate(f)) this._sourceRates.add(rate(f));
+    }
+    this._energyDevices = (this._prefs?.device_consumption || [])
+      .filter((d) => d.stat_rate)
+      .map((d) => ({ entity: d.stat_rate, name: d.name }));
+    this._scanAt = 0;
+    this._render();
+  }
+
+  /** Automatisch: alle Leistungssensoren (ohne Quellen, ausgeblendete und Diagnose-Entitäten) */
+  _scan() {
+    const h = this._hass;
+    const c = this._config;
+    const exclude = new Set(
+      (c.exclude || []).map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean)
+    );
+    if (c.home_entity) exclude.add(c.home_entity);
+    for (const e of this._sourceRates || []) exclude.add(e);
+    let list;
+    if (c.source === "energy") {
+      list = (this._energyDevices || []).filter((d) => !exclude.has(d.entity));
+    } else {
+      list = [];
+      for (const [id, st] of Object.entries(h.states)) {
+        if (!id.startsWith("sensor.") || exclude.has(id)) continue;
+        if (st.attributes?.device_class !== "power") continue;
+        if (!POWER_UNITS[String(st.attributes.unit_of_measurement || "").toLowerCase()]) continue;
+        const reg = h.entities?.[id];
+        if (reg && (reg.hidden || reg.entity_category)) continue;
+        list.push({ entity: id });
+      }
+    }
+    this._candidates = list;
+    this._scanAt = Date.now();
+  }
+
+  /** Konfigurierte bzw. gefundene Geräte */
+  get _list() {
+    const c = this._config || {};
+    if (c.mode === "manual") {
+      return (c.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
+    }
+    return this._candidates;
+  }
+
+  /** Entitäten, deren Änderung neu zeichnet */
+  get _watched() {
+    const ids = this._list.map((d) => d.entity);
+    if (this._config?.home_entity) ids.push(this._config.home_entity);
+    return ids;
+  }
+
+  /** Name: eigener Name, sonst Gerätename, sonst Anzeigename der Entität */
+  _nameOf(d) {
+    if (d.name) return d.name;
+    const h = this._hass;
+    const reg = h.entities?.[d.entity];
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    if (dev) return dev.name_by_user || dev.name;
+    return h.states[d.entity]?.attributes?.friendly_name || d.entity;
+  }
+
+  _areaOf(d) {
+    const h = this._hass;
+    const reg = h.entities?.[d.entity];
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    const areaId = reg?.area_id || dev?.area_id;
+    return areaId ? h.areas?.[areaId]?.name || "" : "";
+  }
+
+  _fmtW(w) {
+    if (w == null) return "–";
+    const a = Math.abs(w);
+    return a >= 1000
+      ? `${this._fmt(a / 1000, Math.min(this._config.decimals ?? 2, a >= 10000 ? 1 : 2))} <span class="unit">kW</span>`
+      : `${this._fmt(a, 0)} <span class="unit">W</span>`;
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="list"></div>
+      <div class="footer stacked">
+        ${statHtml("s1", false)}<div class="divider"></div>${statHtml("s2", false)}<div class="divider"></div>${statHtml("s3", false)}
+      </div>`
+    );
+    const root = this.shadowRoot;
+    this._applyCommon();
+    if (!this._hass) return;
+    if (c.mode !== "manual" && Date.now() - this._scanAt > SCAN_MS) this._scan();
+
+    const manual = c.mode === "manual";
+    const min = Number(c.min_power ?? DEFAULTS.min_power);
+    const all = this._list.map((d, i) => {
+      const w = powerOf(this._hass.states[d.entity]);
+      return { ...d, i, w: w == null ? null : Math.max(0, w) };
+    });
+    const active = all.filter((d) => d.w != null && d.w >= min);
+    let shown = manual && c.show_inactive !== false ? all : active;
+    if (!manual || c.sort !== "config") shown = [...shown].sort((a, b) => (b.w || 0) - (a.w || 0));
+    const max = Number(c.max_items) > 0 ? Number(c.max_items) : shown.length;
+    const hidden = shown.slice(max);
+    shown = shown.slice(0, max);
+    this._lastShown = shown.length;
+
+    const total = active.reduce((a, d) => a + d.w, 0);
+    const peak = active.reduce((m, d) => Math.max(m, d.w), 0);
+
+    // Kopf: Anzahl aktiv, Badge mit Summe
+    root.querySelector(".subtitle").textContent = `${active.length} ${t.active}`;
+    const end = root.querySelector(".header-end");
+    const badge = c.show_badge !== false && active.length ? `<span class="badge">${this._fmtW(total)}</span>` : "";
+    if (end.innerHTML !== badge) end.innerHTML = badge;
+
+    this._renderList(shown, hidden, peak);
+
+    // Zusammenfassung: Gesamt, Anzahl aktiv, nicht erfasst (mit Hausverbrauch) bzw. grösster Verbraucher
+    const footer = root.querySelector(".footer");
+    footer.hidden = c.show_summary === false;
+    const home = c.home_entity ? powerOf(this._hass.states[c.home_entity]) : null;
+    const slots = [
+      [t.total, this._fmtW(total)],
+      [t.count, `${active.length} <span class="unit">${t.of} ${all.length}</span>`],
+      home != null ? [t.rest, this._fmtW(Math.max(0, home - total))] : [t.peak, active.length ? this._fmtW(peak) : "–"],
+    ];
+    slots.forEach(([label, html], i) => {
+      root.querySelector(`.s${i + 1}-label`).textContent = label;
+      const v = root.querySelector(`.s${i + 1}-value`);
+      if (v.innerHTML !== html) v.innerHTML = html;
+    });
+  }
+
+  /** Zeilen werden wiederverwendet (sanfte Übergänge der Balken) */
+  _renderList(shown, hidden, peak) {
+    const c = this._config;
+    const t = this._t;
+    const el = this.shadowRoot.querySelector(".list");
+    if (!this._list.length || !shown.length) {
+      const msg = !this._list.length && c.mode === "manual" ? t.no_entities : t.none;
+      if (el.dataset.msg !== msg) {
+        el.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+        el.dataset.msg = msg;
+        this._rows.clear();
+      }
+      return;
+    }
+    if (el.dataset.msg) {
+      el.innerHTML = "";
+      delete el.dataset.msg;
+    }
+    const first = !this._animDone && c.animate !== false;
+    this._animDone = true;
+    const keep = new Set();
+    shown.forEach((d, idx) => {
+      const key = `${d.entity}#${d.i}`;
+      keep.add(key);
+      let row = this._rows.get(key);
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "row" + (first ? " enter" : "");
+        if (first) row.style.setProperty("--i", idx);
+        row.dataset.entity = d.entity;
+        row.innerHTML = `
+          <div class="ico"></div>
+          <div class="main">
+            <div class="line1"><span class="name"></span><span class="val"></span></div>
+            <div class="line2"><span class="area"></span></div>
+            <div class="track"><div class="fill"></div></div>
+          </div>`;
+        row.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: d.entity } })
+          );
+        });
+        this._rows.set(key, row);
+      }
+      const on = d.w != null && d.w >= Number(c.min_power ?? DEFAULTS.min_power);
+      row.classList.toggle("off", !on);
+      row.style.setProperty("--c", d.color ? cssColor(d.color) : "var(--moon-color)");
+      this._rowIcon(row.querySelector(".ico"), d);
+      row.querySelector(".name").textContent = this._nameOf(d);
+      const val = on ? this._fmtW(d.w) : t.off;
+      const vEl = row.querySelector(".val");
+      if (vEl.innerHTML !== val) vEl.innerHTML = val;
+      const area = c.show_area !== false ? this._areaOf(d) : "";
+      row.querySelector(".area").textContent = area;
+      row.querySelector(".line2").hidden = !area;
+      row.querySelector(".track").hidden = c.show_bars === false;
+      const pct = on && peak > 0 ? Math.max(2, (d.w / peak) * 100) : 0;
+      const fill = row.querySelector(".fill");
+      if (first && !row.isConnected) {
+        fill.style.width = "0%";
+        requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = `${pct.toFixed(1)}%`)));
+      } else {
+        fill.style.width = `${pct.toFixed(1)}%`;
+      }
+      // Reihenfolge: nur verschieben, wenn nötig
+      if (el.children[idx] !== row) el.insertBefore(row, el.children[idx] || null);
+    });
+    for (const [key, row] of this._rows) {
+      if (!keep.has(key)) {
+        row.remove();
+        this._rows.delete(key);
+      }
+    }
+    let more = el.querySelector(".more");
+    if (hidden.length) {
+      if (!more) {
+        more = document.createElement("div");
+        more.className = "more";
+      }
+      const w = hidden.reduce((a, d) => a + (d.w || 0), 0);
+      more.innerHTML = `+${hidden.length} ${t.more}${w >= 1 ? ` · ${this._fmtW(w)}` : ""}`;
+      el.append(more);
+    } else if (more) {
+      more.remove();
+    }
+  }
+
+  /** Icon: eigenes Icon, sonst Icon der Entität (ha-state-icon), sonst Stecker */
+  _rowIcon(el, d) {
+    const st = this._hass.states[d.entity];
+    const key = `${d.icon || ""}|${st ? "s" : ""}`;
+    if (el.dataset.k === key && el.firstChild) {
+      const si = el.querySelector("ha-state-icon");
+      if (si) si.stateObj = st;
+      return;
+    }
+    el.dataset.k = key;
+    if (st && customElements.get("ha-state-icon")) {
+      const si = document.createElement("ha-state-icon");
+      si.hass = this._hass;
+      si.stateObj = st;
+      if (d.icon) si.icon = d.icon;
+      el.replaceChildren(si);
+    } else if (d.icon) {
+      const hi = document.createElement("ha-icon");
+      hi.setAttribute("icon", d.icon);
+      hi.icon = d.icon;
+      el.replaceChildren(hi);
+    } else {
+      el.innerHTML = ICONS.plug;
+    }
+  }
+}
+
+const STYLE = `
+  .header-end:empty { display: none; }
+  .badge {
+    flex: none; padding: 4px 12px; border-radius: var(--ha-border-radius-pill, 9999px);
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    color: var(--primary-text-color); white-space: nowrap;
+  }
+  .badge .unit { color: inherit; }
+  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1; }
+  .row {
+    display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
+    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer;
+    transition: background .2s, opacity .3s;
+  }
+  .row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+  .row.off { opacity: .45; }
+  .ico {
+    width: 36px; height: 36px; flex: none; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent);
+    --mdc-icon-size: 20px;
+  }
+  .row.off .ico { color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
+  .ico svg { width: 20px; height: 20px; }
+  .ico ha-state-icon, .ico ha-icon { display: flex; }
+  .main { flex: 1; min-width: 0; }
+  .line1 { display: flex; align-items: baseline; gap: 8px; }
+  .name {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color);
+  }
+  .val {
+    flex: none; font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600);
+    color: var(--primary-text-color); font-variant-numeric: tabular-nums;
+  }
+  .val .unit { font-size: var(--ha-font-size-s, 12px); }
+  .row.off .val { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
+  .line2 { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); line-height: 1.3;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line2[hidden], .track[hidden] { display: none; }
+  .track {
+    height: 4px; margin-top: 5px; border-radius: 2px;
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); overflow: hidden;
+  }
+  .fill {
+    height: 100%; border-radius: 2px; background: var(--c);
+    transition: width .7s cubic-bezier(.2, .8, .2, 1);
+  }
+  .more { padding: 6px 0 0 48px; font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); }
+  .more .unit { color: inherit; }
+  .empty { padding: 20px 0; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
+  @keyframes moon-row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .row.enter { animation: moon-row-in .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  .row.enter.off { animation-name: moon-row-in-off; }
+  @keyframes moon-row-in-off { from { opacity: 0; transform: translateY(6px); } to { opacity: .45; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .row.enter { animation: none; } .fill { transition: none; } }
+  .footer.stacked { align-items: stretch; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
+  .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
+`;
+
+/* ---------------- Editor ---------------- */
+
+const POWER_FILTER = [{ domain: "sensor", device_class: "power" }];
+
+class HaMoonDevicesCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      entities: {
+        title: "Geräte",
+        subTitle: "Gerät bearbeiten",
+        addLabel: "Gerät hinzufügen (Leistungssensor)",
+        filter: POWER_FILTER,
+        newItem: (entity) => ({ entity }),
+        swatch: (item) => (item.color ? cssColor(item.color) : cssColor(this._config.color || DEFAULTS.color)),
+        labels: {
+          entity: "Leistung (W/kW)",
+          name: "Name (leer = Gerätename)",
+          icon: "Icon (leer = Icon der Entität)",
+          color: "Farbe (leer = Kartenfarbe)",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: { filter: POWER_FILTER } } },
+          { name: "name", selector: { text: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: {} } },
+            ],
+          },
+        ],
+      },
+      exclude: {
+        title: "Ignorierte Entitäten",
+        subTitle: "Ignorierte Entität",
+        addLabel: "Entität ignorieren",
+        filter: POWER_FILTER,
+        newItem: (entity) => ({ entity }),
+        swatch: () => "var(--secondary-text-color)",
+        labels: { entity: "Leistung (W/kW)" },
+        itemSchema: () => [{ name: "entity", required: true, selector: { entity: { filter: POWER_FILTER } } }],
+      },
+    };
+  }
+
+  /** Ignorierliste als einfache Liste von Entitäten speichern */
+  _commit(config) {
+    if (Array.isArray(config.exclude)) {
+      config.exclude = config.exclude.map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean);
+      if (!config.exclude.length) delete config.exclude;
+    }
+    if (Array.isArray(config.entities) && !config.entities.length) delete config.entities;
+    super._commit(config);
+  }
+
+  get _defaults() {
+    const { icon, color, ...rest } = DEFAULTS;
+    return rest;
+  }
+
+  get _labels() {
+    return {
+      title: "Titel (leer = Aktive Geräte)",
+      icon: "Icon",
+      mode: "Geräte",
+      source: "Quelle",
+      min_power: "Ab Leistung (W) als aktiv",
+      max_items: "Maximale Anzahl Zeilen",
+      sort: "Sortierung",
+      show_inactive: "Inaktive Geräte anzeigen",
+      show_bars: "Balken anzeigen",
+      show_area: "Bereich anzeigen",
+      show_badge: "Summe im Kopf anzeigen",
+      home_entity: "Hausverbrauch (optional, für „Nicht erfasst“)",
+    };
+  }
+
+  get _helpers() {
+    return {
+      source: "Energie-Dashboard: nur Geräte unter „Einzelne Geräte“, die einen Leistungssensor haben.",
+      min_power: "Geräte darunter gelten als aus (z.B. Standby).",
+      max_items: "0 = alle. Weitere Geräte werden zusammengefasst.",
+      home_entity: "Ohne Angabe zeigt die Zusammenfassung den grössten Verbraucher.",
+    };
+  }
+
+  _schema(config) {
+    const manual = config.mode === "manual";
+    const summary = config.show_summary !== false;
+    return [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "mode",
+        selector: {
+          select: {
+            mode: "box",
+            options: [
+              { value: "auto", label: "Automatisch" },
+              { value: "manual", label: "Manuell" },
+            ],
+          },
+        },
+      },
+      ...(manual
+        ? []
+        : [
+            {
+              name: "source",
+              selector: {
+                select: {
+                  mode: "dropdown",
+                  options: [
+                    { value: "power", label: "Alle Leistungssensoren" },
+                    { value: "energy", label: "Geräte aus dem Energie-Dashboard" },
+                  ],
+                },
+              },
+            },
+          ]),
+      { type: "moon_list", name: manual ? "entities" : "exclude" },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "amber" } } },
+              { name: "min_power", selector: { number: { min: 0, max: 500, step: 1, mode: "box", unit_of_measurement: "W" } } },
+              { name: "max_items", selector: { number: { min: 0, max: 50, step: 1, mode: "box" } } },
+              ...(manual
+                ? [
+                    {
+                      name: "sort",
+                      selector: {
+                        select: {
+                          mode: "dropdown",
+                          options: [
+                            { value: "power", label: "Nach Leistung" },
+                            { value: "config", label: "Wie in der Liste" },
+                          ],
+                        },
+                      },
+                    },
+                    { name: "show_inactive", selector: { boolean: {} } },
+                  ]
+                : []),
+              { name: "show_bars", selector: { boolean: {} } },
+              { name: "show_area", selector: { boolean: {} } },
+              { name: "show_badge", selector: { boolean: {} } },
+              { name: "animate", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zusammenfassung",
+        icon: "mdi:sigma",
+        schema: [
+          { name: "show_summary", selector: { boolean: {} } },
+          ...(summary
+            ? [{ name: "home_entity", selector: { entity: { filter: POWER_FILTER } } }, ...summaryColorSchema()]
+            : []),
+        ],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-devices-card", HaMoonDevicesCard);
+customElements.define("ha-moon-devices-card-editor", HaMoonDevicesCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-devices-card",
+  name: "Moon Devices (Aktive Geräte)",
+  description: "Alle Geräte, die gerade Strom beziehen – automatisch erkannt oder manuell gewählt",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-DEVICES-CARD %c v${VERSION} `, "background:#ffc107;color:#000", "");

@@ -174,6 +174,49 @@ battery_soc_entity: sensor.battery_soc
 
 Ohne Angaben verwendet die Karte die Leistungssensoren aus dem Energie-Dashboard, sofern dort welche hinterlegt sind.
 
+## HA Moon Devices Card
+
+`type: custom:ha-moon-devices-card`
+
+Alle Geräte, die gerade Strom beziehen – sortiert nach Leistung, mit Balken, Bereich und Summe.
+
+```yaml
+type: custom:ha-moon-devices-card
+mode: auto                 # alle Leistungssensoren automatisch
+exclude:
+  - sensor.wechselrichter_leistung
+home_entity: sensor.hausverbrauch_leistung
+```
+
+```yaml
+type: custom:ha-moon-devices-card
+mode: manual
+entities:
+  - entity: sensor.waschmaschine_leistung
+    name: Waschmaschine
+    icon: mdi:washing-machine
+    color: blue
+  - sensor.kuehlschrank_leistung
+```
+
+| Option          | Standard   | Beschreibung                                                            |
+|-----------------|------------|-------------------------------------------------------------------------|
+| `mode`          | `auto`     | `auto` = automatisch erkennen, `manual` = eigene Liste (`entities`)     |
+| `source`        | `power`    | nur `auto`: `power` = alle Leistungssensoren, `energy` = Geräte aus dem Energie-Dashboard (mit Leistungssensor) |
+| `exclude`       | –          | nur `auto`: ignorierte Entitäten                                        |
+| `entities`      | –          | nur `manual`: Liste mit `entity`, optional `name`, `icon`, `color`      |
+| `min_power`     | `5`        | Ab dieser Leistung (W) gilt ein Gerät als aktiv                         |
+| `max_items`     | `8`        | Maximale Zeilen (0 = alle), der Rest wird als „+N weitere“ zusammengefasst |
+| `sort`          | `power`    | nur `manual`: `power` oder `config` (Reihenfolge der Liste)             |
+| `show_inactive` | `true`     | nur `manual`: inaktive Geräte abgedunkelt mit „Aus“ anzeigen            |
+| `show_bars`, `show_area`, `show_badge` | `true` | Balken, Bereich und Summe im Kopf                       |
+| `home_entity`   | –          | Hausverbrauch (W); die Zusammenfassung zeigt dann „Nicht erfasst“       |
+| `title`, `icon`, `color`, `animate`, `show_summary`, `summary_color`, `summary_color_custom`, `summary_opacity`, Aktionen | | wie bei den anderen Karten |
+
+Im Automatikmodus werden Sensoren mit `device_class: power` (W/kW) verwendet – ohne ausgeblendete und
+Diagnose-Entitäten und ohne die Netz-/Solar-/Batterie-Sensoren aus dem Energie-Dashboard. Als Name dient der Gerätename.
+Ein Klick auf eine Zeile öffnet die Detailansicht des Sensors.
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`

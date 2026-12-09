@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.10.0";
+export const VERSION = "1.11.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -102,6 +102,8 @@ export const ICONS = {
   tower: svg(`<path d="M8 21 12 3l4 18"/><path d="M5 8h14M6.5 13h11M9.5 13 12 8l2.5 5M7.5 21l4.5-8 4.5 8"/>`),
   battery: svg(`<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M10 3h4M10 11l-1.5 3h7L14 17"/>`),
   home: svg(`<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>`),
+  plug: svg(`<path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0V8z"/><path d="M12 17v4"/>`),
+  devices: svg(`<rect x="3" y="5" width="12" height="9" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8" width="4" height="11" rx="1"/>`),
 };
 
 /* ---------------- Gemeinsames Design ---------------- */
@@ -859,7 +861,7 @@ export class MoonEditorBase extends HTMLElement {
     const def = this._lists[key];
     const items = this._items(key);
     // Zeilen nur neu aufbauen, wenn sich die Liste geändert hat (Fokus bleibt erhalten)
-    const sig = JSON.stringify(items);
+    const sig = key + JSON.stringify(items);
     if (this._listKeyRendered === sig) {
       this._listEl.querySelectorAll("ha-form").forEach((f) => (f.hass = this._hass));
       return;
@@ -872,7 +874,9 @@ export class MoonEditorBase extends HTMLElement {
     this._listEl.append(title);
 
     const setItems = (next) => this._commit({ ...this._config, [key]: next });
-    const entitySchema = [{ name: "entity", selector: { entity: def.domain ? { domain: def.domain } : {} } }];
+    const entitySchema = [
+      { name: "entity", selector: { entity: def.filter ? { filter: def.filter } : def.domain ? { domain: def.domain } : {} } },
+    ];
 
     items.forEach((item, i) => {
       // Zeile im Stil der HA-Entitätsauswahl: Icon, Name, Bereich ▸ Gerät, Stift, Kreuz

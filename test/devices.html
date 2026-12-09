@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Devices Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; }
+  .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+  .grid > * { width: 380px; display:block; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="grid">
+  <ha-moon-devices-card data-cfg='{"exclude":["sensor.inverter_power"],"home_entity":"sensor.house_power"}'></ha-moon-devices-card>
+  <ha-moon-devices-card data-cfg='{"title":"Küche","mode":"manual","sort":"config","entities":[{"entity":"sensor.dishwasher_power","name":"Geschirrspüler","color":"blue"},{"entity":"sensor.oven_power","icon":"mdi:stove","color":"red"},{"entity":"sensor.fridge_power"},{"entity":"sensor.coffee_power","name":"Kaffeemaschine"}]}'></ha-moon-devices-card>
+  <ha-moon-devices-card data-cfg='{"title":"Energie-Dashboard","source":"energy","max_items":2,"show_summary":false}'></ha-moon-devices-card>
+</div>
+<script type="module">
+  const st = (v, unit = "W", name = "", dc = "power") => ({ state: String(v), attributes: { unit_of_measurement: unit, friendly_name: name, device_class: dc } });
+  let tick = 0;
+  const states = () => {
+    const w = Math.sin(tick / 2);
+    return {
+      "sensor.dishwasher_power": st(Math.round(1900 + 300 * w), "W", "Spüler Leistung"),
+      "sensor.oven_power": st(0, "W", "Backofen Leistung"),
+      "sensor.fridge_power": st(Math.round(85 + 20 * w), "W", "Kühlschrank Leistung"),
+      "sensor.coffee_power": st(tick % 4 < 2 ? 1.2 : 0, "kW", "Kaffee Leistung"),
+      "sensor.washer_power": st(Math.round(420 + 200 * w), "W", "Waschmaschine Leistung"),
+      "sensor.tv_power": st(3, "W", "TV Leistung"),
+      "sensor.heatpump_power": st(2.35, "kW", "Wärmepumpe Leistung"),
+      "sensor.inverter_power": st(4200, "W", "Wechselrichter"),
+      "sensor.grid_rate": st(-900, "W", "Netz"),
+      "sensor.house_power": st(5200, "W", "Haus"),
+      "sensor.temp": st(21, "°C", "Temp", "temperature"),
+    };
+  };
+  const mk = () => ({
+    locale: { language: "de-CH", number_format: "language" },
+    states: states(),
+    entities: {
+      "sensor.washer_power": { device_id: "d1" },
+      "sensor.heatpump_power": { device_id: "d2" },
+      "sensor.dishwasher_power": { device_id: "d3" },
+    },
+    devices: { d1: { name: "Waschmaschine", area_id: "a1" }, d2: { name: "Wärmepumpe", area_id: "a2" }, d3: { name: "Geschirrspüler", area_id: "a3" } },
+    areas: { a1: { name: "Waschküche" }, a2: { name: "Keller" }, a3: { name: "Küche" } },
+    async callWS(msg) {
+      if (msg.type === "energy/get_prefs")
+        return {
+          energy_sources: [{ type: "grid", flow_from: [], stat_rate: "sensor.grid_rate" }],
+          device_consumption: [
+            { stat_consumption: "sensor.wp_e", stat_rate: "sensor.heatpump_power", name: "WP" },
+            { stat_consumption: "sensor.wm_e", stat_rate: "sensor.washer_power" },
+            { stat_consumption: "sensor.tv_e", stat_rate: "sensor.fridge_power" },
+          ],
+        };
+      return {};
+    },
+  });
+  const cards = document.querySelectorAll(".grid > *");
+  for (const c of cards) { c.setConfig(JSON.parse(c.dataset.cfg)); c.hass = mk(); }
+  setInterval(() => { tick++; const h = mk(); for (const c of cards) c.hass = h; }, 2000);
+</script>
+</body>
+</html>
