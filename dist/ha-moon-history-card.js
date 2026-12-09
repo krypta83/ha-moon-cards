@@ -12,7 +12,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
-} from "./ha-moon-common.js?v=1.12.0";
+} from "./ha-moon-common.js?v=1.12.1";
 
 const DEFAULTS = {
   days: 10,

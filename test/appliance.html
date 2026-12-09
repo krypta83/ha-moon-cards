@@ -21,7 +21,7 @@
 <body>
 <div class="grid">
   <ha-moon-appliance-card data-cfg='{"entity":"sensor.washer_state","remaining_entity":"sensor.washer_remaining","total_entity":"sensor.washer_total","program_entity":"select.washer_program","energy_entity":"sensor.washer_energy","power_entity":"switch.washer","entities":[{"entity":"binary_sensor.detergent","name":"Waschmittel nachfüllen","icon":"mdi:water-outline"}]}'></ha-moon-appliance-card>
-  <ha-moon-appliance-card data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_finish","progress_entity":"sensor.dish_progress","program_entity":"sensor.dish_program","color":"teal"}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"teal","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}]}'></ha-moon-appliance-card>
   <ha-moon-appliance-card data-cfg='{"entity":"sensor.dryer_state","appliance_type":"dryer","power_entity":"switch.dryer"}'></ha-moon-appliance-card>
 </div>
 <script type="module">
@@ -37,7 +37,12 @@
     "binary_sensor.detergent": st("on"),
     "sensor.dish_state": st("BSH.Common.EnumType.OperationState.Run"),
     "sensor.dish_finish": st(new Date(Date.now() + 83 * 60000).toISOString(), { device_class: "timestamp" }),
-    "sensor.dish_progress": st(37, { unit_of_measurement: "%" }),
+    "sensor.dish_remaining": st(160, { unit_of_measurement: "min", device_class: "duration" }),
+    "sensor.dish_elapsed": st(110, { unit_of_measurement: "min", device_class: "duration" }),
+    "sensor.dish_energy": st(0.4, { unit_of_measurement: "kWh" }),
+    "sensor.dish_water": st(5, { unit_of_measurement: "L" }),
+    "binary_sensor.salt": st("on"),
+    "sensor.rinse": st(84, { unit_of_measurement: "%" }),
     "sensor.dish_program": st("Eco 50°"),
     "sensor.dryer_state": st("Bereit"),
     "switch.dryer": st("off"),

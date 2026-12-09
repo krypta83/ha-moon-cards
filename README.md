@@ -224,13 +224,15 @@ Ein Klick auf eine Zeile öffnet die Detailansicht des Sensors.
 `type: custom:ha-moon-appliance-card`
 
 Waschmaschine, Geschirrspüler oder Trockner. Inaktiv nur die Kopfzeile (Standardhöhe einer Kachel),
-aktiv mit Restzeit, Gesamtdauer, Fortschrittsbalken, Fertig-Zeit und Details.
+aktiv mit Restzeit, Gesamtdauer, Fertig-Zeit, Fortschrittsbalken, Hinweisen und einer Zusammenfassung
+(Programm, Energie, Wasser bzw. verstrichene Zeit) wie bei den anderen Karten.
 
 ```yaml
 type: custom:ha-moon-appliance-card
 entity: sensor.waschmaschine_betriebszustand
 appliance_type: washer
-remaining_entity: sensor.waschmaschine_restzeit
+remaining_entity: sensor.waschmaschine_verbleibende_zeit
+elapsed_entity: sensor.waschmaschine_verstrichene_zeit
 program_entity: select.waschmaschine_programm
 energy_entity: sensor.waschmaschine_energie
 power_entity: switch.waschmaschine
@@ -244,11 +246,14 @@ entities:
 | `entity`           | –             | Betriebszustand; aus/bereit/fertig = inaktiv                          |
 | `appliance_type`   | `washer`      | `washer`, `dishwasher` oder `dryer` (Icon und Standardname)           |
 | `remaining_entity` | –             | Restzeit: Dauer (min/h/s oder `HH:MM`) oder Zeitstempel der Fertig-Zeit |
-| `total_entity`     | –             | Gesamtdauer; leer = aus Fortschritt berechnet bzw. beim Start gemerkt |
+| `elapsed_entity`   | –             | Verstrichene Zeit (Dauer) oder Startzeitpunkt; Gesamtdauer = verbleibend + verstrichen |
+| `total_entity`     | –             | Gesamtdauer; leer = verbleibend + verstrichen, sonst aus Fortschritt bzw. beim Start gemerkt |
 | `progress_entity`  | –             | Fortschritt in %; leer = aus Gesamtdauer und Restzeit berechnet       |
-| `program_entity`, `program_icon` | – | Programm (erste Detailzeile)                                     |
-| `energy_entity`    | –             | Energie des Durchlaufs                                                |
-| `entities`         | –             | Weitere Zeilen (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
+| `program_entity`, `program_icon` | – | Programm (Zusammenfassung)                                       |
+| `energy_entity`    | –             | Energie des Durchlaufs (Zusammenfassung)                              |
+| `water_entity`     | –             | Wasser (Zusammenfassung); leer = verstrichene Zeit                    |
+| `entities`         | –             | Hinweise als Chips (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
+| `show_summary`, `summary_color`, `summary_color_custom`, `summary_opacity` | | wie bei den anderen Karten |
 | `power_entity`     | –             | Schalter für die Ein/Aus-Taste oben rechts                            |
 | `active_states`    | automatisch   | Liste der Zustände, in denen das Gerät aktiv ist (z.B. `run`)         |
 | `show_progress`, `show_finish_time` | `true` | Fortschrittsbalken und „Fertig um“                       |
