@@ -22,7 +22,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.12.1";
+} from "./ha-moon-common.js?v=1.12.2";
 
 const DEFAULTS = {
   span: "today",

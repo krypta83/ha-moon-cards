@@ -21,7 +21,7 @@
 
 import {
   VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, statHtml,
-} from "./ha-moon-common.js?v=1.12.1";
+} from "./ha-moon-common.js?v=1.12.2";
 
 const DEFAULTS = {
   appliance_type: "washer",
@@ -328,7 +328,7 @@ class HaMoonApplianceCard extends MoonCardBase {
         <div class="progress"><div class="fill"></div></div>
         <div class="chips"></div>
       </div>
-      <div class="footer stacked"></div>`
+      <div class="footer"></div>`
     );
     const root = this.shadowRoot;
     if (created) {
@@ -454,6 +454,9 @@ class HaMoonApplianceCard extends MoonCardBase {
       items.push({ entity: c.elapsed_entity, icon: "mdi:timer-outline", label: t.elapsed, value: `${this._fmtDur(tm.elapsed)} <span class="unit">h</span>` });
     }
     this._rowCount = items.length ? 2 : 0;
+    // Wie bei den anderen Karten: bei wenig Platz und drei Kennzahlen die Icons ausblenden
+    this._compactBelow = items.length >= 3 ? 400 : 0;
+    card.classList.toggle("compact", !!this._width && this._width < this._compactBelow);
     footer.hidden = c.show_summary === false || !items.length;
     const sig = JSON.stringify(items);
     if (footer.dataset.sig !== sig) {
@@ -536,15 +539,6 @@ const STYLE = `
   .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
   .footer .stat[data-entity] { cursor: pointer; }
   .footer .stat-icon { color: var(--moon-color); }
-  /* Gestapelt (Icon über Bezeichnung), damit drei Kennzahlen nebeneinander Platz haben */
-  .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 6px; text-align: center; }
-  .footer.stacked .stat > div:last-child { width: 100%; }
-  .footer.stacked .divider { margin: 0 4px; }
-  .footer.stacked .stat-label { letter-spacing: 0.02em; }
-  .footer.stacked .stat-icon { width: 32px; height: 32px; --mdc-icon-size: 20px; }
-  .footer.stacked .stat-icon svg { width: 20px; height: 20px; }
-  ha-card.compact .footer .stat-icon { display: flex; }
 `;
 
 /* ---------------- Editor ---------------- */
