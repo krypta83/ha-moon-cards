@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.18.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.18.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.18.0";
+const VERSION = "1.18.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6293,6 +6293,7 @@ class HaMoonVehicleCard extends MoonCardBase {
         </div>
       </div>
       <div class="progress"><div class="fill"></div><div class="limit"></div></div>
+      <div class="spacer"></div>
       <div class="footer"></div>`
     );
     const root = this.shadowRoot;
@@ -6583,6 +6584,8 @@ const STYLE = `
   }
   .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
   /* Schnellaktionen: runde Tasten ohne Hintergrund, Name darunter (Klima: Aus bzw. Zieltemperatur) */
+  /* Ist die Karte höher als der Inhalt, bleiben die Schnellaktionen unten */
+  .spacer { flex: 1 0 0; }
   .footer { display: block; margin-top: 12px; padding: 0; background: none !important; }
   .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 12px 4px; }
   .qa {

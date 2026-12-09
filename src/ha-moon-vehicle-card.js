@@ -305,6 +305,7 @@ class HaMoonVehicleCard extends MoonCardBase {
         </div>
       </div>
       <div class="progress"><div class="fill"></div><div class="limit"></div></div>
+      <div class="spacer"></div>
       <div class="footer"></div>`
     );
     const root = this.shadowRoot;
@@ -595,6 +596,8 @@ const STYLE = `
   }
   .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
   /* Schnellaktionen: runde Tasten ohne Hintergrund, Name darunter (Klima: Aus bzw. Zieltemperatur) */
+  /* Ist die Karte höher als der Inhalt, bleiben die Schnellaktionen unten */
+  .spacer { flex: 1 0 0; }
   .footer { display: block; margin-top: 12px; padding: 0; background: none !important; }
   .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 12px 4px; }
   .qa {
