@@ -21,7 +21,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, cssColor,
-} from "./ha-moon-common.js?v=1.14.0";
+} from "./ha-moon-common.js";
 
 const DEFAULTS = {
   icon: "",
@@ -178,7 +178,31 @@ class HaMoonFlowCard extends MoonCardBase {
     clearInterval(this._timer);
   }
 
-  _onResize() {}
+  _onResize() {
+    this._fitFlow();
+  }
+
+  /** Im Raster mit fester Höhe: Grafik so breit, dass sie in die verfügbare Höhe passt */
+  _fitFlow() {
+    const root = this.shadowRoot;
+    const el = root.querySelector(".flow");
+    const card = root.querySelector("ha-card");
+    if (!el || !card) return;
+    if (!this._fit || !this._L) {
+      el.style.maxWidth = "";
+      return;
+    }
+    let used = 0;
+    for (const ch of card.children) {
+      if (ch === el) continue;
+      const cs = getComputedStyle(ch);
+      if (cs.display === "none") continue;
+      used += ch.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+    }
+    const ccs = getComputedStyle(card);
+    const avail = card.clientHeight - parseFloat(ccs.paddingBottom) - parseFloat(ccs.paddingTop) - used - parseFloat(getComputedStyle(el).marginTop);
+    el.style.maxWidth = avail > 40 ? `${Math.floor((avail * W) / this._L.H)}px` : "";
+  }
 
   getCardSize() {
     return this._config?.show_summary === false ? 6 : 7;
@@ -408,6 +432,7 @@ class HaMoonFlowCard extends MoonCardBase {
     }
     this._build();
     this._update();
+    this._fitFlow();
   }
 
   /** Grundgerüst (Linien und Knoten) – nur bei geänderter Anordnung neu */
@@ -565,7 +590,7 @@ const STYLE = `
     color: var(--primary-text-color); white-space: nowrap;
   }
   .flow {
-    position: relative; width: 100%; margin-top: 12px; container-type: inline-size;
+    position: relative; width: 100%; margin: 12px auto 0; container-type: inline-size;
   }
   .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .line {

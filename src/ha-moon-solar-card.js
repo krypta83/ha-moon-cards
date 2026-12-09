@@ -10,7 +10,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.14.0";
+} from "./ha-moon-common.js";
 
 const DEFAULTS = {
   icon: "",
@@ -393,7 +393,7 @@ class HaMoonSolarCard extends MoonCardBase {
     const { actual, forecast } = this._data;
     const curH = new Date().getHours();
     const W = Math.max(200, (this._width || 360) - 24);
-    const H = 120;
+    const H = this._chartHeight(120, 80);
     const padL = 14, padR = 14, padT = 4, padB = 24;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;

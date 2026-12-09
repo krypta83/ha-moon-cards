@@ -4,6 +4,39 @@ Eigene Karten für Home Assistant.
 
 Alle Karten heissen `ha-moon-*`.
 
+## Installation
+
+### Über HACS
+
+1. HACS → ⋮ (oben rechts) → **Benutzerdefinierte Repositories**
+2. Repository `https://github.com/krypta83/ha-moon-cards`, Typ **Dashboard** → Hinzufügen
+3. In HACS nach **HA Moon Cards** suchen → Herunterladen
+4. Browser neu laden (Cache leeren). Alle Karten erscheinen im Karten-Dialog als **Moon …**.
+
+Alle Karten stecken in **einer** Datei: `ha-moon-cards.js`. HACS registriert dafür genau eine Ressource
+(`/hacsfiles/ha-moon-cards/ha-moon-cards.js`). Ältere, einzeln eingetragene Ressourcen
+(`ha-moon-history-card.js`, `ha-moon-common.js` …) unter Einstellungen → Dashboards → ⋮ → Ressourcen entfernen.
+
+### Manuell
+
+1. `dist/ha-moon-cards.js` nach `/config/www/ha-moon-cards/` kopieren.
+2. Einstellungen → Dashboards → ⋮ → Ressourcen → Ressource hinzufügen:
+   URL `/local/ha-moon-cards/ha-moon-cards.js`, Typ **JavaScript-Modul**.
+3. Browser neu laden (Cache leeren).
+
+## Layout in Sections
+
+In Sections-Ansichten richten sich alle Karten am Raster aus (Zeilen à 56 px + 8 px Abstand):
+
+- **Standard:** Die Karte bringt eine passende Zeilenzahl mit (Inhaltskarten wie Fahrzeug, Haushaltsgerät,
+  Aktive Geräte messen ihre Höhe selbst). Kanten fluchten mit Kachel-Karten daneben – vier Kacheln
+  untereinander sind gleich hoch wie eine 4-zeilige Moon-Karte.
+- **Eigene Höhe** (z.B. 12 × 4 im Layout-Editor): Die Karte füllt die Zelle genau; Diagramme und der
+  Energiefluss passen sich der Höhe an, die Zusammenfassung bleibt unten.
+- **Automatische Höhe:** Die Höhe wird auf ganze Rasterzeilen aufgerundet. Home Assistant legt solche Karten
+  aber in eine einzige, wachsende Rasterzeile – für saubere Kanten neben Kacheln lieber eine Zeilenzahl verwenden.
+
+
 ## HA Moon History Card
 
 `type: custom:ha-moon-history-card`
@@ -11,22 +44,6 @@ Alle Karten heissen `ha-moon-*`.
 Tagesverbrauch der letzten N Tage (+ heute) als Balkendiagramm, mit Summe und Durchschnitt pro Tag.
 Die Daten kommen aus den Langzeitstatistiken des Recorders – die Entität muss ein Energiezähler
 (`state_class: total` / `total_increasing`, z.B. kWh) sein.
-
-### Installation über HACS
-
-1. HACS → ⋮ (oben rechts) → **Benutzerdefinierte Repositories**
-2. Repository `https://github.com/krypta83/ha-moon-cards`, Typ **Dashboard** → Hinzufügen
-3. In HACS nach **HA Moon Cards** suchen → Herunterladen
-4. Browser neu laden (Cache leeren). Die Karte heisst im Karten-Dialog **Verbrauch Balkendiagramm**.
-
-HACS registriert die Ressource `/hacsfiles/ha-moon-cards/ha-moon-cards.js` automatisch.
-
-### Manuelle Installation
-
-1. Den Inhalt von `dist/` nach `/config/www/ha-moon-cards/` kopieren.
-2. Einstellungen → Dashboards → ⋮ → Ressourcen → Ressource hinzufügen:
-   URL `/local/ha-moon-cards/ha-moon-cards.js`, Typ **JavaScript-Modul**.
-3. Browser neu laden (Cache leeren).
 
 ### Optionen (auch im visuellen Editor)
 
@@ -378,10 +395,12 @@ Systemeinstellung „Bewegung reduzieren“ wird nicht animiert.
 
 ## Entwicklung
 
-- Neue Karten als `dist/ha-moon-<name>-card.js` ablegen (Element `ha-moon-<name>-card`)
-  und in `dist/ha-moon-cards.js` importieren.
-- Gemeinsames Design, Farben, Interaktionen und Editor-Basis liegen in `dist/ha-moon-common.js`.
-- Nach Änderungen die `?v=`-Version in allen Imports erhöhen, damit Browser die neuen Dateien laden.
+- Quellen liegen in `src/`: `ha-moon-common.js` (Design, Farben, Interaktionen, Raster, Editor-Basis) und
+  pro Karte `ha-moon-<name>-card.js` (Element `ha-moon-<name>-card`).
+- `python build.py` baut daraus die einzige ausgelieferte Datei `dist/ha-moon-cards.js`
+  (neue Karten in `CARDS` in `build.py` eintragen). `dist/` nicht von Hand bearbeiten.
+- Die Version steht in `src/ha-moon-common.js` (`VERSION`).
+- `test/grid.html` bildet das Sections-Raster nach (Ausrichtung neben Kacheln, feste und automatische Höhe).
 - `test/test.html` (History), `test/solar.html` (Solar), `test/chart.html` (Chart) und
   `test/editor.html` (Editor mit vereinfachter ha-form-Attrappe) zeigen die Karten mit Beispieldaten ohne Home Assistant
   (`python -m http.server 8765` im Repo-Root, dann `http://localhost:8765/test/test.html`).

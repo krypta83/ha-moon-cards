@@ -29,7 +29,7 @@
 
 import {
   VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema,
-} from "./ha-moon-common.js?v=1.14.0";
+} from "./ha-moon-common.js";
 
 const DEFAULTS = {
   vehicle_type: "electric",
@@ -110,6 +110,11 @@ const num = (st) => {
 };
 
 class HaMoonVehicleCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._sizeByContent = true;
+  }
+
   static get defaults() {
     return DEFAULTS;
   }
@@ -164,7 +169,7 @@ class HaMoonVehicleCard extends MoonCardBase {
   }
 
   getGridOptions() {
-    return { columns: 6, rows: "auto", min_columns: 4, min_rows: 3 };
+    return { columns: 6, rows: this._gridRows(6), min_columns: 4, min_rows: 2 };
   }
 
   get _buttonList() {
@@ -306,6 +311,7 @@ class HaMoonVehicleCard extends MoonCardBase {
       </div>
       <div class="progress"><div class="fill"></div><div class="limit"></div></div>
       <div class="chips"></div>
+      <div class="spacer"></div>
       <div class="footer"></div>`
     );
     const root = this.shadowRoot;
@@ -636,6 +642,8 @@ const STYLE = `
   .chip.on ha-icon { color: var(--moon-color); }
   .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
+  /* Feste Rasterhöhe: Schnellaktionen unten */
+  ha-card.fit .spacer { flex: 1 0 0; }
   .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
   /* Schnellaktionen: Raster mit runden Tasten und Beschriftung */
   .footer { display: block; padding: 12px 8px; }

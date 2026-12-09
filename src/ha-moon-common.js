@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.14.0";
+export const VERSION = "1.15.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -110,6 +110,10 @@ export const ICONS = {
 
 export const BASE_STYLE = `
   :host { display: block; }
+  /* Sections-Raster mit fester Höhe (Zeilen): Karte füllt die Zelle, Diagramme passen sich an */
+  :host([fit]) { height: 100%; }
+  ha-card.fit { overflow: hidden; }
+  ha-card.fit .chart { flex: 1 1 0; min-height: 0; }
   /* Innenabstand wie HA-Karten: 12px links, rechts, unten */
   ha-card {
     padding: 0 12px 12px;
@@ -284,6 +288,86 @@ export class MoonCardBase extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._width = 0;
+    this._height = 0;
+  }
+
+  /* ---------- Sections-Raster ----------
+   * HA setzt layout = "grid" in Sections. Mit Zeilenzahl (Standard) hat die Zelle eine feste Höhe:
+   * die Karte füllt sie, Diagramme nehmen den Platz ein. Mit „automatischer Höhe“ wird die
+   * natürliche Höhe auf ganze Rasterzeilen aufgerundet, damit Kanten mit Kacheln fluchten.
+   */
+  set layout(v) {
+    if (this._layoutMode === v) return;
+    this._layoutMode = v;
+    this._applyLayout();
+  }
+  get layout() {
+    return this._layoutMode;
+  }
+  get _inGrid() {
+    return this._layoutMode === "grid";
+  }
+  /** Feste Höhe aus dem Raster */
+  get _fit() {
+    return this._inGrid && this._config?.grid_options?.rows !== "auto";
+  }
+  /** Rasterzeile und Abstand (Variablen der Sections, sonst HA-Standard) */
+  _gridMetrics() {
+    const cs = getComputedStyle(this);
+    const rh = parseFloat(cs.getPropertyValue("--row-height")) || 56;
+    const gap = parseFloat(cs.getPropertyValue("--row-gap")) || 8;
+    return { rh, gap };
+  }
+  _applyLayout() {
+    const card = this.shadowRoot.querySelector("ha-card");
+    this.toggleAttribute("fit", this._fit);
+    if (!card) return;
+    const was = card.classList.contains("fit");
+    card.classList.toggle("fit", this._fit);
+    if (was !== this._fit) this._onResize();
+    this._scheduleMeasure();
+  }
+  /** Natürliche Höhe messen (nach dem Zeichnen, einmal pro Frame) */
+  _scheduleMeasure() {
+    if (this._measurePending) return;
+    this._measurePending = true;
+    requestAnimationFrame(() => {
+      this._measurePending = false;
+      this._measure();
+    });
+  }
+  _measure() {
+    const card = this.shadowRoot.querySelector("ha-card");
+    if (!card || !this.isConnected) return;
+    const { rh, gap } = this._gridMetrics();
+    const fit = card.classList.contains("fit");
+    const minH = card.style.minHeight;
+    // Ohne feste Höhe und Rasterung messen
+    card.classList.remove("fit");
+    card.style.height = "auto";
+    card.style.minHeight = "0";
+    const h = card.getBoundingClientRect().height;
+    card.style.height = "";
+    card.style.minHeight = minH;
+    if (fit) card.classList.add("fit");
+    if (!h) return;
+    // Rahmen und Rundung (wenige Pixel) nicht als eigene Zeile zählen
+    const rows = Math.max(1, Math.ceil((h - 4 + gap) / (rh + gap)));
+    this._naturalRows = rows;
+    // Automatische Höhe im Raster: auf ganze Zeilen aufrunden
+    const snap = this._inGrid && !this._fit;
+    const target = snap ? `${rows * (rh + gap) - gap}px` : "";
+    if (card.style.minHeight !== target) card.style.minHeight = target;
+  }
+  /** Standard-Zeilenzahl: gemessene Höhe (Inhaltskarten) bzw. Vorgabe der Karte */
+  _gridRows(fallback) {
+    return this._sizeByContent && this._naturalRows ? this._naturalRows : fallback;
+  }
+  /** Diagrammhöhe: im Raster mit fester Höhe der verfügbare Platz, sonst die Vorgabe */
+  _chartHeight(def, min = 60) {
+    if (!this._fit) return def;
+    const h = this.shadowRoot.querySelector(".chart")?.clientHeight || 0;
+    return h > 0 ? Math.max(min, Math.floor(h)) : def;
   }
 
   /** Von Unterklassen überschrieben */
@@ -309,11 +393,17 @@ export class MoonCardBase extends HTMLElement {
   connectedCallback() {
     this._ro = new ResizeObserver((entries) => {
       const w = Math.round(entries[0].contentRect.width);
-      if (w && w !== this._width) {
-        this._width = w;
+      const h = Math.round(entries[0].contentRect.height);
+      const wChanged = w && w !== this._width;
+      // Höhe zählt nur bei fester Rasterhöhe (sonst bestimmt der Inhalt die Höhe)
+      const hChanged = this._fit && h && Math.abs(h - this._height) > 1;
+      this._height = h;
+      if (wChanged || hChanged) {
+        if (wChanged) this._width = w;
         this.shadowRoot.querySelector("ha-card")?.classList.toggle("compact", w < (this._compactBelow || 0));
         this._onResize();
       }
+      if (wChanged) this._scheduleMeasure();
     });
     this._ro.observe(this);
   }
@@ -353,6 +443,9 @@ export class MoonCardBase extends HTMLElement {
     const root = this.shadowRoot;
     const card = root.querySelector("ha-card");
     card.style.setProperty("--moon-color", cssColor(c.color || this.constructor.defaults.color));
+    this.toggleAttribute("fit", this._fit);
+    card.classList.toggle("fit", this._fit);
+    this._scheduleMeasure();
     if (c.bar_opacity != null) card.style.setProperty("--moon-opacity", String(c.bar_opacity));
     const clickable = this._actionOf("tap_action", "more-info") !== "none";
     card.classList.toggle("clickable", clickable);

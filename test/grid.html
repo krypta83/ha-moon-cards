@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Cards – Sections-Raster</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --purple-color:#926bc7; }
+  /* Nachbildung von hui-grid-section */
+  .section { --row-gap: 8px; --column-gap: 8px; --row-height: 56px; width: 880px; }
+  .container { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: auto;
+    row-gap: var(--row-gap); column-gap: var(--column-gap);
+    background-image: repeating-linear-gradient(to bottom, transparent 0 56px, rgba(255,0,0,.12) 56px 64px); }
+  .card { grid-row: span var(--row-size, 1); grid-column: span min(var(--column-size, 1), 12); }
+  .card.fit-rows { height: calc((var(--row-size, 1) * (var(--row-height) + var(--row-gap))) - var(--row-gap)); }
+  .card > * { display: block; }
+  .tile { height: 56px; box-sizing: border-box; background:#fff; border-radius:12px; border:1px solid #e4ded3;
+    display:flex; align-items:center; gap:10px; padding: 0 10px; font-size: 14px; }
+  .tile i { width:36px; height:36px; border-radius:50%; background:#e8f5e9; }
+  h2 { font-size: 14px; font-weight: 500; margin: 20px 0 8px; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<h2>Standard-Zeilenzahl (rote Streifen = Abstand zwischen Rasterzeilen)</h2>
+<div class="section"><div class="container" id="g1"></div></div>
+<h2>Eigene Höhe (grid_options.rows) und automatische Höhe</h2>
+<div class="section"><div class="container" id="g2"></div></div>
+<script type="module">
+  const T = (name) => ({ tile: name });
+  const layout = {
+    g1: [
+      { type: "vehicle", cfg: { title: "Death Star", battery_entity: "sensor.car_soc", range_entity: "sensor.car_range", charge_limit_entity: "number.car_limit", charging_entity: "sensor.car_status", charging_power_entity: "sensor.car_power", lock_entity: "lock.car", climate_entity: "climate.car", odometer_entity: "sensor.car_odo", location_entity: "device_tracker.car", buttons: [{ entity: "switch.car_sentry", name: "Wächter" }, { entity: "cover.car_trunk", name: "Kofferraum" }, { entity: "button.car_defrost", name: "Entfrosten" }] } },
+      T("Licht Küche"), T("Licht Wohnen"), T("Storen"), T("Heizung"), T("Tür"), T("Fenster"),
+      { type: "appliance", cfg: { entity: "sensor.washer_state", remaining_entity: "sensor.washer_remaining", elapsed_entity: "sensor.washer_elapsed", program_entity: "select.washer_program", energy_entity: "sensor.washer_energy" } },
+      { type: "appliance", cfg: { entity: "sensor.dryer_state", appliance_type: "dryer" } },
+      T("Kachel A"),
+      { type: "devices", cfg: { mode: "manual", entities: ["sensor.dev1", "sensor.dev2", "sensor.dev3"], home_entity: "sensor.house" } },
+      T("Kachel B"), T("Kachel C"),
+    ],
+    g2: [
+      { type: "chart", cfg: { title: "Chart 12×4", span: "today", series: ["sensor.pv_power", "sensor.house"], grid_options: { columns: 6, rows: 4 } } },
+      { type: "chart", cfg: { title: "Chart 12×7", span: "today", series: ["sensor.pv_power"], grid_options: { columns: 6, rows: 7 } } },
+      { type: "flow", cfg: { solar: ["sensor.pv_power"], grid_entity: "sensor.grid", home_entity: "sensor.house", grid_options: { columns: 6, rows: 6 } } },
+      { type: "vehicle", cfg: { title: "Auto (auto Höhe)", battery_entity: "sensor.car_soc", range_entity: "sensor.car_range", grid_options: { columns: 6, rows: "auto" } } },
+      T("Kachel D"),
+    ],
+  };
+  const st = (v, attrs = {}) => ({ state: String(v), attributes: { device_class: "power", unit_of_measurement: "W", ...attrs } });
+  const hass = () => ({
+    locale: { language: "de-CH", number_format: "language" },
+    states: {
+      "sensor.car_soc": st(66, { unit_of_measurement: "%" }), "sensor.car_range": st(271, { unit_of_measurement: "km" }),
+      "number.car_limit": st(80, { unit_of_measurement: "%" }), "sensor.car_status": st("charging"),
+      "sensor.car_power": st(11, { unit_of_measurement: "kW" }), "lock.car": st("locked"),
+      "climate.car": st("heat_cool", { temperature: 21, current_temperature: 18.5 }), "sensor.car_odo": st(23456, { unit_of_measurement: "km" }),
+      "device_tracker.car": st("Garage"), "switch.car_sentry": st("on"), "cover.car_trunk": st("closed"), "button.car_defrost": st("unknown"),
+      "sensor.washer_state": st("Spülen"), "sensor.washer_remaining": st(42, { unit_of_measurement: "min" }),
+      "sensor.washer_elapsed": st(63, { unit_of_measurement: "min" }), "select.washer_program": st("Baumwolle"),
+      "sensor.washer_energy": st(0.6, { unit_of_measurement: "kWh" }), "sensor.dryer_state": st("Bereit"),
+      "sensor.dev1": st(1450, { friendly_name: "Wärmepumpe" }), "sensor.dev2": st(320, { friendly_name: "Waschmaschine" }),
+      "sensor.dev3": st(85, { friendly_name: "Kühlschrank" }), "sensor.house": st(2400), "sensor.pv_power": st(1800), "sensor.grid": st(600),
+    },
+    async callWS(msg) {
+      if (msg.type === "energy/get_prefs") return { energy_sources: [] };
+      const t0 = Date.parse(msg.start_time), t1 = Math.min(Date.parse(msg.end_time), Date.now());
+      const out = {};
+      for (const id of msg.statistic_ids || msg.entity_ids || []) {
+        const rows = [];
+        for (let t = t0; t < t1 - 3e5; t += 3e5) rows.push({ start: t, mean: 800 + 600 * Math.sin(t / 4e6 + id.length) });
+        out[id] = rows;
+      }
+      return out;
+    },
+  });
+  const cells = [];
+  for (const [gid, items] of Object.entries(layout)) {
+    const g = document.getElementById(gid);
+    for (const it of items) {
+      const cell = document.createElement("div");
+      cell.className = "card";
+      if (it.tile) {
+        cell.style.setProperty("--column-size", 6);
+        cell.innerHTML = `<div class="tile"><i></i>${it.tile}</div>`;
+      } else {
+        const el = document.createElement(`ha-moon-${it.type}-card`);
+        el.setConfig(it.cfg);
+        el.layout = "grid";
+        cell.append(el);
+        cells.push({ cell, el, cfg: it.cfg });
+      }
+      g.append(cell);
+    }
+  }
+  // Wie hui-grid-section: bei jedem Update getGridOptions() lesen, Konfiguration hat Vorrang
+  const render = () => {
+    const h = hass();
+    for (const { cell, el, cfg } of cells) {
+      el.hass = h;
+      const o = { ...el.getGridOptions(), ...(cfg.grid_options || {}) };
+      cell.style.setProperty("--column-size", o.columns ?? 12);
+      const rows = typeof o.rows === "number" ? Math.max(o.rows, o.min_rows || 1) : null;
+      cell.classList.toggle("fit-rows", rows != null);
+      if (rows != null) cell.style.setProperty("--row-size", rows); else cell.style.removeProperty("--row-size");
+    }
+  };
+  render();
+  setInterval(render, 1500);
+</script>
+</body>
+</html>

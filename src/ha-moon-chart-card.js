@@ -22,7 +22,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.14.0";
+} from "./ha-moon-common.js";
 
 const DEFAULTS = {
   span: "today",
@@ -223,7 +223,7 @@ class HaMoonChartCard extends MoonCardBase {
   }
 
   getGridOptions() {
-    return { columns: 6, rows: "auto", min_columns: 4, min_rows: 3 };
+    return { columns: 6, rows: 5, min_columns: 4, min_rows: 3 };
   }
 
   /* ---------------- Zeitraum & Daten ---------------- */
@@ -498,9 +498,11 @@ class HaMoonChartCard extends MoonCardBase {
     if (!this._raw) return void (el.innerHTML = `<div class="msg">${t.loading}</div>`);
 
     const W = Math.max(200, (this._width || 360) - 24);
-    const plotH = Math.max(60, Number(c.chart_height) || DEFAULTS.chart_height);
     const showAxis = c.show_axis !== false;
     const padT = 8, padB = showAxis ? 26 : 6, padL = 4, padR = 6;
+    // Im Raster mit fester Höhe füllt das Diagramm den freien Platz, sonst die eingestellte Höhe
+    const defPlot = Math.max(60, Number(c.chart_height) || DEFAULTS.chart_height);
+    const plotH = Math.max(50, this._chartHeight(defPlot + padT + padB, 50 + padT + padB) - padT - padB);
     const H = plotH + padT + padB;
     const plotW = W - padL - padR;
     const count = Math.max(48, Math.min(288, Math.round(plotW / 3)));

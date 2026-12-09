@@ -21,7 +21,7 @@
 
 import {
   VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, statHtml,
-} from "./ha-moon-common.js?v=1.14.0";
+} from "./ha-moon-common.js";
 
 const DEFAULTS = {
   appliance_type: "washer",
@@ -130,6 +130,11 @@ function finishOf(st) {
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 class HaMoonApplianceCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._sizeByContent = true;
+  }
+
   static get defaults() {
     return DEFAULTS;
   }
@@ -177,7 +182,7 @@ class HaMoonApplianceCard extends MoonCardBase {
   }
 
   getGridOptions() {
-    return { columns: 6, rows: "auto", min_columns: 4, min_rows: 1 };
+    return { columns: 6, rows: this._gridRows(this._active ? 5 : 1), min_columns: 4, min_rows: 1 };
   }
 
   get _rowsList() {
@@ -502,6 +507,8 @@ const STYLE = `
   .power ha-icon { display: flex; }
   .body[hidden], .values[hidden], .progress[hidden], .chips[hidden], .fin[hidden] { display: none; }
   .body { display: flex; flex-direction: column; animation: moon-body-in .35s ease-out both; }
+  /* Feste Rasterhöhe: Zusammenfassung unten */
+  ha-card.fit .body { flex: 1 0 auto; }
   @keyframes moon-body-in { from { opacity: 0; } to { opacity: 1; } }
   .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
   .val-block { min-width: 0; }

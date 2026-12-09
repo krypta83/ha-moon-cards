@@ -12,7 +12,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
-} from "./ha-moon-common.js?v=1.14.0";
+} from "./ha-moon-common.js";
 
 const DEFAULTS = {
   days: 10,
@@ -249,7 +249,7 @@ class HaMoonHistoryCard extends MoonCardBase {
 
     const data = this._data;
     const W = Math.max(200, (this._width || 360) - 24);
-    const H = 160;
+    const H = this._chartHeight(160, 90);
     const valuesAbove = this._config.value_display !== "tooltip";
     const padL = 44, padR = 6, padT = valuesAbove ? 22 : 10, padB = 26;
     const plotW = W - padL - padR;

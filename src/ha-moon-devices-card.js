@@ -20,7 +20,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, cssColor,
-} from "./ha-moon-common.js?v=1.14.0";
+} from "./ha-moon-common.js";
 
 const DEFAULTS = {
   icon: "",
@@ -90,6 +90,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 class HaMoonDevicesCard extends MoonCardBase {
   constructor() {
     super();
+    this._sizeByContent = true;
     this._prefsAt = 0;
     this._scanAt = 0;
     this._candidates = [];
@@ -143,7 +144,7 @@ class HaMoonDevicesCard extends MoonCardBase {
 
   getGridOptions() {
     const rows = 1 + Math.ceil(this._shownCount * 0.85) + (this._config?.show_summary === false ? 0 : 2);
-    return { columns: 6, rows: Math.max(3, rows), min_columns: 4, min_rows: 3 };
+    return { columns: 6, rows: this._gridRows(Math.max(3, rows)), min_columns: 4, min_rows: 2 };
   }
 
   get _shownCount() {

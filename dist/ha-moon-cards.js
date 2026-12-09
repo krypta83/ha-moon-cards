@@ -1,10 +1,6859 @@
-// Einstiegspunkt für HACS: lädt alle Karten aus diesem Repo.
-// Bei Änderungen die Version hier und in den Karten-Imports erhöhen (Cache-Busting).
-import "./ha-moon-history-card.js?v=1.14.0";
-import "./ha-moon-solar-card.js?v=1.14.0";
-import "./ha-moon-chart-card.js?v=1.14.0";
-import "./ha-moon-consumption-card.js?v=1.14.0";
-import "./ha-moon-flow-card.js?v=1.14.0";
-import "./ha-moon-devices-card.js?v=1.14.0";
-import "./ha-moon-appliance-card.js?v=1.14.0";
-import "./ha-moon-vehicle-card.js?v=1.14.0";
+/* HA Moon Cards v1.15.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/**
+ * HA Moon Cards – gemeinsame Basis
+ * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
+ * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
+ */
+
+const VERSION = "1.15.0";
+
+const HOLD_MS = 500;
+const DOUBLE_TAP_MS = 250;
+
+/* ---------------- Farben ---------------- */
+
+// Farbnamen der HA-Farbauswahl (ui_color) → CSS-Variablen des Themes
+const THEME_COLORS = new Set([
+  "primary", "accent", "disabled", "red", "pink", "purple", "deep-purple", "indigo",
+  "blue", "light-blue", "cyan", "teal", "green", "light-green", "lime", "yellow",
+  "amber", "orange", "deep-orange", "brown", "light-grey", "grey", "dark-grey",
+  "blue-grey", "black", "white",
+]);
+// Fallbacks, falls ein Theme eine Farbvariable nicht definiert
+const THEME_FALLBACK = {
+  primary: "#03a9f4", accent: "#ff9800", disabled: "#bdbdbd",
+  red: "#f44336", pink: "#e91e63", purple: "#926bc7", "deep-purple": "#6e41ab", indigo: "#3f51b5",
+  blue: "#2196f3", "light-blue": "#03a9f4", cyan: "#00bcd4", teal: "#009688", green: "#4caf50",
+  "light-green": "#8bc34a", lime: "#cddc39", yellow: "#ffeb3b", amber: "#ffc107", orange: "#ff9800",
+  "deep-orange": "#ff6f22", brown: "#795548", "light-grey": "#bdbdbd", grey: "#9e9e9e",
+  "dark-grey": "#606060", "blue-grey": "#607d8b", black: "#000000", white: "#ffffff",
+};
+function isThemeColor(c) {
+  return THEME_COLORS.has(c);
+}
+function cssColor(c) {
+  if (!isThemeColor(c)) return c;
+  return THEME_FALLBACK[c] ? `var(--${c}-color, ${THEME_FALLBACK[c]})` : `var(--${c}-color)`;
+}
+
+/* ---------------- Zahlen & Datum ---------------- */
+
+// Entspricht der Logik im HA-Frontend (Profil → Zahlenformat)
+function numberLocale(hass) {
+  const loc = hass?.locale || {};
+  const lang = loc.language || hass?.language || "de-CH";
+  switch (loc.number_format) {
+    case "comma_decimal": return ["en-US", "en"];
+    case "decimal_comma": return ["de", "es", "it"];
+    case "space_comma": return ["fr", "sv", "cs"];
+    case "quote_decimal": return ["de-CH"];
+    case "system": return undefined;
+    case "none": return null;
+    default: return [lang, "en-US"];
+  }
+}
+
+function formatNumber(hass, v, decimals = 1) {
+  const loc = numberLocale(hass);
+  if (loc === null) return Number(v).toFixed(decimals);
+  return new Intl.NumberFormat(loc, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(v);
+}
+
+function startOfDay(d) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+function addDays(d, n) {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
+function toMs(t) {
+  return typeof t === "number" ? t : Date.parse(t);
+}
+
+function niceStep(max, targetTicks = 3) {
+  if (max <= 0) return 1;
+  const raw = max / targetTicks;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 2.5, 5, 10]) {
+    if (m * mag >= raw) return m * mag;
+  }
+  return 10 * mag;
+}
+
+/* ---------------- Icons ---------------- */
+
+const svg = (paths) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+
+const ICONS = {
+  chart: svg(`<path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-3"/>`),
+  bolt: svg(`<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>`),
+  sun: svg(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`),
+  clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
+  peak: svg(`<path d="M3 20h18"/><path d="M5 16l4-6 3 3 5-8 2 3"/>`),
+  solar: svg(`<path d="M4.5 13h15l2 7h-19l2-7z"/><path d="M12 13v7M3.5 16.5h17"/><path d="M12 3v2.5M5.6 5.6l1.6 1.6M18.4 5.6l-1.6 1.6M8.5 10a3.5 3.5 0 0 1 7 0"/>`),
+  tower: svg(`<path d="M8 21 12 3l4 18"/><path d="M5 8h14M6.5 13h11M9.5 13 12 8l2.5 5M7.5 21l4.5-8 4.5 8"/>`),
+  battery: svg(`<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M10 3h4M10 11l-1.5 3h7L14 17"/>`),
+  home: svg(`<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>`),
+  plug: svg(`<path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0V8z"/><path d="M12 17v4"/>`),
+  devices: svg(`<rect x="3" y="5" width="12" height="9" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8" width="4" height="11" rx="1"/>`),
+};
+
+/* ---------------- Gemeinsames Design ---------------- */
+
+const BASE_STYLE = `
+  :host { display: block; }
+  /* Sections-Raster mit fester Höhe (Zeilen): Karte füllt die Zelle, Diagramme passen sich an */
+  :host([fit]) { height: 100%; }
+  ha-card.fit { overflow: hidden; }
+  ha-card.fit .chart { flex: 1 1 0; min-height: 0; }
+  /* Innenabstand wie HA-Karten: 12px links, rechts, unten */
+  ha-card {
+    padding: 0 12px 12px;
+    box-sizing: border-box;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    --moon-color: #b89cba;
+  }
+  ha-card.clickable { cursor: pointer; }
+  ha-card:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+
+  /* Header analog ha-tile-container: Zeile 56px, seitlich 10px, Abstand 10px */
+  .header {
+    display: flex; flex-direction: row; align-items: center; gap: 10px;
+    box-sizing: border-box; flex: none;
+    margin: 0 -2px; height: var(--row-height, 56px); min-width: 0;
+  }
+  .titles { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; }
+  .icon-wrap {
+    position: relative; flex: none;
+    width: 36px; height: 36px;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    display: flex; align-items: center; justify-content: center;
+    color: var(--moon-color);
+    --mdc-icon-size: 24px;
+  }
+  .icon-wrap::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: var(--moon-color); opacity: 0.2; transition: opacity .18s;
+  }
+  .icon-wrap.clickable { cursor: pointer; }
+  .icon-wrap.clickable:hover::before { opacity: 0.35; }
+  .icon-wrap ha-icon, .icon-wrap ha-state-icon { display: flex; position: relative; }
+  .icon-wrap svg { width: 24px; height: 24px; position: relative; }
+
+  /* Schrift analog ha-tile-info */
+  .title, .stat-value {
+    font-size: var(--ha-tile-info-primary-font-size, var(--ha-font-size-m, 14px));
+    font-weight: var(--ha-tile-info-primary-font-weight, var(--ha-font-weight-medium, 500));
+    line-height: var(--ha-tile-info-primary-line-height, var(--ha-line-height-normal, 1.6));
+    letter-spacing: var(--ha-tile-info-primary-letter-spacing, 0.1px);
+    color: var(--ha-tile-info-primary-color, var(--primary-text-color));
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .subtitle, .stat-label {
+    font-size: var(--ha-tile-info-secondary-font-size, var(--ha-font-size-s, 12px));
+    font-weight: var(--ha-tile-info-secondary-font-weight, var(--ha-font-weight-normal, 400));
+    line-height: var(--ha-tile-info-secondary-line-height, var(--ha-line-height-condensed, 1.2));
+    letter-spacing: var(--ha-tile-info-secondary-letter-spacing, 0.4px);
+    color: var(--ha-tile-info-secondary-color, var(--primary-text-color));
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* Kennzahlen (Zusammenfassung und Solar-Werte): gleiche Labels und Abstände */
+  .footer .stat-label, .values .stat-label {
+    font-size: var(--ha-font-size-xs, 11px);
+    text-transform: uppercase; letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .footer .stat-value {
+    font-size: var(--ha-font-size-l, 16px);
+    font-weight: var(--ha-font-weight-bold, 600);
+    line-height: 1.25;
+  }
+  .footer .stat-value .unit { font-size: var(--ha-font-size-m, 14px); }
+  .unit { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
+
+  /* Zusammenfassung */
+  .footer[hidden] { display: none; }
+  .footer {
+    display: flex; align-items: center;
+    margin-top: 16px; padding: 15px 10px; border-radius: var(--ha-card-border-radius, 12px);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  }
+  .stat { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .stat > div:last-child { min-width: 0; }
+  .divider { width: 1px; align-self: stretch; margin: 0 10px; background: var(--divider-color, rgba(0,0,0,.12)); }
+  .stat-icon {
+    width: 36px; height: 36px; flex: none;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    display: flex; align-items: center; justify-content: center;
+    background: var(--card-background-color, #fff);
+    color: var(--secondary-text-color);
+  }
+  .stat-icon svg { width: 24px; height: 24px; }
+  .stat-icon ha-icon { --mdc-icon-size: 24px; display: flex; }
+  ha-card.compact .footer .stat-icon { display: none; }
+
+  /* Diagramm & Tooltip */
+  .chart { position: relative; flex: 1; margin-top: 8px; display: flex; align-items: center; justify-content: center; }
+  .plot { display: flex; justify-content: center; width: 100%; }
+  svg { display: block; overflow: visible; }
+  .hit { fill: transparent; }
+  .hover-line { stroke: var(--secondary-text-color); stroke-dasharray: 4 3; stroke-width: 1; opacity: 0; }
+  .bar-g.active .hover-line { opacity: .6; }
+  /* Balkenkarten: beim Hovern andere Balken abschwächen */
+  .bars .bar-g { transition: opacity .2s ease; }
+  .bars svg.hovering .bar-g:not(.active) { opacity: .3; }
+  .bars .hit { cursor: crosshair; }
+  .xtick, .ytick, .axis-title { fill: var(--primary-text-color); font-size: 11px; opacity: .85; }
+  .tooltip {
+    position: absolute; z-index: 2; pointer-events: none;
+    transform: translate(-50%, -100%);
+    background: var(--card-background-color, #fff);
+    color: var(--primary-text-color);
+    border: 1px solid var(--divider-color, rgba(0,0,0,.12));
+    border-radius: 8px; padding: 6px 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15);
+    font-size: 12px; line-height: 1.5; white-space: nowrap;
+  }
+  .tooltip[hidden] { display: none; }
+  .tt-date { color: var(--secondary-text-color); }
+  .tt-row { display: flex; align-items: center; gap: 6px; }
+  .tt-dot {
+    width: 10px; height: 10px; border-radius: 50%; flex: none;
+    background: color-mix(in srgb, var(--moon-color) calc(var(--moon-opacity, .5) * 100%), transparent);
+    border: 1px solid var(--moon-color);
+  }
+  .tt-dot.ghost { background: color-mix(in srgb, var(--moon-color) 25%, transparent); border-color: transparent; }
+  .header[hidden] { display: none; }
+
+  /* Lade-Animationen (einmal pro Datenladen) */
+  @keyframes moon-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes moon-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes moon-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  svg.anim .grow {
+    transform-box: fill-box; transform-origin: 50% 100%;
+    animation: moon-grow .7s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: calc(var(--i, 0) * 35ms + var(--anim-offset, 0ms));
+  }
+  svg.anim .fade {
+    animation: moon-fade .5s ease-out both;
+    animation-delay: calc(var(--i, 0) * 35ms + .35s + var(--anim-offset, 0ms));
+  }
+  svg.anim .draw {
+    stroke-dasharray: 1; animation: moon-draw 1.2s cubic-bezier(.4, 0, .2, 1) both;
+    animation-delay: var(--anim-offset, 0ms);
+  }
+  svg.anim .area { animation: moon-fade .9s ease-out both; animation-delay: calc(.4s + var(--anim-offset, 0ms)); }
+  @media (prefers-reduced-motion: reduce) { svg.anim * { animation: none !important; } }
+
+  .msg { color: var(--secondary-text-color); font-size: 14px; padding: 24px 0; }
+  .msg.err { color: var(--error-color, #db4437); }
+`;
+
+/** HTML für einen Eintrag der Zusammenfassung */
+function statHtml(key, withIcon = true) {
+  return `
+    <div class="stat stat-${key}">
+      ${withIcon ? `<div class="stat-icon ${key}-icon"></div>` : ""}
+      <div>
+        <div class="stat-label ${key}-label"></div>
+        <div class="stat-value ${key}-value"></div>
+      </div>
+    </div>`;
+}
+
+const HEADER_HTML = `
+  <div class="header">
+    <div class="icon-wrap"></div>
+    <div class="titles">
+      <div class="title"></div>
+      <div class="subtitle"></div>
+    </div>
+    <div class="header-end"></div>
+  </div>`;
+
+/* ---------------- Basisklasse ---------------- */
+
+class MoonCardBase extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._width = 0;
+    this._height = 0;
+  }
+
+  /* ---------- Sections-Raster ----------
+   * HA setzt layout = "grid" in Sections. Mit Zeilenzahl (Standard) hat die Zelle eine feste Höhe:
+   * die Karte füllt sie, Diagramme nehmen den Platz ein. Mit „automatischer Höhe“ wird die
+   * natürliche Höhe auf ganze Rasterzeilen aufgerundet, damit Kanten mit Kacheln fluchten.
+   */
+  set layout(v) {
+    if (this._layoutMode === v) return;
+    this._layoutMode = v;
+    this._applyLayout();
+  }
+  get layout() {
+    return this._layoutMode;
+  }
+  get _inGrid() {
+    return this._layoutMode === "grid";
+  }
+  /** Feste Höhe aus dem Raster */
+  get _fit() {
+    return this._inGrid && this._config?.grid_options?.rows !== "auto";
+  }
+  /** Rasterzeile und Abstand (Variablen der Sections, sonst HA-Standard) */
+  _gridMetrics() {
+    const cs = getComputedStyle(this);
+    const rh = parseFloat(cs.getPropertyValue("--row-height")) || 56;
+    const gap = parseFloat(cs.getPropertyValue("--row-gap")) || 8;
+    return { rh, gap };
+  }
+  _applyLayout() {
+    const card = this.shadowRoot.querySelector("ha-card");
+    this.toggleAttribute("fit", this._fit);
+    if (!card) return;
+    const was = card.classList.contains("fit");
+    card.classList.toggle("fit", this._fit);
+    if (was !== this._fit) this._onResize();
+    this._scheduleMeasure();
+  }
+  /** Natürliche Höhe messen (nach dem Zeichnen, einmal pro Frame) */
+  _scheduleMeasure() {
+    if (this._measurePending) return;
+    this._measurePending = true;
+    requestAnimationFrame(() => {
+      this._measurePending = false;
+      this._measure();
+    });
+  }
+  _measure() {
+    const card = this.shadowRoot.querySelector("ha-card");
+    if (!card || !this.isConnected) return;
+    const { rh, gap } = this._gridMetrics();
+    const fit = card.classList.contains("fit");
+    const minH = card.style.minHeight;
+    // Ohne feste Höhe und Rasterung messen
+    card.classList.remove("fit");
+    card.style.height = "auto";
+    card.style.minHeight = "0";
+    const h = card.getBoundingClientRect().height;
+    card.style.height = "";
+    card.style.minHeight = minH;
+    if (fit) card.classList.add("fit");
+    if (!h) return;
+    // Rahmen und Rundung (wenige Pixel) nicht als eigene Zeile zählen
+    const rows = Math.max(1, Math.ceil((h - 4 + gap) / (rh + gap)));
+    this._naturalRows = rows;
+    // Automatische Höhe im Raster: auf ganze Zeilen aufrunden
+    const snap = this._inGrid && !this._fit;
+    const target = snap ? `${rows * (rh + gap) - gap}px` : "";
+    if (card.style.minHeight !== target) card.style.minHeight = target;
+  }
+  /** Standard-Zeilenzahl: gemessene Höhe (Inhaltskarten) bzw. Vorgabe der Karte */
+  _gridRows(fallback) {
+    return this._sizeByContent && this._naturalRows ? this._naturalRows : fallback;
+  }
+  /** Diagrammhöhe: im Raster mit fester Höhe der verfügbare Platz, sonst die Vorgabe */
+  _chartHeight(def, min = 60) {
+    if (!this._fit) return def;
+    const h = this.shadowRoot.querySelector(".chart")?.clientHeight || 0;
+    return h > 0 ? Math.max(min, Math.floor(h)) : def;
+  }
+
+  /** Von Unterklassen überschrieben */
+  static get defaults() {
+    return {};
+  }
+  get _strings() {
+    return {};
+  }
+  /** Entität der Karte (Unterklassen können sie z.B. aus dem Energie-Dashboard ermitteln) */
+  get _entity() {
+    return this._config?.entity;
+  }
+  /** Entität für Aktionen (z.B. Detailansicht) */
+  get _actionEntity() {
+    return this._entity;
+  }
+  get _fallbackIcon() {
+    return ICONS.chart;
+  }
+  _onResize() {}
+
+  connectedCallback() {
+    this._ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0].contentRect.width);
+      const h = Math.round(entries[0].contentRect.height);
+      const wChanged = w && w !== this._width;
+      // Höhe zählt nur bei fester Rasterhöhe (sonst bestimmt der Inhalt die Höhe)
+      const hChanged = this._fit && h && Math.abs(h - this._height) > 1;
+      this._height = h;
+      if (wChanged || hChanged) {
+        if (wChanged) this._width = w;
+        this.shadowRoot.querySelector("ha-card")?.classList.toggle("compact", w < (this._compactBelow || 0));
+        this._onResize();
+      }
+      if (wChanged) this._scheduleMeasure();
+    });
+    this._ro.observe(this);
+  }
+
+  disconnectedCallback() {
+    this._ro?.disconnect();
+  }
+
+  get _lang() {
+    return (this._hass?.locale?.language || this._hass?.language || "de").split("-")[0];
+  }
+
+  get _t() {
+    const s = this._strings;
+    return s[this._lang] || s.en || {};
+  }
+
+  get _locale() {
+    return this._hass?.locale?.language || "de";
+  }
+
+  _fmt(v, decimals = this._config?.decimals ?? 1) {
+    return formatNumber(this._hass, v, decimals);
+  }
+
+  /** Erstellt die Karte beim ersten Aufruf; gibt true zurück, wenn neu erstellt */
+  _ensureCard(style, body) {
+    if (this.shadowRoot.querySelector("ha-card")) return false;
+    this.shadowRoot.innerHTML = `<style>${BASE_STYLE}${style}</style><ha-card>${body}</ha-card>`;
+    this._attachActions();
+    return true;
+  }
+
+  /** Gemeinsame Darstellung: Farbe, Klickbarkeit, Zusammenfassung, Header */
+  _applyCommon() {
+    const c = this._config;
+    const root = this.shadowRoot;
+    const card = root.querySelector("ha-card");
+    card.style.setProperty("--moon-color", cssColor(c.color || this.constructor.defaults.color));
+    this.toggleAttribute("fit", this._fit);
+    card.classList.toggle("fit", this._fit);
+    this._scheduleMeasure();
+    if (c.bar_opacity != null) card.style.setProperty("--moon-opacity", String(c.bar_opacity));
+    const clickable = this._actionOf("tap_action", "more-info") !== "none";
+    card.classList.toggle("clickable", clickable);
+    card.setAttribute("tabindex", clickable ? "0" : "-1");
+    card.classList.toggle("compact", !!this._width && this._width < (this._compactBelow || 0));
+    root.querySelector(".icon-wrap").classList.toggle(
+      "clickable",
+      this._actionOf("icon_tap_action", "more-info") !== "none"
+    );
+    const footer = root.querySelector(".footer");
+    if (footer) {
+      footer.hidden = c.show_summary === false;
+      // Deckkraft (0–100 %): Vorgabe je nach Farbquelle – neutral 7 %, HA-Farbe 18 %, eigene/HEX-Farbe 100 %
+      const custom = c.summary_color_custom;
+      const ha = c.summary_color;
+      const op = Number(c.summary_opacity);
+      const hasOp = c.summary_opacity != null && c.summary_opacity !== "" && Number.isFinite(op);
+      if (!custom && !ha && !hasOp) {
+        footer.style.removeProperty("background");
+      } else {
+        const base = custom || (ha ? cssColor(ha) : "var(--primary-text-color)");
+        const pct = hasOp ? Math.max(0, Math.min(100, op)) : custom ? 100 : ha ? (isThemeColor(ha) ? 18 : 100) : 7;
+        footer.style.background = `color-mix(in srgb, ${base} ${pct}%, transparent)`;
+      }
+    }
+    this._renderHeader();
+  }
+
+  /** Name wie die Tile-Karte: eigener Titel, sonst Entitätsname von HA */
+  _entityName(fallback = "") {
+    const c = this._config;
+    const st = this._hass?.states[this._entity];
+    if (!st) return fallback || this._entity || "";
+    try {
+      if (typeof this._hass.formatEntityName === "function") {
+        const n = this._hass.formatEntityName(st, undefined);
+        if (n) return n;
+      }
+    } catch (e) {
+      /* ältere HA-Versionen */
+    }
+    return st.attributes.friendly_name || this._entity;
+  }
+
+  _renderHeader() {
+    const root = this.shadowRoot;
+    const c = this._config;
+    const titleEl = root.querySelector(".title");
+    if (!titleEl || !c) return;
+    titleEl.textContent = c.title || this._entityName(this._t.default_title);
+    const wrap = root.querySelector(".icon-wrap");
+    const st = this._hass?.states[this._entity];
+    // Icon wie die Tile-Karte: eigenes Icon, sonst Icon der Entität (ha-state-icon)
+    if (st && customElements.get("ha-state-icon")) {
+      let si = wrap.querySelector("ha-state-icon");
+      if (!si) {
+        si = document.createElement("ha-state-icon");
+        wrap.replaceChildren(si);
+        wrap.dataset.icon = "\u0000state";
+      }
+      si.hass = this._hass;
+      si.stateObj = st;
+      si.icon = c.icon || undefined;
+    } else {
+      this._setIcon(wrap, c.icon, this._fallbackIcon);
+    }
+  }
+
+  _setIcon(el, icon, fallbackSvg) {
+    if (!el) return;
+    const key = icon || "";
+    if (el.dataset.icon === key && el.firstChild) return;
+    el.dataset.icon = key;
+    if (icon) {
+      const hi = document.createElement("ha-icon");
+      hi.icon = icon;
+      hi.setAttribute("icon", icon);
+      el.replaceChildren(hi);
+    } else {
+      el.innerHTML = fallbackSvg;
+    }
+  }
+
+  /**
+   * Animation nach neuem Datenladen (Option animate, Standard an).
+   * Wird innerhalb der Animationszeit neu gezeichnet (z.B. Grössenänderung),
+   * läuft sie über eine negative Verzögerung nahtlos weiter.
+   * Rückgabe: Attribute für das <svg>-Element.
+   */
+  _animClass() {
+    if (this._config?.animate === false) return "";
+    const now = performance.now();
+    if (!this._animDone) {
+      this._animDone = true;
+      this._animStart = now;
+    }
+    const elapsed = now - (this._animStart || 0);
+    if (elapsed > 2000) return "";
+    return `anim" style="--anim-offset:${-Math.round(elapsed)}ms`;
+  }
+
+  /* ---------- Interaktionen (Standard-HA-Aktionen) ---------- */
+
+  _actionOf(key, def) {
+    return this._config?.[key]?.action ?? def;
+  }
+
+  _fireAction(action, fromIcon = false) {
+    const c = this._config;
+    if (!c) return;
+    const config = fromIcon
+      ? { entity: this._actionEntity, tap_action: c.icon_tap_action ?? { action: "more-info" } }
+      : {
+          entity: this._actionEntity,
+          tap_action: c.tap_action ?? { action: "more-info" },
+          hold_action: c.hold_action,
+          double_tap_action: c.double_tap_action,
+        };
+    this.dispatchEvent(
+      new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { config, action } })
+    );
+  }
+
+  _attachActions() {
+    const root = this.shadowRoot;
+    const card = root.querySelector("ha-card");
+    const icon = root.querySelector(".icon-wrap");
+    const chart = root.querySelector(".chart");
+    let holdTimer = null, held = false, start = null, tapTimer = null;
+
+    card.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      held = false;
+      start = { x: ev.clientX, y: ev.clientY };
+      clearTimeout(holdTimer);
+      if (this._actionOf("hold_action", "none") !== "none") {
+        holdTimer = setTimeout(() => {
+          held = true;
+          this._fireAction("hold");
+        }, HOLD_MS);
+      }
+    });
+    const cancelHold = () => clearTimeout(holdTimer);
+    card.addEventListener("pointercancel", cancelHold);
+    card.addEventListener("pointerleave", cancelHold);
+    card.addEventListener("pointermove", (ev) => {
+      if (start && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) cancelHold();
+    });
+
+    card.addEventListener("click", (ev) => {
+      clearTimeout(holdTimer);
+      if (held) return void (held = false);
+      if (ev.composedPath().includes(icon)) {
+        if (this._actionOf("icon_tap_action", "more-info") !== "none") this._fireAction("tap", true);
+        return;
+      }
+      // Touch auf einen Balken zeigt nur den Tooltip
+      if (this._touchTooltip) return void (this._touchTooltip = false);
+      if (this._actionOf("double_tap_action", "none") !== "none") {
+        if (tapTimer) {
+          clearTimeout(tapTimer);
+          tapTimer = null;
+          this._fireAction("double_tap");
+        } else {
+          tapTimer = setTimeout(() => {
+            tapTimer = null;
+            this._fireAction("tap");
+          }, DOUBLE_TAP_MS);
+        }
+        return;
+      }
+      if (this._actionOf("tap_action", "more-info") !== "none") this._fireAction("tap");
+    });
+    card.addEventListener("keydown", (ev) => {
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target === card) {
+        ev.preventDefault();
+        this._fireAction("tap");
+      }
+    });
+
+    // Tooltip über unsichtbare Trefferflächen (.hit[data-i])
+    if (!chart) return;
+    const show = (ev) => {
+      if (!this._hoverEnabled) return;
+      const hit = ev.composedPath().find((n) => n.classList?.contains("hit"));
+      if (!hit) return this._onHoverEnd();
+      const i = Number(hit.dataset.i);
+      if (i !== this._hoverIndex) {
+        this._hoverIndex = i;
+        this._onHover(i);
+      }
+      if (ev.pointerType === "touch") this._touchTooltip = true;
+    };
+    chart.addEventListener("pointermove", show);
+    chart.addEventListener("pointerdown", show);
+    chart.addEventListener("pointerleave", (ev) => {
+      if (ev.pointerType !== "touch") this._onHoverEnd();
+    });
+  }
+
+  /** Hover aktiv (Tooltip und/oder Hover-Werte) */
+  get _tooltipEnabled() {
+    return true;
+  }
+  /** Trefferflächen reagieren auf Hover (Standard: wenn Tooltip/Hover-Werte aktiv) */
+  get _hoverEnabled() {
+    return this._tooltipEnabled;
+  }
+  _showTooltip() {}
+
+  /** Hover über Abschnitt i – Standard: Tooltip; Unterklassen ergänzen Hover-Werte */
+  _onHover(i) {
+    if (this._config?.show_tooltip === false) this._setActive(i);
+    else this._showTooltip(i);
+  }
+
+  _onHoverEnd() {
+    if (this._hoverIndex == null) return;
+    this._hoverIndex = null;
+    this._hideTooltip();
+  }
+
+  /** Nur Markierung (Hover-Linie) ohne Tooltip */
+  _setActive(i) {
+    const root = this.shadowRoot;
+    root.querySelectorAll(".bar-g.active").forEach((g) => g.classList.remove("active"));
+    const g = i == null ? null : root.querySelector(`.bar-g[data-i="${i}"]`);
+    g?.classList.add("active");
+    root.querySelector(".plot svg")?.classList.toggle("hovering", !!g);
+  }
+
+  /** Positioniert den Tooltip über Punkt (x, y) in SVG-Koordinaten */
+  _placeTooltip(html, i, x, y) {
+    const root = this.shadowRoot;
+    const chart = root.querySelector(".chart");
+    const svgEl = root.querySelector(".plot svg");
+    const tt = root.querySelector(".tooltip");
+    if (!chart || !svgEl || !tt) return;
+    tt.innerHTML = html;
+    tt.hidden = false;
+    this._setActive(i);
+    const cr = chart.getBoundingClientRect();
+    const sr = svgEl.getBoundingClientRect();
+    const cx = sr.left - cr.left + x;
+    const top = sr.top - cr.top + y;
+    const w = tt.offsetWidth;
+    const left = Math.max(w / 2, Math.min(cr.width - w / 2, cx));
+    tt.style.left = `${left}px`;
+    tt.style.top = `${Math.max(tt.offsetHeight + 4, top - 8)}px`;
+  }
+
+  _hideTooltip() {
+    const root = this.shadowRoot;
+    const tt = root.querySelector(".tooltip");
+    if (tt) tt.hidden = true;
+    this._hoverIndex = null;
+    this._setActive(null);
+  }
+}
+
+/* ---------------- Editor ---------------- */
+
+function interactionsSchema() {
+  return {
+    type: "expandable",
+    name: "",
+    title: "Interaktionen",
+    icon: "mdi:gesture-tap",
+    schema: [
+      { name: "tap_action", selector: { ui_action: { default_action: "more-info" } } },
+      { name: "icon_tap_action", selector: { ui_action: { default_action: "more-info" } } },
+      { name: "hold_action", selector: { ui_action: { default_action: "none" } } },
+      { name: "double_tap_action", selector: { ui_action: { default_action: "none" } } },
+    ],
+  };
+}
+
+/** Farbwahl für die Zusammenfassung: HA-Farben + eigene HEX-Farbe + Deckkraft (als Liste zum Einfügen mit ...) */
+function summaryColorSchema() {
+  return [
+    {
+      type: "grid",
+      name: "",
+      schema: [
+        { name: "summary_color", selector: { ui_color: {} } },
+        { name: "summary_color_custom", selector: { color_rgb: {} } },
+      ],
+    },
+    {
+      name: "summary_opacity",
+      selector: { number: { min: 0, max: 100, step: 1, mode: "slider", unit_of_measurement: "%" } },
+    },
+  ];
+}
+
+// Felder, die im Editor als RGB-Farbwähler erscheinen, aber als HEX gespeichert werden
+const HEX_KEYS = ["summary_color_custom"];
+const hexToRgb = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!m) return undefined;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const rgbToHex = (rgb) =>
+  "#" + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+
+const COMMON_LABELS = {
+  title: "Titel (leer = Name der Entität)",
+  icon: "Icon (leer = Icon der Entität)",
+  color: "Farbe",
+  decimals: "Nachkommastellen",
+  show_summary: "Zusammenfassung anzeigen",
+  animate: "Animation beim Laden",
+  show_tooltip: "Tooltip beim Überfahren",
+  hover_readouts: "Werte beim Überfahren anzeigen",
+  summary_color: "Hintergrundfarbe",
+  summary_color_custom: "Eigene Farbe (HEX)",
+  summary_opacity: "Deckkraft des Hintergrunds",
+  tap_action: "Verhalten bei Antippen",
+  icon_tap_action: "Verhalten bei Antippen des Symbols",
+  hold_action: "Verhalten bei Gedrückthalten",
+  double_tap_action: "Verhalten bei Doppeltippen",
+};
+
+const COMMON_HELPERS = {
+  summary_color_custom: "Hat Vorrang vor der Hintergrundfarbe.",
+  summary_opacity: "Leer = Vorgabe (neutral 7 %, HA-Farbe 18 %, eigene Farbe 100 %).",
+};
+
+// MDI-Pfade für die Editor-Schaltflächen
+const MDI = {
+  pencil: "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z",
+  close: "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
+  back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
+  up: "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z",
+};
+
+function iconButton(path, label, onClick) {
+  let b;
+  if (customElements.get("ha-icon-button")) {
+    b = document.createElement("ha-icon-button");
+    b.path = path;
+    b.label = label;
+  } else {
+    b = document.createElement("button");
+    b.className = "moon-ed-btn";
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="${path}"/></svg>`;
+  }
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+const EDITOR_STYLE = `
+  .moon-ed-section { margin: 8px 0 16px; }
+  .moon-ed-section-title { font-weight: 500; font-size: 14px; margin: 0 0 8px; color: var(--primary-text-color); }
+  /* Zeile wie die HA-Entitätsauswahl (gefülltes Feld mit Unterlinie) */
+  .moon-ed-row {
+    display: flex; align-items: center; gap: 4px; margin-bottom: 8px;
+    min-height: 56px; padding: 0 4px 0 12px; box-sizing: border-box;
+    background: var(--input-fill-color, var(--mdc-text-field-fill-color, #f5f5f5));
+    border-radius: var(--mdc-shape-small, 4px) var(--mdc-shape-small, 4px) 0 0;
+    border-bottom: 1px solid var(--input-idle-line-color, rgba(0, 0, 0, .42));
+    cursor: grab;
+  }
+  .moon-ed-row.dragging { opacity: .5; }
+  .moon-ed-row.drop-target { border-bottom: 2px solid var(--primary-color); }
+  .moon-ed-icon {
+    width: 40px; flex: none; display: flex; align-items: center; justify-content: center;
+    color: var(--secondary-text-color); --mdc-icon-size: 24px; cursor: pointer;
+  }
+  .moon-ed-dot { width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+  .moon-ed-text { flex: 1; min-width: 0; padding: 8px 4px; cursor: pointer; }
+  .moon-ed-name {
+    font-size: 16px; line-height: 24px; color: var(--primary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .moon-ed-ctx {
+    font-size: 14px; line-height: 20px; color: var(--secondary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .moon-ed-btn {
+    border: none; background: none; cursor: pointer; padding: 8px; border-radius: 50%;
+    color: var(--secondary-text-color); display: inline-flex;
+  }
+  .moon-ed-btn:hover { background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .moon-ed-row ha-icon-button { color: var(--secondary-text-color); flex: none; }
+  .moon-ed-subhead { display: flex; align-items: center; gap: 4px; margin: 0 0 12px -8px; }
+  .moon-ed-subhead-title { font-size: 18px; font-weight: 400; color: var(--primary-text-color); }
+`;
+
+/**
+ * Editor-Basis. Listen (z.B. Serien) werden wie bei den HA-Karten bearbeitet:
+ * Zeilen mit Entitätsauswahl, Stift öffnet einen Unter-Editor mit Zurück-Pfeil.
+ * Im Schema markiert { type: "moon_list", name: "<key>" } die Position der Liste,
+ * die Beschreibung liefert _lists[key].
+ */
+class MoonEditorBase extends HTMLElement {
+  /** Von Unterklassen überschrieben */
+  _schema() {
+    return [];
+  }
+  get _labels() {
+    return COMMON_LABELS;
+  }
+  get _defaults() {
+    return {};
+  }
+  /** { key: { title, subTitle, addLabel, domain, itemSchema(item), newItem(entity), labels, swatch(item, i) } } */
+  get _lists() {
+    return {};
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  async connectedCallback() {
+    // ha-form ist nicht immer geladen – über ein eingebautes Karten-Editor-Element nachladen
+    if (!customElements.get("ha-form") && window.loadCardHelpers) {
+      const helpers = await window.loadCardHelpers();
+      const c = await helpers.createCardElement({ type: "entities", entities: [] });
+      await c.constructor.getConfigElement?.();
+    }
+    this._update();
+  }
+
+  _label(name, extra) {
+    return extra?.[name] ?? this._labels[name] ?? COMMON_LABELS[name] ?? name;
+  }
+
+  _commit(config) {
+    for (const k of HEX_KEYS) if (Array.isArray(config[k])) config[k] = rgbToHex(config[k]);
+    for (const k of Object.keys(config)) if (config[k] === "" || config[k] == null) delete config[k];
+    this._config = config;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+
+  _makeForm(onChange, labels) {
+    const f = document.createElement("ha-form");
+    f.computeLabel = (s) => this._label(s.name, labels);
+    f.computeHelper = (s) => this._helpers?.[s.name] ?? COMMON_HELPERS[s.name];
+    f.addEventListener("value-changed", (ev) => {
+      ev.stopPropagation();
+      onChange({ ...ev.detail.value });
+    });
+    return f;
+  }
+
+  _items(key) {
+    return (this._config[key] || []).map((it) => (typeof it === "string" ? { entity: it } : { ...it }));
+  }
+
+  _update() {
+    if (!this._config || !this._hass) return;
+    if (this._sub && this._lists[this._sub.key] && this._sub.index < this._items(this._sub.key).length) {
+      this._renderSub();
+    } else {
+      this._sub = null;
+      this._renderMain();
+    }
+  }
+
+  /* ---------- Hauptansicht ---------- */
+
+  _renderMain() {
+    // Schema in Abschnitte teilen: Formulare und Listen (moon_list) im Wechsel
+    const schema = this._schema(this._config);
+    const parts = [[]];
+    const keys = [];
+    for (const s of schema) {
+      if (s.type === "moon_list") {
+        keys.push(s.name);
+        parts.push([]);
+      } else {
+        parts[parts.length - 1].push(s);
+      }
+    }
+    const layout = keys.join("|");
+    if (this._mode !== "main" || this._layout !== layout) {
+      this._mode = "main";
+      this._layout = layout;
+      this.innerHTML = `<style>${EDITOR_STYLE}</style>`;
+      const onMain = (config) => this._commit(config);
+      this._forms = parts.map(() => this._makeForm(onMain));
+      this._listEls = keys.map(() => {
+        const el = document.createElement("div");
+        el.className = "moon-ed-section";
+        return el;
+      });
+      this._forms.forEach((f, i) => {
+        this.append(f);
+        if (this._listEls[i]) this.append(this._listEls[i]);
+      });
+    }
+    const data = { ...this._defaults, ...this._config };
+    for (const k of HEX_KEYS) if (typeof data[k] === "string") data[k] = hexToRgb(data[k]);
+    this._forms.forEach((form, i) => {
+      form.hidden = !parts[i].length;
+      form.hass = this._hass;
+      form.schema = parts[i];
+      form.data = data;
+    });
+    keys.forEach((k, i) => this._renderList(k, this._listEls[i]));
+  }
+
+  _renderList(key, el) {
+    const def = this._lists[key];
+    const items = this._items(key);
+    // Zeilen nur neu aufbauen, wenn sich die Liste geändert hat (Fokus bleibt erhalten)
+    const sig = key + JSON.stringify(items);
+    if (el._sig === sig) {
+      el.querySelectorAll("ha-form").forEach((f) => (f.hass = this._hass));
+      return;
+    }
+    el._sig = sig;
+    el.innerHTML = "";
+    const title = document.createElement("div");
+    title.className = "moon-ed-section-title";
+    title.textContent = def.title || this._label(key);
+    el.append(title);
+
+    const setItems = (next) => this._commit({ ...this._config, [key]: next });
+    const entitySchema = [
+      { name: "entity", selector: { entity: def.filter ? { filter: def.filter } : def.domain ? { domain: def.domain } : {} } },
+    ];
+
+    items.forEach((item, i) => {
+      // Zeile im Stil der HA-Entitätsauswahl: Icon, Name, Bereich ▸ Gerät, Stift, Kreuz
+      const row = document.createElement("div");
+      row.className = "moon-ed-row";
+      row.draggable = true;
+      const icon = document.createElement("div");
+      icon.className = "moon-ed-icon";
+      if (def.swatch) icon.style.color = def.swatch(item, i);
+      const st = this._hass.states?.[item.entity];
+      if (st && customElements.get("ha-state-icon")) {
+        const si = document.createElement("ha-state-icon");
+        si.hass = this._hass;
+        si.stateObj = st;
+        icon.append(si);
+      } else {
+        icon.innerHTML = `<span class="moon-ed-dot"></span>`;
+      }
+      const text = document.createElement("div");
+      text.className = "moon-ed-text";
+      const ctx = this._entityContext(item.entity);
+      text.innerHTML = `<div class="moon-ed-name"></div>${ctx ? `<div class="moon-ed-ctx"></div>` : ""}`;
+      text.querySelector(".moon-ed-name").textContent =
+        item.name || st?.attributes?.friendly_name || item.entity;
+      if (ctx) text.querySelector(".moon-ed-ctx").textContent = ctx;
+      const edit = () => {
+        this._sub = { key, index: i };
+        this._update();
+      };
+      text.addEventListener("click", edit);
+      icon.addEventListener("click", edit);
+      row.append(
+        icon,
+        text,
+        iconButton(MDI.pencil, "Bearbeiten", edit),
+        iconButton(MDI.close, "Entfernen", () => {
+          const next = this._items(key);
+          next.splice(i, 1);
+          setItems(next);
+        })
+      );
+      // Reihenfolge per Ziehen ändern
+      row.addEventListener("dragstart", (ev) => {
+        this._dragFrom = i;
+        ev.dataTransfer.effectAllowed = "move";
+        row.classList.add("dragging");
+      });
+      row.addEventListener("dragend", () => row.classList.remove("dragging"));
+      row.addEventListener("dragover", (ev) => {
+        ev.preventDefault();
+        row.classList.add("drop-target");
+      });
+      row.addEventListener("dragleave", () => row.classList.remove("drop-target"));
+      row.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        row.classList.remove("drop-target");
+        const from = this._dragFrom;
+        if (from == null || from === i) return;
+        const next = this._items(key);
+        const [moved] = next.splice(from, 1);
+        next.splice(i, 0, moved);
+        this._dragFrom = null;
+        setItems(next);
+      });
+      el.append(row);
+    });
+
+    // Neue Zeile hinzufügen
+    const add = this._makeForm((v) => {
+      if (!v.entity) return;
+      setItems([...this._items(key), def.newItem ? def.newItem(v.entity) : { entity: v.entity }]);
+    }, { entity: def.addLabel || "Entität hinzufügen" });
+    add.hass = this._hass;
+    add.schema = entitySchema;
+    add.data = {};
+    el.append(add);
+  }
+
+  /** „Bereich ▸ Gerät“ wie in der HA-Entitätsauswahl */
+  _entityContext(entityId) {
+    const h = this._hass;
+    const ent = h?.entities?.[entityId];
+    if (!ent) return "";
+    const dev = ent.device_id ? h.devices?.[ent.device_id] : undefined;
+    const areaId = ent.area_id || dev?.area_id;
+    const area = areaId ? h.areas?.[areaId]?.name : undefined;
+    const device = dev ? dev.name_by_user || dev.name : undefined;
+    return [area, device].filter(Boolean).join(" ▸ ");
+  }
+
+  /* ---------- Unter-Editor (wie „Editor für Entitätszeilen“) ---------- */
+
+  _renderSub() {
+    const { key, index } = this._sub;
+    const def = this._lists[key];
+    const item = this._items(key)[index];
+    if (this._mode !== "sub") {
+      this._mode = "sub";
+      this.innerHTML = `<style>${EDITOR_STYLE}</style>`;
+      const head = document.createElement("div");
+      head.className = "moon-ed-subhead";
+      head.append(
+        iconButton(MDI.back, "Zurück", () => {
+          this._sub = null;
+          this._update();
+        })
+      );
+      const t = document.createElement("span");
+      t.className = "moon-ed-subhead-title";
+      head.append(t);
+      this._subTitle = t;
+      this._subForm = this._makeForm((v) => {
+        const { key: k, index: i } = this._sub;
+        const next = this._items(k);
+        const clean = { ...v };
+        for (const f of Object.keys(clean)) if (clean[f] === "" || clean[f] == null) delete clean[f];
+        if (!clean.entity) clean.entity = next[i].entity;
+        next[i] = clean;
+        this._commit({ ...this._config, [k]: next });
+      }, def.labels);
+      this.append(head, this._subForm);
+    }
+    this._subTitle.textContent = def.subTitle || "Bearbeiten";
+    this._subForm.hass = this._hass;
+    this._subForm.schema = def.itemSchema(item);
+    this._subForm.data = { ...(def.itemDefaults || {}), ...item };
+  }
+}
+
+/* ======== ha-moon-history-card ======== */
+{
+/**
+ * HA Moon History Card
+ * Tagesverbrauch der letzten N Tage (+ heute) als Balkendiagramm,
+ * basierend auf den Langzeitstatistiken des Recorders.
+ *
+ * type: custom:ha-moon-history-card
+ * entity: sensor.hausverbrauch_energie
+ * name/icon: optional, Standard aus der Entität (wie Tile-Karte)
+ * days: 10
+ */
+
+
+const DEFAULTS = {
+  days: 10,
+  show_today: true,
+  icon: "",
+  color: "purple",
+  bar_opacity: 0.5,
+  value_display: "above", // above | tooltip | both
+  decimals: 1,
+  show_summary: true,
+};
+
+const STRINGS = {
+  de: {
+    last_days: (n) => `Letzte ${n} Tage`,
+    today: "Heute",
+    total: "Gesamt",
+    per_day: "Ø pro Tag",
+    no_entity: "Bitte eine Entität wählen",
+    no_data: "Keine Statistikdaten vorhanden",
+    loading: "Lade Daten …",
+  },
+  en: {
+    last_days: (n) => `Last ${n} days`,
+    today: "Today",
+    total: "Total",
+    per_day: "Ø per day",
+    no_entity: "Please select an entity",
+    no_data: "No statistics available",
+    loading: "Loading …",
+  },
+};
+
+const REFRESH_MS = 5 * 60 * 1000;
+
+class HaMoonHistoryCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._data = null; // [{date: Date, value: number|null, today: bool}]
+    this._error = null;
+    this._lastFetch = 0;
+    this._fetching = false;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-history-card-editor");
+  }
+
+  static getStubConfig(hass) {
+    const energy = Object.keys(hass.states).find(
+      (id) => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "energy"
+    );
+    return { entity: energy || "", days: DEFAULTS.days };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    const prev = this._config;
+    this._config = { ...DEFAULTS, ...config };
+    this._config.days = Math.max(1, Math.min(90, parseInt(this._config.days, 10) || DEFAULTS.days));
+    if (
+      !prev ||
+      prev.entity !== this._config.entity ||
+      prev.days !== this._config.days ||
+      prev.show_today !== this._config.show_today
+    ) {
+      this._data = null;
+      this._lastFetch = 0;
+      this._animDone = false;
+      this._fetch();
+    }
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    const ent = this._config?.entity;
+    const changed = !old || (ent && old.states[ent] !== hass.states[ent]);
+    // Statistiken werden höchstens alle 5 Min neu geladen
+    if (changed && Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
+    if (!old) this._render();
+    else if (changed) this._renderHeader();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._fetch(), REFRESH_MS);
+    this._fetch();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  _onResize() {
+    this._renderChart();
+  }
+
+  getCardSize() {
+    return this._config?.show_summary === false ? 4 : 5;
+  }
+
+  getGridOptions() {
+    const summary = this._config?.show_summary !== false;
+    return { columns: 6, rows: summary ? 5 : 4, min_columns: 4, min_rows: 3 };
+  }
+
+  get _unit() {
+    const st = this._hass?.states[this._config?.entity];
+    return this._config?.unit || st?.attributes?.unit_of_measurement || "kWh";
+  }
+
+  async _fetch() {
+    if (!this._hass || !this._config?.entity || this._fetching || !this.isConnected) return;
+    this._fetching = true;
+    this._lastFetch = Date.now();
+    const { entity, days, show_today } = this._config;
+    const today = startOfDay(new Date());
+    const start = addDays(today, -days);
+    const end = show_today ? addDays(today, 1) : today;
+    try {
+      const res = await this._hass.callWS({
+        type: "recorder/statistics_during_period",
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+        statistic_ids: [entity],
+        period: "day",
+        types: ["change"],
+      });
+      const byDay = new Map();
+      for (const r of res?.[entity] || []) {
+        byDay.set(startOfDay(new Date(toMs(r.start))).getTime(), r.change);
+      }
+      const data = [];
+      const count = days + (show_today ? 1 : 0);
+      for (let i = 0; i < count; i++) {
+        const d = addDays(start, i);
+        const v = byDay.get(d.getTime());
+        data.push({
+          date: d,
+          value: v == null ? null : Math.max(0, v),
+          today: d.getTime() === today.getTime(),
+        });
+      }
+      this._data = data;
+      this._error = null;
+    } catch (e) {
+      this._error = e?.message || String(e);
+    } finally {
+      this._fetching = false;
+      this._render();
+    }
+  }
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
+      <div class="footer">${statHtml("total")}<div class="divider"></div>${statHtml("avg")}</div>`
+    );
+    const root = this.shadowRoot;
+    root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));
+    this._applyCommon();
+    this._setIcon(root.querySelector(".total-icon"), c.total_icon, ICONS.bolt);
+    this._setIcon(root.querySelector(".avg-icon"), c.average_icon, ICONS.chart);
+    root.querySelector(".subtitle").textContent =
+      t.last_days(c.days) + (c.show_today ? ` · ${t.today}` : "");
+    root.querySelector(".total-label").textContent = c.total_label || t.total;
+    root.querySelector(".avg-label").textContent = c.average_label || t.per_day;
+
+    const unit = `<span class="unit">${this._unit}</span>`;
+    if (this._data) {
+      const all = this._data.filter((d) => d.value != null);
+      const full = this._data.filter((d) => d.value != null && !d.today);
+      const total = all.reduce((s, d) => s + d.value, 0);
+      const avg = full.length ? full.reduce((s, d) => s + d.value, 0) / full.length : 0;
+      root.querySelector(".total-value").innerHTML = `${this._fmt(total)} ${unit}`;
+      root.querySelector(".avg-value").innerHTML = `${this._fmt(avg)} ${unit}`;
+    } else {
+      root.querySelector(".total-value").innerHTML = `– ${unit}`;
+      root.querySelector(".avg-value").innerHTML = `– ${unit}`;
+    }
+    this._renderChart();
+  }
+
+  get _tooltipEnabled() {
+    return ["tooltip", "both"].includes(this._config?.value_display);
+  }
+  get _hoverEnabled() {
+    return true;
+  }
+  _onHover(i) {
+    if (this._tooltipEnabled) this._showTooltip(i);
+    else this._setActive(i);
+  }
+
+  _showTooltip(i) {
+    const d = this._data?.[i];
+    const geo = this._geo;
+    if (!d || d.value == null || !geo) return this._hideTooltip();
+    const date = d.date.toLocaleDateString(this._locale, { day: "numeric", month: "long", year: "numeric" });
+    this._placeTooltip(
+      `<div class="tt-date">${date}</div>
+       <div class="tt-row"><span class="tt-dot"></span>${this._entityName()}: <b>${this._fmt(d.value)} ${this._unit}</b></div>`,
+      i,
+      geo.cx(i),
+      geo.y(d.value)
+    );
+  }
+
+  _renderChart() {
+    const el = this.shadowRoot.querySelector(".plot");
+    if (!el || !this._config) return;
+    this._hideTooltip();
+    const t = this._t;
+    if (!this._config.entity) return void (el.innerHTML = `<div class="msg">${t.no_entity}</div>`);
+    if (this._error) return void (el.innerHTML = `<div class="msg err">${this._error}</div>`);
+    if (!this._data) return void (el.innerHTML = `<div class="msg">${t.loading}</div>`);
+    if (!this._data.some((d) => d.value != null))
+      return void (el.innerHTML = `<div class="msg">${t.no_data}</div>`);
+
+    const data = this._data;
+    const W = Math.max(200, (this._width || 360) - 24);
+    const H = this._chartHeight(160, 90);
+    const valuesAbove = this._config.value_display !== "tooltip";
+    const padL = 44, padR = 6, padT = valuesAbove ? 22 : 10, padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const maxVal = Math.max(...data.map((d) => d.value || 0));
+    const step = niceStep(maxVal);
+    const yMax = Math.max(step, Math.ceil(maxVal / step) * step);
+    const y = (v) => padT + plotH - (v / yMax) * plotH;
+
+    const n = data.length;
+    const slot = plotW / n;
+    const barW = Math.max(4, Math.min(48, slot * 0.72));
+    const fontSize = slot < 22 ? 9 : 11;
+    const showValues = valuesAbove && slot >= 16;
+    this._geo = { cx: (i) => padL + slot * (i + 0.5), y };
+    const labelEvery = Math.max(1, Math.ceil(64 / slot));
+    const stepDec = step % 1 === 0 ? 0 : 1;
+
+    const anim = this._animClass();
+    let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
+    svg += `<text class="axis-title" transform="translate(10 ${padT + plotH / 2}) rotate(-90)" text-anchor="middle">${this._unit}</text>`;
+    for (let v = 0; v <= yMax + 1e-9; v += step) {
+      const yy = y(v).toFixed(1);
+      svg += `<line class="grid" x1="${padL - 4}" x2="${W - padR}" y1="${yy}" y2="${yy}"/>`;
+      svg += `<text class="ytick" x="${padL - 10}" y="${yy}" dy="0.35em" text-anchor="end">${this._fmt(v, stepDec)}</text>`;
+    }
+    data.forEach((d, i) => {
+      const cx = padL + slot * (i + 0.5);
+      if ((n - 1 - i) % labelEvery === 0) {
+        const lbl = d.date.toLocaleDateString(this._locale, { day: "2-digit", month: "short" });
+        svg += `<text class="xtick" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${lbl}</text>`;
+      }
+      if (d.value == null) return;
+      const top = y(d.value);
+      const h = Math.max(1, padT + plotH - top);
+      const x = cx - barW / 2;
+      const r = Math.min(3, barW / 2, h);
+      const yb = padT + plotH;
+      // Balken mit abgerundeten oberen Ecken
+      const path = `M${x},${yb} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${yb} Z`;
+      svg += `<g class="bar-g" data-i="${i}">`;
+      svg += `<line class="hover-line" x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
+      svg += `<path class="bar grow${d.today ? " today" : ""}" style="--i:${i}" d="${path}"/>`;
+      if (showValues)
+        svg += `<text class="val fade" x="${cx.toFixed(1)}" y="${(top - 5).toFixed(1)}" text-anchor="middle" style="--i:${i};font-size:${fontSize + 1}px">${this._fmt(d.value)}</text>`;
+      svg += `</g>`;
+    });
+    data.forEach((d, i) => {
+      if (d.value == null) return;
+      svg += `<rect class="hit" data-i="${i}" x="${(padL + slot * i).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}"/>`;
+    });
+    svg += `</svg>`;
+    el.innerHTML = svg;
+  }
+}
+
+const STYLE = `
+  .chart { min-height: 160px; }
+  .grid { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-dasharray: 3 3; }
+  .axis-title { font-size: 10px; }
+  .val { fill: var(--primary-text-color); font-size: 12px; }
+  .bar {
+    fill: var(--moon-color); fill-opacity: var(--moon-opacity, .5);
+    stroke: var(--moon-color); stroke-width: 1.5;
+    transition: fill-opacity .15s;
+  }
+  .bar.today { fill-opacity: calc(var(--moon-opacity, .5) * .5); stroke-dasharray: 4 3; stroke-width: 1.2; }
+  .bar-g:hover .bar, .bar-g.active .bar { fill-opacity: calc(var(--moon-opacity, .5) + .2); }
+`;
+
+/* ---------------- Editor ---------------- */
+
+class HaMoonHistoryCardEditor extends MoonEditorBase {
+  get _defaults() {
+    return {
+      days: DEFAULTS.days,
+      show_today: DEFAULTS.show_today,
+      show_summary: DEFAULTS.show_summary,
+      value_display: DEFAULTS.value_display,
+      bar_opacity: DEFAULTS.bar_opacity,
+      animate: true,
+    };
+  }
+
+  get _labels() {
+    return {
+      entity: "Entität (Energiezähler)",
+      days: "Anzahl Tage",
+      show_today: "Heute anzeigen",
+      bar_opacity: "Deckkraft der Balken",
+      value_display: "Werte anzeigen",
+      unit: "Einheit (optional)",
+      total_icon: "Icon Gesamt",
+      total_label: "Bezeichnung Gesamt",
+      average_icon: "Icon pro Tag",
+      average_label: "Bezeichnung pro Tag",
+    };
+  }
+
+  _schema(config) {
+    const summary = config.show_summary !== false;
+    return [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "entity",
+        required: true,
+        selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }, { domain: "sensor" }] } },
+      },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          { name: "days", selector: { number: { min: 1, max: 90, step: 1, mode: "box" } } },
+          { name: "show_today", selector: { boolean: {} } },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "purple" } } },
+              { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
+              {
+                name: "value_display",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "above", label: "Oberhalb der Balken" },
+                      { value: "tooltip", label: "Als Tooltip" },
+                      { value: "both", label: "Oberhalb und Tooltip" },
+                    ],
+                  },
+                },
+              },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+              { name: "animate", selector: { boolean: {} } },
+              { name: "unit", selector: { text: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zusammenfassung",
+        icon: "mdi:sigma",
+        schema: [
+          { name: "show_summary", selector: { boolean: {} } },
+          ...(summary
+            ? [
+                ...summaryColorSchema(),
+                {
+                  type: "grid",
+                  name: "",
+                  schema: [
+                    { name: "total_icon", selector: { icon: {} } },
+                    { name: "total_label", selector: { text: {} } },
+                    { name: "average_icon", selector: { icon: {} } },
+                    { name: "average_label", selector: { text: {} } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-history-card", HaMoonHistoryCard);
+customElements.define("ha-moon-history-card-editor", HaMoonHistoryCardEditor);
+
+// Alter Name bleibt als Alias, damit bestehende Dashboards weiter funktionieren (veraltet)
+if (!customElements.get("consumption-bar-card")) {
+  customElements.define("consumption-bar-card", class extends HaMoonHistoryCard {});
+}
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-history-card",
+  name: "Moon History (Verbrauch)",
+  description: "Tagesverbrauch der letzten N Tage als Balkendiagramm mit Summe und Durchschnitt",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-HISTORY-CARD %c v${VERSION} `, "background:#926bc7;color:#fff", "");
+}
+
+/* ======== ha-moon-solar-card ======== */
+{
+/**
+ * HA Moon Solar Card
+ * Heutige Solarproduktion pro Stunde, verglichen mit der Vorhersage aus dem
+ * Energie-Dashboard (z.B. Forecast.Solar / Solcast).
+ *
+ * type: custom:ha-moon-solar-card
+ * entity: sensor.solar_energie   # optional – sonst Solarquelle aus dem Energie-Dashboard
+ */
+
+
+const DEFAULTS = {
+  icon: "",
+  color: "amber",
+  bar_opacity: 0.85,
+  decimals: 2,
+  show_forecast: true,
+  show_badge: true,
+  show_summary: true,
+  sun_threshold: 20,
+  show_tooltip: true,
+  hover_readouts: true, // % der Spitzenleistung, ab der eine Zeit als „Sonnenzeit“ zählt
+};
+
+const STRINGS = {
+  de: {
+    default_title: "Solarproduktion",
+    today: "Heute",
+    vs_forecast: "ggü. Vorhersage",
+    so_far: "Heute bisher",
+    forecast: "Vorhersage",
+    production: "Produktion",
+    peak: "Spitze",
+    peak_time: "Spitze um",
+    sun_hours: "Sonnenstunden",
+    no_entity: "Keine Solarquelle gefunden – bitte Entität wählen oder im Energie-Dashboard einrichten",
+    no_data: "Keine Statistikdaten vorhanden",
+    loading: "Lade Daten …",
+  },
+  en: {
+    default_title: "Solar production",
+    today: "Today",
+    vs_forecast: "vs. forecast",
+    so_far: "Today so far",
+    forecast: "Forecast",
+    production: "Production",
+    peak: "Peak",
+    peak_time: "Peak at",
+    sun_hours: "Sun hours",
+    no_entity: "No solar source found – select an entity or set it up in the energy dashboard",
+    no_data: "No statistics available",
+    loading: "Loading …",
+  },
+};
+
+const REFRESH_MS = 5 * 60 * 1000;
+const PREFS_MS = 30 * 60 * 1000;
+
+class HaMoonSolarCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._data = null;
+    this._error = null;
+    this._lastFetch = 0;
+    this._prefsAt = 0;
+    this._fetching = false;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _fallbackIcon() {
+    return ICONS.sun;
+  }
+  get _entity() {
+    return this._config?.entity || this._solarSource?.stat_energy_from;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-solar-card-editor");
+  }
+
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    const prev = this._config;
+    this._config = { ...DEFAULTS, ...config };
+    if (!prev || prev.entity !== this._config.entity || prev.show_forecast !== this._config.show_forecast) {
+      this._data = null;
+      this._lastFetch = 0;
+      this._animDone = false;
+      this._fetch();
+    }
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    const ent = this._entity;
+    const changed = !old || (ent && old.states[ent] !== hass.states[ent]);
+    if (changed && Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
+    if (!old) this._render();
+    else if (changed) this._renderHeader();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._fetch(), REFRESH_MS);
+    this._fetch();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  _onResize() {
+    this._renderChart();
+  }
+
+  getCardSize() {
+    return this._config?.show_summary === false ? 5 : 6;
+  }
+
+  getGridOptions() {
+    const summary = this._config?.show_summary !== false;
+    return { columns: 6, rows: summary ? 6 : 5, min_columns: 4, min_rows: 4 };
+  }
+
+  /* ---------------- Daten ---------------- */
+
+  /** Solarquellen aus dem Energie-Dashboard (energy/get_prefs) */
+  async _loadPrefs() {
+    if (this._prefs !== undefined && Date.now() - this._prefsAt < PREFS_MS) return;
+    this._prefsAt = Date.now();
+    try {
+      this._prefs = await this._hass.callWS({ type: "energy/get_prefs" });
+    } catch (e) {
+      this._prefs = null; // Energie-Dashboard nicht eingerichtet
+    }
+    const solar = (this._prefs?.energy_sources || []).filter((s) => s.type === "solar");
+    const wanted = this._config.entity;
+    // Passende Quelle zur Entität; bei nur einer Solarquelle wird deren Vorhersage verwendet
+    this._solarSource =
+      solar.find((s) => s.stat_energy_from === wanted) || (!wanted || solar.length === 1 ? solar[0] : undefined);
+  }
+
+  async _loadStats(entity, start, end, period) {
+    const res = await this._hass.callWS({
+      type: "recorder/statistics_during_period",
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      statistic_ids: [entity],
+      period,
+      types: ["change"],
+      units: { energy: "kWh" },
+    });
+    return (res?.[entity] || []).map((r) => ({ t: toMs(r.start), v: Math.max(0, r.change || 0) }));
+  }
+
+  async _loadForecast(start, end) {
+    const entries = this._solarSource?.config_entry_solar_forecast;
+    if (!this._config.show_forecast || !entries?.length) return null;
+    const res = await this._hass.callWS({ type: "energy/solar_forecast" });
+    const hours = new Array(24).fill(0);
+    let found = false;
+    for (const id of entries) {
+      const wh = res?.[id]?.wh_hours;
+      if (!wh) continue;
+      for (const [ts, val] of Object.entries(wh)) {
+        const t = Date.parse(ts);
+        if (t < start.getTime() || t >= end.getTime()) continue;
+        hours[new Date(t).getHours()] += val / 1000;
+        found = true;
+      }
+    }
+    return found ? hours : null;
+  }
+
+  async _fetch() {
+    if (!this._hass || !this._config || this._fetching || !this.isConnected) return;
+    this._fetching = true;
+    this._lastFetch = Date.now();
+    try {
+      await this._loadPrefs();
+      const entity = this._entity;
+      if (!entity) {
+        this._data = null;
+        this._error = null;
+        return;
+      }
+      const start = startOfDay(new Date());
+      const end = addDays(start, 1);
+      // 5-Minuten-Statistik für Genauigkeit (laufende Stunde, Sonnenstunden), sonst Stundenwerte
+      let buckets = await this._loadStats(entity, start, end, "5minute");
+      let bucketMin = 5;
+      if (!buckets.length) {
+        buckets = await this._loadStats(entity, start, end, "hour");
+        bucketMin = 60;
+      }
+      const actual = new Array(24).fill(0);
+      for (const b of buckets) actual[new Date(b.t).getHours()] += b.v;
+
+      let forecast = null;
+      try {
+        forecast = await this._loadForecast(start, end);
+      } catch (e) {
+        forecast = null;
+      }
+      this._data = { actual, forecast, buckets, bucketMin, hasData: buckets.length > 0 };
+      this._error = null;
+    } catch (e) {
+      this._error = e?.message || String(e);
+    } finally {
+      this._fetching = false;
+      this._render();
+    }
+  }
+
+  /** Kennzahlen des Tages */
+  get _stats() {
+    const d = this._data;
+    if (!d) return null;
+    const now = new Date();
+    const curH = now.getHours();
+    const total = d.actual.reduce((s, v) => s + v, 0);
+    let peak = 0, peakH = null;
+    d.actual.forEach((v, h) => {
+      if (v > peak) (peak = v), (peakH = h);
+    });
+    const maxBucket = Math.max(0, ...d.buckets.map((b) => b.v));
+    const thr = maxBucket * (this._config.sun_threshold ?? DEFAULTS.sun_threshold) / 100;
+    const sunHours = maxBucket > 0
+      ? (d.buckets.filter((b) => b.v > 0 && b.v >= thr).length * d.bucketMin) / 60
+      : 0;
+    let forecastTotal = null, forecastSoFar = null, deviation = null;
+    if (d.forecast) {
+      forecastTotal = d.forecast.reduce((s, v) => s + v, 0);
+      forecastSoFar =
+        d.forecast.slice(0, curH).reduce((s, v) => s + v, 0) + d.forecast[curH] * (now.getMinutes() / 60);
+      if (forecastSoFar > 0.05) deviation = (total / forecastSoFar - 1) * 100;
+    }
+    return { total, peak, peakH, sunHours, forecastTotal, forecastSoFar, deviation, curH };
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="values">
+        <div class="val-block">
+          <div class="stat-label today-label"></div>
+          <div class="kpi-value today-value"></div>
+        </div>
+        <div class="val-block right forecast-block">
+          <div class="stat-label forecast-label"></div>
+          <div class="kpi-value forecast-value"></div>
+        </div>
+      </div>
+      <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
+      <div class="footer stacked">
+        ${statHtml("peak", false)}<div class="divider"></div>${statHtml("peaktime", false)}<div class="divider"></div>${statHtml("sun", false)}
+      </div>`
+    );
+    const root = this.shadowRoot;
+    root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));
+    this._applyCommon();
+    root.querySelector(".peak-label").textContent = t.peak;
+    root.querySelector(".peaktime-label").textContent = t.peak_time;
+    root.querySelector(".sun-label").textContent = t.sun_hours;
+
+    const s = this._stats;
+    const hasForecast = !!(s && s.forecastTotal != null);
+    root.querySelector(".subtitle").textContent = hasForecast ? `${t.today} · ${t.vs_forecast}` : t.today;
+    const unit = `<span class="unit">kWh</span>`;
+    root.querySelector(".forecast-block").hidden = !hasForecast;
+    this._renderValues();
+
+    // Abweichung zur Vorhersage (bis jetzt)
+    const end = root.querySelector(".header-end");
+    if (c.show_badge !== false && s?.deviation != null) {
+      const v = Math.round(s.deviation);
+      const sign = v > 0 ? "+" : v < 0 ? "−" : "±";
+      end.innerHTML = `<span class="badge ${v >= 0 ? "pos" : "neg"}">${sign}${this._fmt(Math.abs(v), 0)} %</span>`;
+    } else {
+      end.innerHTML = "";
+    }
+
+    if (s && s.peakH != null) {
+      root.querySelector(".peak-value").innerHTML = `${this._fmt(s.peak)} ${unit}`;
+      root.querySelector(".peaktime-value").textContent = `${String(s.peakH).padStart(2, "0")}:00`;
+    } else {
+      root.querySelector(".peak-value").innerHTML = `– ${unit}`;
+      root.querySelector(".peaktime-value").textContent = "–";
+    }
+    root.querySelector(".sun-value").innerHTML = s
+      ? `${this._fmt(s.sunHours, 1)} <span class="unit">h</span>`
+      : `– <span class="unit">h</span>`;
+    this._renderChart();
+  }
+
+  /** „Heute bisher“ / „Vorhersage“ – beim Überfahren: Uhrzeit und Werte der Stunde */
+  _renderValues(h = null) {
+    const root = this.shadowRoot;
+    const t = this._t;
+    const s = this._stats;
+    const d = this._data;
+    const unit = `<span class="unit">kWh</span>`;
+    const todayLabel = root.querySelector(".today-label");
+    const todayValue = root.querySelector(".today-value");
+    const fcLabel = root.querySelector(".forecast-label");
+    const fcValue = root.querySelector(".forecast-value");
+    if (!todayLabel) return;
+    if (h != null && d) {
+      const pad = (x) => String(x).padStart(2, "0");
+      todayLabel.textContent = `${pad(h)}:00 – ${pad(h + 1)}:00`;
+      todayValue.innerHTML = h <= new Date().getHours() ? `${this._fmt(d.actual[h])} ${unit}` : `– ${unit}`;
+      fcLabel.textContent = t.forecast;
+      fcValue.innerHTML = d.forecast ? `${this._fmt(d.forecast[h])} ${unit}` : "";
+      return;
+    }
+    todayLabel.textContent = t.so_far;
+    todayValue.innerHTML = s ? `${this._fmt(s.total)} ${unit}` : `– ${unit}`;
+    fcLabel.textContent = t.forecast;
+    fcValue.innerHTML = s?.forecastTotal != null ? `${this._fmt(s.forecastTotal)} ${unit}` : "";
+  }
+
+  get _tooltipEnabled() {
+    return this._config?.show_tooltip !== false || this._config?.hover_readouts !== false;
+  }
+
+  _onHover(h) {
+    super._onHover(h);
+    if (this._config.hover_readouts !== false) this._renderValues(h);
+  }
+
+  _onHoverEnd() {
+    const was = this._hoverIndex != null;
+    super._onHoverEnd();
+    if (was) this._renderValues();
+  }
+
+  _showTooltip(h) {
+    const d = this._data;
+    const geo = this._geo;
+    if (!d || !geo) return this._hideTooltip();
+    const a = d.actual[h];
+    const f = d.forecast?.[h];
+    const pad = (x) => String(x).padStart(2, "0");
+    const t = this._t;
+    let rows = "";
+    if (h <= new Date().getHours())
+      rows += `<div class="tt-row"><span class="tt-dot"></span>${t.production}: <b>${this._fmt(a)} kWh</b></div>`;
+    if (f != null)
+      rows += `<div class="tt-row"><span class="tt-dot ghost"></span>${t.forecast}: <b>${this._fmt(f)} kWh</b></div>`;
+    if (!rows) return this._hideTooltip();
+    this._placeTooltip(
+      `<div class="tt-date">${pad(h)}:00 – ${pad(h + 1)}:00</div>${rows}`,
+      h,
+      geo.cx(h),
+      geo.y(Math.max(a || 0, f || 0))
+    );
+  }
+
+  _renderChart() {
+    const el = this.shadowRoot.querySelector(".plot");
+    if (!el || !this._config) return;
+    this._onHoverEnd();
+    const t = this._t;
+    if (this._error) return void (el.innerHTML = `<div class="msg err">${this._error}</div>`);
+    if (!this._entity) {
+      return void (el.innerHTML = `<div class="msg">${this._prefs === undefined ? t.loading : t.no_entity}</div>`);
+    }
+    if (!this._data) return void (el.innerHTML = `<div class="msg">${t.loading}</div>`);
+    if (!this._data.hasData && !this._data.forecast)
+      return void (el.innerHTML = `<div class="msg">${t.no_data}</div>`);
+
+    const { actual, forecast } = this._data;
+    const curH = new Date().getHours();
+    const W = Math.max(200, (this._width || 360) - 24);
+    const H = this._chartHeight(120, 80);
+    const padL = 14, padR = 14, padT = 4, padB = 24;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const slot = plotW / 24;
+    const barW = Math.max(3, Math.min(14, slot * 0.5));
+    const maxVal = Math.max(0.001, ...actual, ...(forecast || []));
+    const yb = padT + plotH;
+    const y = (v) => yb - (v / maxVal) * plotH;
+    const cx = (h) => padL + slot * (h + 0.5);
+    this._geo = { cx, y };
+
+    // Stab mit runden Enden; sehr kleine Werte werden als Punkt gezeichnet
+    const anim = this._animClass();
+    const pill = (h, v, cls) => {
+      const x = cx(h) - barW / 2;
+      const hh = Math.max(barW, yb - y(v));
+      return `<rect class="${cls} grow" style="--i:${h}" x="${x.toFixed(1)}" y="${(yb - hh).toFixed(1)}" width="${barW.toFixed(1)}" height="${hh.toFixed(1)}" rx="${(barW / 2).toFixed(1)}"/>`;
+    };
+
+    let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
+    for (let h = 0; h < 24; h++) {
+      const a = actual[h];
+      const f = forecast?.[h] || 0;
+      const past = h <= curH;
+      if (!(f > 0.001) && !(past && a > 0.001)) continue;
+      svg += `<g class="bar-g" data-i="${h}">`;
+      svg += `<line class="hover-line" x1="${cx(h).toFixed(1)}" x2="${cx(h).toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
+      if (f > 0.001) svg += pill(h, f, "ghost");
+      if (past && a > 0.001) svg += pill(h, a, `bar${h === curH ? " now" : ""}`);
+      svg += `</g>`;
+    }
+    for (const h of [0, 6, 12, 18, 24]) {
+      const anchor = h === 0 ? "start" : h === 24 ? "end" : "middle";
+      const x = h === 0 ? padL - 2 : h === 24 ? W - padR + 2 : padL + slot * h;
+      svg += `<text class="xtick" x="${x.toFixed(1)}" y="${H - 4}" text-anchor="${anchor}">${String(h).padStart(2, "0")}:00</text>`;
+    }
+    for (let h = 0; h < 24; h++) {
+      if (!((forecast?.[h] || 0) > 0.001 || (h <= curH && actual[h] > 0.001))) continue;
+      svg += `<rect class="hit" data-i="${h}" x="${(padL + slot * h).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}"/>`;
+    }
+    svg += `</svg>`;
+    el.innerHTML = svg;
+  }
+}
+
+const STYLE = `
+  .header-end:empty { display: none; }
+  .badge {
+    flex: none; padding: 4px 12px; border-radius: var(--ha-border-radius-pill, 9999px);
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    color: var(--primary-text-color); white-space: nowrap;
+  }
+  .values {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    margin-top: 16px;
+  }
+  .val-block { min-width: 0; }
+  .val-block.right { text-align: right; }
+  .val-block[hidden] { display: none; }
+  /* Heute bisher und Vorhersage: gleiche Grösse, gleiche Höhe */
+  .kpi-value {
+    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 1.2; color: var(--primary-text-color); white-space: nowrap;
+  }
+  .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
+  .chart { min-height: 120px; margin-top: 16px; }
+  /* Drei Kennzahlen: Icon über dem Text, zentriert */
+  .footer.stacked { align-items: stretch; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
+  .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
+  .ghost { fill: var(--moon-color); fill-opacity: .22; }
+  .bar { fill: var(--moon-color); fill-opacity: var(--moon-opacity, .85); transition: fill-opacity .15s; }
+  .bar.now { fill-opacity: calc(var(--moon-opacity, .85) * .7); }
+  .bar-g:hover .ghost, .bar-g.active .ghost { fill-opacity: .32; }
+  .tt-dot { background: var(--moon-color); }
+`;
+
+/* ---------------- Editor ---------------- */
+
+class HaMoonSolarCardEditor extends MoonEditorBase {
+  get _defaults() {
+    return {
+      show_forecast: DEFAULTS.show_forecast,
+      show_badge: DEFAULTS.show_badge,
+      show_summary: DEFAULTS.show_summary,
+      bar_opacity: DEFAULTS.bar_opacity,
+      sun_threshold: DEFAULTS.sun_threshold,
+      decimals: DEFAULTS.decimals,
+      show_tooltip: true,
+      hover_readouts: true,
+      animate: true,
+    };
+  }
+
+  get _labels() {
+    return {
+      entity: "Solarproduktion (leer = aus Energie-Dashboard)",
+      bar_opacity: "Deckkraft der Balken",
+      show_forecast: "Vorhersage anzeigen",
+      show_badge: "Abweichung zur Vorhersage anzeigen",
+      hover_readouts: "Stundenwerte beim Überfahren (statt „Heute bisher“)",
+      sun_threshold: "Schwelle Sonnenstunden (% der Spitze)",
+    };
+  }
+
+  get _helpers() {
+    return {
+      entity: "Energiezähler der Solaranlage. Die Vorhersage kommt aus dem Energie-Dashboard.",
+      sun_threshold: "Zeit, in der die Leistung über diesem Anteil der Tagesspitze liegt.",
+    };
+  }
+
+  _schema(config) {
+    const summary = config.show_summary !== false;
+    return [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "entity",
+        selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }, { domain: "sensor" }] } },
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "amber" } } },
+              { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+              { name: "animate", selector: { boolean: {} } },
+              { name: "show_tooltip", selector: { boolean: {} } },
+              { name: "hover_readouts", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Vorhersage",
+        icon: "mdi:weather-partly-cloudy",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "show_forecast", selector: { boolean: {} } },
+              { name: "show_badge", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zusammenfassung",
+        icon: "mdi:sigma",
+        schema: [
+          { name: "show_summary", selector: { boolean: {} } },
+          ...(summary
+            ? [
+                ...summaryColorSchema(),
+                { name: "sun_threshold", selector: { number: { min: 5, max: 80, step: 5, mode: "slider", unit_of_measurement: "%" } } },
+              ]
+            : []),
+        ],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-solar-card", HaMoonSolarCard);
+customElements.define("ha-moon-solar-card-editor", HaMoonSolarCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-solar-card",
+  name: "Moon Solar (Produktion)",
+  description: "Heutige Solarproduktion pro Stunde mit Vorhersage aus dem Energie-Dashboard",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-SOLAR-CARD %c v${VERSION} `, "background:#ffc107;color:#000", "");
+}
+
+/* ======== ha-moon-chart-card ======== */
+{
+/**
+ * HA Moon Chart Card
+ * Verlauf mehrerer Sensoren (z.B. PV-Leistung und Hausverbrauch) als Linien,
+ * mit Legende und aktuellen Werten – im Design der ha-moon-* Karten.
+ *
+ * type: custom:ha-moon-chart-card
+ * title: Aktuell
+ * span: today            # today | today+tomorrow | yesterday+today | 24h | 48h
+ * chart: classic         # classic (geglättet) | line | step
+ * show_tooltip: true     # Tooltip beim Überfahren
+ * legend_position: top   # top | bottom
+ * hover_readouts: true   # Legende zeigt beim Überfahren die Werte des Zeitpunkts
+ * series:
+ *   - entity: sensor.pv_power
+ *     color: solar
+ *     fill: gradient     # gradient | solid | none
+ *     stroke_width: 2    # Linienstärke in px
+ *   - entity: sensor.house_consumption
+ *     color: home
+ */
+
+
+const DEFAULTS = {
+  span: "today",
+  chart: "classic",
+  show_head: true,
+  show_legend: true,
+  legend_position: "top",
+  readouts: true,
+  show_axis: true,
+  chart_height: 140,
+  show_tooltip: true,
+  hover_readouts: true,
+};
+
+// Bedeutungsfarben wie im Energie-Dashboard, sonst HA-Farben oder eigene CSS-Farben
+const SEMANTIC_COLORS = {
+  solar: "var(--energy-solar-color, #ff9800)",
+  home: "var(--energy-home-color, var(--purple-color, #926bc7))",
+  grid: "var(--energy-grid-consumption-color, #488fc2)",
+  grid_return: "var(--energy-grid-return-color, #8353d1)",
+  battery: "var(--energy-battery-out-color, #4db6ac)",
+  battery_in: "var(--energy-battery-in-color, #f06292)",
+  gas: "var(--energy-gas-color, #8e021b)",
+  water: "var(--energy-water-color, #00bcd4)",
+};
+const PALETTE = ["purple", "amber", "blue", "teal", "red", "green", "orange", "pink"];
+
+function seriesColor(color, i) {
+  const c = color || PALETTE[i % PALETTE.length];
+  return SEMANTIC_COLORS[c] || cssColor(c);
+}
+
+const SPANS = ["today", "today+tomorrow", "yesterday+today", "24h", "48h"];
+
+const STRINGS = {
+  de: {
+    default_title: "Verlauf",
+    span: {
+      today: "Heute",
+      "today+tomorrow": "Heute und morgen",
+      "yesterday+today": "Gestern und heute",
+      "24h": "Letzte 24 Stunden",
+      "48h": "Letzte 48 Stunden",
+    },
+    no_series: "Bitte mindestens eine Entität unter „Serien“ hinzufügen",
+    no_data: "Keine Verlaufsdaten vorhanden",
+    loading: "Lade Daten …",
+  },
+  en: {
+    default_title: "History",
+    span: {
+      today: "Today",
+      "today+tomorrow": "Today and tomorrow",
+      "yesterday+today": "Yesterday and today",
+      "24h": "Last 24 hours",
+      "48h": "Last 48 hours",
+    },
+    no_series: "Please add at least one entity under “Series”",
+    no_data: "No history available",
+    loading: "Loading …",
+  },
+};
+
+const REFRESH_MS = 5 * 60 * 1000;
+const LIVE_MS = 60 * 1000;
+
+/** Glatte Kurve ohne Überschwinger (monotone kubische Interpolation) */
+function monotonePath(p) {
+  const n = p.length;
+  if (!n) return "";
+  if (n === 1) return `M${p[0][0]},${p[0][1]}`;
+  const dx = [], m = [];
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = p[i + 1][0] - p[i][0];
+    m[i] = dx[i] ? (p[i + 1][1] - p[i][1]) / dx[i] : 0;
+  }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  t[n - 1] = m[n - 2];
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) {
+      t[i] = 0;
+      t[i + 1] = 0;
+    } else {
+      const a = t[i] / m[i], b = t[i + 1] / m[i], s = a * a + b * b;
+      if (s > 9) {
+        const k = 3 / Math.sqrt(s);
+        t[i] = k * a * m[i];
+        t[i + 1] = k * b * m[i];
+      }
+    }
+  }
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const [x0, y0] = p[i], [x1, y1] = p[i + 1];
+    d += ` C${(x0 + h).toFixed(1)},${(y0 + t[i] * h).toFixed(1)} ${(x1 - h).toFixed(1)},${(y1 - t[i + 1] * h).toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  return d;
+}
+
+function linePath(p, step) {
+  if (!p.length) return "";
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 1; i < p.length; i++) {
+    if (step) d += ` H${p[i][0].toFixed(1)}`;
+    d += ` ${step ? "V" : "L"}${step ? p[i][1].toFixed(1) : `${p[i][0].toFixed(1)},${p[i][1].toFixed(1)}`}`;
+  }
+  return d;
+}
+
+class HaMoonChartCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._raw = null; // { entity: [{t, v}] }
+    this._error = null;
+    this._lastFetch = 0;
+    this._lastLive = 0;
+    this._fetching = false;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _fallbackIcon() {
+    return ICONS.chart;
+  }
+  get _series() {
+    return (this._config?.series || [])
+      .map((s) => (typeof s === "string" ? { entity: s } : s))
+      .filter((s) => s && s.entity);
+  }
+  get _actionEntity() {
+    return this._config?.entity || this._series[0]?.entity;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-chart-card-editor");
+  }
+
+  static getStubConfig(hass) {
+    const power = Object.keys(hass.states)
+      .filter((id) => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "power")
+      .slice(0, 2);
+    return { series: power.map((entity) => ({ entity, fill: "gradient" })) };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    const prev = this._config;
+    this._config = { ...DEFAULTS, ...config };
+    if (!SPANS.includes(this._config.span)) this._config.span = DEFAULTS.span;
+    const key = (c) => JSON.stringify([c?.span, (c?.series || []).map((s) => s?.entity ?? s)]);
+    if (!prev || key(prev) !== key(this._config)) {
+      this._raw = null;
+      this._lastFetch = 0;
+      this._animDone = false;
+      this._fetch();
+    }
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    const changed = !old || this._series.some((s) => old.states[s.entity] !== hass.states[s.entity]);
+    if (changed && Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
+    if (!old) return this._render();
+    if (!changed) return;
+    this._renderLegend();
+    // Linienende mit dem aktuellen Wert höchstens einmal pro Minute nachziehen
+    if (Date.now() - this._lastLive > LIVE_MS) {
+      this._lastLive = Date.now();
+      this._renderChart();
+    }
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._fetch(), REFRESH_MS);
+    this._fetch();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  _onResize() {
+    this._renderChart();
+  }
+
+  getCardSize() {
+    return 2 + (this._config?.show_legend === false ? 0 : this._series.length * 0.5) + 3;
+  }
+
+  getGridOptions() {
+    return { columns: 6, rows: 5, min_columns: 4, min_rows: 3 };
+  }
+
+  /* ---------------- Zeitraum & Daten ---------------- */
+
+  get _range() {
+    const now = new Date();
+    const today = startOfDay(now);
+    switch (this._config.span) {
+      case "today+tomorrow": return { start: today, end: addDays(today, 2) };
+      case "yesterday+today": return { start: addDays(today, -1), end: addDays(today, 1) };
+      case "24h": return { start: new Date(now - 24 * 3600e3), end: now };
+      case "48h": return { start: new Date(now - 48 * 3600e3), end: now };
+      default: return { start: today, end: addDays(today, 1) };
+    }
+  }
+
+  async _fetch() {
+    const ids = this._series.map((s) => s.entity);
+    if (!this._hass || !this._config || this._fetching || !this.isConnected || !ids.length) return;
+    this._fetching = true;
+    this._lastFetch = Date.now();
+    const { start } = this._range;
+    const until = new Date(Math.min(Date.now(), this._range.end.getTime()));
+    try {
+      const raw = {};
+      // 1. Kurzzeit-Statistik (5-Minuten-Mittelwerte) – schnell und schon geglättet
+      try {
+        const stats = await this._hass.callWS({
+          type: "recorder/statistics_during_period",
+          start_time: start.toISOString(),
+          end_time: until.toISOString(),
+          statistic_ids: ids,
+          period: "5minute",
+          types: ["mean"],
+        });
+        for (const id of ids) {
+          const rows = (stats?.[id] || []).filter((r) => r.mean != null);
+          if (rows.length) raw[id] = rows.map((r) => ({ t: toMs(r.start) + 150e3, v: r.mean }));
+        }
+      } catch (e) {
+        /* Statistik nicht verfügbar – Verlauf verwenden */
+      }
+      // 2. Verlauf für alle Entitäten ohne Statistik
+      const missing = ids.filter((id) => !raw[id]);
+      if (missing.length) {
+        const hist = await this._hass.callWS({
+          type: "history/history_during_period",
+          start_time: start.toISOString(),
+          end_time: until.toISOString(),
+          entity_ids: missing,
+          minimal_response: true,
+          no_attributes: true,
+          significant_changes_only: false,
+        });
+        for (const id of missing) {
+          raw[id] = (hist?.[id] || [])
+            .map((h) => ({ t: (h.lu ?? h.lc ?? 0) * 1000 || toMs(h.last_updated), v: parseFloat(h.s ?? h.state) }))
+            .filter((p) => Number.isFinite(p.v) && Number.isFinite(p.t));
+        }
+      }
+      this._raw = raw;
+      this._error = null;
+    } catch (e) {
+      this._error = e?.message || String(e);
+    } finally {
+      this._fetching = false;
+      this._render();
+    }
+  }
+
+  /** Werte auf ein gemeinsames Zeitraster bringen (Mittelwert pro Abschnitt) */
+  _buckets(count) {
+    const { start, end } = this._range;
+    const t0 = start.getTime(), t1 = end.getTime();
+    const bw = (t1 - t0) / count;
+    const now = Date.now();
+    const last = Math.min(count, Math.ceil((now - t0) / bw));
+    const out = {};
+    for (const s of this._series) {
+      const pts = (this._raw?.[s.entity] || []).slice().sort((a, b) => a.t - b.t);
+      const vals = new Array(count).fill(null);
+      let j = 0, carry = null;
+      while (j < pts.length && pts[j].t < t0) carry = pts[j++].v;
+      for (let i = 0; i < last; i++) {
+        const be = t0 + (i + 1) * bw;
+        let sum = 0, n = 0;
+        while (j < pts.length && pts[j].t < be) {
+          sum += pts[j].v;
+          n++;
+          carry = pts[j++].v;
+        }
+        vals[i] = n ? sum / n : carry;
+      }
+      // Aktueller Zustand als letzter Punkt
+      const st = parseFloat(this._hass?.states[s.entity]?.state);
+      if (Number.isFinite(st) && last > 0) vals[last - 1] = st;
+      out[s.entity] = { vals, current: Number.isFinite(st) ? st : null };
+    }
+    return { out, t0, t1, bw, last, now };
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="legend"></div>
+      <div class="chart"><div class="plot"></div><div class="tooltip" hidden></div></div>`
+    );
+    const root = this.shadowRoot;
+    // Legende oberhalb oder unterhalb des Diagramms
+    const legend = root.querySelector(".legend");
+    const chartEl = root.querySelector(".chart");
+    const bottom = c.legend_position === "bottom";
+    if (bottom) chartEl.after(legend);
+    else chartEl.before(legend);
+    legend.classList.toggle("bottom", bottom);
+    this._applyCommon();
+    // Icon-Farbe: eigene Farbe oder die der ersten Serie
+    if (!c.color) {
+      root.querySelector("ha-card").style.setProperty("--moon-color", seriesColor(this._series[0]?.color, 0));
+    }
+    root.querySelector(".header").hidden = c.show_head === false;
+    root.querySelector(".subtitle").textContent = t.span?.[c.span] || "";
+    this._renderLegend();
+    this._renderChart();
+  }
+
+  _seriesName(s) {
+    if (s.name) return s.name;
+    const st = this._hass?.states[s.entity];
+    if (!st) return s.entity;
+    try {
+      const n = this._hass.formatEntityName?.(st, undefined);
+      if (n) return n;
+    } catch (e) {
+      /* ältere HA-Versionen */
+    }
+    return st.attributes.friendly_name || s.entity;
+  }
+
+  _readout(s) {
+    const st = this._hass?.states[s.entity];
+    if (!st) return "–";
+    const v = parseFloat(st.state);
+    if (s.decimals == null && this._config.decimals == null && this._hass.formatEntityState) {
+      try {
+        return this._hass.formatEntityState(st);
+      } catch (e) {
+        /* Fallback unten */
+      }
+    }
+    if (!Number.isFinite(v)) return st.state;
+    const unit = s.unit || st.attributes.unit_of_measurement || "";
+    return `${this._fmt(v, s.decimals ?? this._config.decimals ?? 0)}${unit ? ` ${unit}` : ""}`;
+  }
+
+  /** Nachkommastellen: Serie → Karte → Anzeigegenauigkeit der Entität → 0 */
+  _dec(s) {
+    return s.decimals ?? this._config.decimals ?? this._hass?.entities?.[s.entity]?.display_precision ?? 0;
+  }
+
+  _valueText(s, v) {
+    if (v == null) return "–";
+    const unit = this._unitOf(s);
+    return `${this._fmt(v, this._dec(s))}${unit ? ` ${unit}` : ""}`;
+  }
+
+  get _tooltipEnabled() {
+    return this._config?.show_tooltip !== false || this._config?.hover_readouts !== false;
+  }
+
+  /** Legende zeigt beim Überfahren die Werte des Zeitpunkts */
+  get _legendReadouts() {
+    const c = this._config;
+    return c.hover_readouts !== false && c.show_legend !== false && this._series.length > 0;
+  }
+
+  _onHover(i) {
+    // Tooltip aus, Werte in der Legende: Tooltip zeigt nur die Uhrzeit
+    if (this._config.show_tooltip === false && this._legendReadouts) this._showTooltip(i, true);
+    else super._onHover(i);
+    if (this._legendReadouts) this._renderLegend(i);
+  }
+
+  _onHoverEnd() {
+    const was = this._hoverIndex != null;
+    super._onHoverEnd();
+    if (was) this._renderLegend();
+  }
+
+  _renderLegend(hover = null) {
+    const el = this.shadowRoot.querySelector(".legend");
+    if (!el || !this._config) return;
+    const c = this._config;
+    const hovering = hover != null && this._bk;
+    el.hidden = c.show_legend === false || !this._series.length;
+    if (el.hidden) return;
+    el.innerHTML = this._series
+      .map(
+        (s, i) => `
+        <div class="legend-row">
+          <span class="swatch" style="--c:${seriesColor(s.color, i)}"></span>
+          <span class="legend-name">${this._seriesName(s)}</span>
+          ${
+            hovering
+              ? `<span class="legend-value hover">${this._valueText(s, this._bk.out[s.entity]?.vals[hover])}</span>`
+              : c.readouts !== false
+                ? `<span class="legend-value">${this._readout(s)}</span>`
+                : ""
+          }
+        </div>`
+      )
+      .join("");
+  }
+
+  _unitOf(s) {
+    return s.unit || this._hass?.states[s.entity]?.attributes?.unit_of_measurement || "";
+  }
+
+  _showTooltip(i, timeOnly = false) {
+    const b = this._bk;
+    const geo = this._geo;
+    if (!b || !geo) return this._hideTooltip();
+    const time = new Date(b.t0 + (i + 0.5) * b.bw);
+    const multiDay = b.t1 - b.t0 > 26 * 3600e3;
+    const label = time.toLocaleString(this._locale, {
+      ...(multiDay ? { weekday: "short" } : {}),
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    let rows = "", topV = -Infinity;
+    if (!timeOnly) this._series.forEach((s, k) => {
+      const v = b.out[s.entity]?.vals[i];
+      if (v == null) return;
+      topV = Math.max(topV, v);
+      const unit = this._unitOf(s);
+      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${this._seriesName(s)}: <b>${this._valueText(s, v)}</b></div>`;
+    });
+    // Ohne Werte (Zukunft): nur Uhrzeit und gestrichelte Linie
+    this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), rows ? geo.y(topV) : geo.top);
+    // Nur Uhrzeit: auf der X-Achse statt über der Linie, Achsenbeschriftung ausblenden
+    const root = this.shadowRoot;
+    const tt = root.querySelector(".tooltip");
+    const svgEl = root.querySelector(".plot svg");
+    tt.classList.toggle("axis", timeOnly);
+    svgEl?.classList.toggle("axis-hover", timeOnly);
+    if (timeOnly && svgEl) {
+      const cr = root.querySelector(".chart").getBoundingClientRect();
+      const sr = svgEl.getBoundingClientRect();
+      tt.style.top = `${sr.top - cr.top + geo.axisY}px`;
+    }
+  }
+
+  _hideTooltip() {
+    super._hideTooltip();
+    this.shadowRoot.querySelector(".plot svg")?.classList.remove("axis-hover");
+  }
+
+  _renderChart() {
+    const el = this.shadowRoot.querySelector(".plot");
+    if (!el || !this._config) return;
+    this._onHoverEnd();
+    const t = this._t;
+    const c = this._config;
+    if (!this._series.length) return void (el.innerHTML = `<div class="msg">${t.no_series}</div>`);
+    if (this._error) return void (el.innerHTML = `<div class="msg err">${this._error}</div>`);
+    if (!this._raw) return void (el.innerHTML = `<div class="msg">${t.loading}</div>`);
+
+    const W = Math.max(200, (this._width || 360) - 24);
+    const showAxis = c.show_axis !== false;
+    const padT = 8, padB = showAxis ? 26 : 6, padL = 4, padR = 6;
+    // Im Raster mit fester Höhe füllt das Diagramm den freien Platz, sonst die eingestellte Höhe
+    const defPlot = Math.max(60, Number(c.chart_height) || DEFAULTS.chart_height);
+    const plotH = Math.max(50, this._chartHeight(defPlot + padT + padB, 50 + padT + padB) - padT - padB);
+    const H = plotH + padT + padB;
+    const plotW = W - padL - padR;
+    const count = Math.max(48, Math.min(288, Math.round(plotW / 3)));
+    const b = this._buckets(count);
+    this._bk = b;
+    const all = Object.values(b.out).flatMap((o) => o.vals.filter((v) => v != null));
+    if (!all.length) return void (el.innerHTML = `<div class="msg">${t.no_data}</div>`);
+
+    const minV = Math.min(0, ...all);
+    const maxV = Math.max(...all);
+    const span = maxV - minV || 1;
+    const yMin = minV, yMax = maxV + span * 0.08;
+    const yb = padT + plotH;
+    const y = (v) => yb - ((v - yMin) / (yMax - yMin)) * plotH;
+    const cx = (i) => padL + (i + 0.5) * (plotW / count);
+    this._geo = { cx, y, top: padT, axisY: showAxis ? H - 10 : padT + plotH };
+    const y0 = y(Math.max(yMin, 0));
+    const anim = this._animClass();
+
+    let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"><defs>`;
+    this._series.forEach((s, k) => {
+      const col = seriesColor(s.color, k);
+      svg += `<linearGradient id="g${k}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:${col};stop-opacity:.35"/>
+        <stop offset="1" style="stop-color:${col};stop-opacity:.02"/></linearGradient>`;
+    });
+    svg += `</defs>`;
+    if (showAxis) svg += `<line class="baseline" x1="${padL}" x2="${W - padR}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}"/>`;
+
+    // Flächen zuerst, dann Linien (spätere Serien liegen oben)
+    const shapes = this._series.map((s, k) => {
+      const vals = b.out[s.entity].vals;
+      const pts = [];
+      vals.forEach((v, i) => v != null && pts.push([cx(i), y(v)]));
+      if (!pts.length) return null;
+      const d = c.chart === "step" ? linePath(pts, true) : c.chart === "line" ? linePath(pts, false) : monotonePath(pts);
+      return { s, k, pts, d, col: seriesColor(s.color, k) };
+    }).filter(Boolean);
+
+    for (const sh of shapes) {
+      const fill = sh.s.fill ?? "gradient";
+      if (fill === "none" || sh.pts.length < 2) continue;
+      const first = sh.pts[0], last = sh.pts[sh.pts.length - 1];
+      const area = `${sh.d} L${last[0].toFixed(1)},${y0.toFixed(1)} L${first[0].toFixed(1)},${y0.toFixed(1)} Z`;
+      const style = fill === "solid" ? `fill:${sh.col};fill-opacity:.25` : `fill:url(#g${sh.k})`;
+      svg += `<path class="area" d="${area}" style="${style}"/>`;
+    }
+    for (const sh of shapes) {
+      const sw = Math.max(0.5, Math.min(8, Number(sh.s.stroke_width) || 2));
+      svg += `<path class="line draw" pathLength="1" d="${sh.d}" style="stroke:${sh.col};stroke-width:${sw}"/>`;
+      const last = sh.pts[sh.pts.length - 1];
+      // Endpunkt = aktueller Wert
+      svg += `<circle class="end-dot fade" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="${(2.5 + sw / 2).toFixed(1)}" style="--i:20;stroke:${sh.col};stroke-width:${Math.max(2, sw)}"/>`;
+    }
+
+    // Aktueller Zeitpunkt als gestrichelte Linie (nur wenn „jetzt“ nicht am Rand liegt)
+    const nowFrac = (b.now - b.t0) / (b.t1 - b.t0);
+    if (nowFrac > 0.01 && nowFrac < 0.99) {
+      const xn = (padL + nowFrac * plotW).toFixed(1);
+      svg += `<line class="now-line fade" style="--i:20" x1="${xn}" x2="${xn}" y1="${padT}" y2="${yb}"/>`;
+    }
+
+    // Hover: Linie und Punkte pro Abschnitt (über den ganzen Zeitraum)
+    for (let i = 0; i < count; i++) {
+      svg += `<g class="bar-g" data-i="${i}"><line class="hover-line" x1="${cx(i).toFixed(1)}" x2="${cx(i).toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
+      for (const sh of shapes) {
+        const v = b.out[sh.s.entity].vals[i];
+        if (v != null) svg += `<circle class="hover-dot" cx="${cx(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${(4.5 + Math.max(0.5, Math.min(8, Number(sh.s.stroke_width) || 2)) / 2).toFixed(1)}" style="fill:${sh.col}"/>`;
+      }
+      svg += `</g>`;
+    }
+
+    if (showAxis) {
+      for (const tk of this._ticks(b.t0, b.t1)) {
+        const x = padL + ((tk - b.t0) / (b.t1 - b.t0)) * plotW;
+        const anchor = tk === b.t0 ? "start" : tk === b.t1 ? "end" : "middle";
+        svg += `<text class="xtick" x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${anchor}">${this._tickLabel(tk)}</text>`;
+      }
+    }
+    const cw = plotW / count;
+    for (let i = 0; i < count; i++) {
+      svg += `<rect class="hit" data-i="${i}" x="${(padL + i * cw).toFixed(1)}" y="${padT}" width="${(cw + 0.5).toFixed(1)}" height="${plotH}"/>`;
+    }
+    svg += `</svg>`;
+    el.innerHTML = svg;
+  }
+
+  _ticks(t0, t1) {
+    const hours = (t1 - t0) / 3600e3;
+    const stepH = hours <= 26 ? 12 : 24;
+    const aligned = new Date(t0).getHours() === 0 && new Date(t0).getMinutes() === 0;
+    if (aligned) {
+      // Tagesbereiche: Anfang, Mitte(n), Ende – z.B. „Di 00:00 · 12:00 · Mi 00:00“
+      const step = hours <= 26 ? hours / 2 : hours / 4;
+      const out = [];
+      for (let k = 0; k * step <= hours + 1e-6; k++) out.push(t0 + k * step * 3600e3);
+      out[out.length - 1] = t1;
+      return out;
+    }
+    // Rollende Bereiche: runde Uhrzeiten (alle 6 bzw. 12 Stunden), nicht zu nah am Rand
+    const step = (stepH / 2) * 3600e3;
+    const first = new Date(t0);
+    first.setMinutes(0, 0, 0);
+    first.setHours(Math.ceil((first.getHours() + 1e-9) / (stepH / 2)) * (stepH / 2));
+    const out = [];
+    for (let t = first.getTime(); t < t1; t += step) {
+      if (t - t0 > 0.06 * (t1 - t0) && t1 - t > 0.06 * (t1 - t0)) out.push(t);
+    }
+    return out;
+  }
+
+  _tickLabel(t) {
+    const d = new Date(t);
+    const time = d.toLocaleTimeString(this._locale, { hour: "2-digit", minute: "2-digit" });
+    return d.getHours() === 0 && d.getMinutes() === 0
+      ? `${d.toLocaleDateString(this._locale, { weekday: "short" })} ${time}`
+      : time;
+  }
+}
+
+const STYLE = `
+  .legend { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .legend[hidden] { display: none; }
+  .legend.bottom { margin-top: 12px; }
+  .xtick { transition: opacity .15s; }
+  svg.axis-hover .xtick { opacity: 0; }
+  .tooltip.axis {
+    transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 10px;
+    font-size: 11px; line-height: 1.4; box-shadow: none;
+  }
+  .tooltip.axis .tt-date { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
+  .legend-row {
+    display: flex; align-items: center; gap: 10px; min-width: 0;
+    font-size: var(--ha-font-size-m, 14px); line-height: 1.4; color: var(--primary-text-color);
+  }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; background: var(--c); }
+  .legend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-value { flex: none; font-weight: var(--ha-font-weight-medium, 500); white-space: nowrap; }
+  .legend-value.hover { color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+  .chart { margin-top: 16px; min-height: 100px; }
+  .now-line { stroke: var(--secondary-text-color); stroke-width: 1; stroke-dasharray: 4 3; opacity: .55; }
+  .baseline { stroke: var(--divider-color, rgba(0,0,0,.12)); stroke-width: 1; }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .end-dot { fill: var(--card-background-color, #fff); stroke-width: 2.5; }
+  .hover-dot { opacity: 0; stroke: var(--card-background-color, #fff); stroke-width: 2; }
+  .bar-g.active .hover-dot { opacity: 1; }
+  .tt-dot { background: var(--c); border: none; }
+`;
+
+/* ---------------- Editor ---------------- */
+
+const COLOR_OPTIONS = [
+  { value: "solar", label: "Solar (Energie-Dashboard)" },
+  { value: "home", label: "Haus" },
+  { value: "grid", label: "Netzbezug" },
+  { value: "grid_return", label: "Netzeinspeisung" },
+  { value: "battery", label: "Batterie (Entladen)" },
+  { value: "battery_in", label: "Batterie (Laden)" },
+  { value: "gas", label: "Gas" },
+  { value: "water", label: "Wasser" },
+  ...["primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue",
+    "cyan", "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange",
+    "brown", "grey", "blue-grey"].map((c) => ({ value: c, label: c })),
+];
+
+const FILL_OPTIONS = [
+  { value: "gradient", label: "Verlauf" },
+  { value: "solid", label: "Flächig" },
+  { value: "none", label: "Keine" },
+];
+
+class HaMoonChartCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      series: {
+        title: "Serien",
+        subTitle: "Serie bearbeiten",
+        addLabel: "Entität hinzufügen",
+        domain: "sensor",
+        newItem: (entity) => ({ entity, fill: "gradient" }),
+        swatch: (item, i) => seriesColor(item.color, i),
+        itemDefaults: { fill: "gradient", stroke_width: 2 },
+        labels: {
+          entity: "Entität",
+          name: "Name (leer = Name der Entität)",
+          color: "Farbe",
+          fill: "Füllung",
+          stroke_width: "Linienstärke (px)",
+          unit: "Einheit (optional)",
+          decimals: "Nachkommastellen (leer = HA-Format)",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+          { name: "name", selector: { text: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "color", selector: { select: { mode: "dropdown", custom_value: true, options: COLOR_OPTIONS } } },
+              { name: "fill", selector: { select: { mode: "dropdown", options: FILL_OPTIONS } } },
+            ],
+          },
+          { name: "stroke_width", selector: { number: { min: 0.5, max: 8, step: 0.5, mode: "slider", unit_of_measurement: "px" } } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "unit", selector: { text: {} } },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  get _defaults() {
+    return { ...DEFAULTS, animate: true };
+  }
+
+  get _labels() {
+    return {
+      series: "Serien",
+      span: "Zeitraum",
+      chart: "Diagrammart",
+      chart_height: "Diagrammhöhe (px)",
+      show_head: "Kopfzeile anzeigen",
+      show_legend: "Legende anzeigen",
+      legend_position: "Position der Legende",
+      readouts: "Aktuelle Werte in der Legende",
+      show_axis: "Zeitachse anzeigen",
+      hover_readouts: "Werte beim Überfahren in der Legende",
+      entity: "Entität für Detailansicht (optional)",
+    };
+  }
+
+  get _helpers() {
+    return {
+      decimals: "Leer = Format der Entität aus Home Assistant",
+    };
+  }
+
+  _schema() {
+    return [
+      { name: "title", selector: { text: {} } },
+      { type: "moon_list", name: "series" },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          {
+            name: "span",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "today", label: "Heute" },
+                  { value: "today+tomorrow", label: "Heute und morgen" },
+                  { value: "yesterday+today", label: "Gestern und heute" },
+                  { value: "24h", label: "Letzte 24 Stunden" },
+                  { value: "48h", label: "Letzte 48 Stunden" },
+                ],
+              },
+            },
+          },
+          {
+            name: "chart",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "classic", label: "Geglättet" },
+                  { value: "line", label: "Linie" },
+                  { value: "step", label: "Stufen" },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: {} } },
+              { name: "show_head", selector: { boolean: {} } },
+              { name: "show_legend", selector: { boolean: {} } },
+              { name: "readouts", selector: { boolean: {} } },
+              {
+                name: "legend_position",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "top", label: "Oberhalb des Diagramms" },
+                      { value: "bottom", label: "Unterhalb des Diagramms" },
+                    ],
+                  },
+                },
+              },
+              { name: "show_axis", selector: { boolean: {} } },
+              { name: "animate", selector: { boolean: {} } },
+              { name: "show_tooltip", selector: { boolean: {} } },
+              { name: "hover_readouts", selector: { boolean: {} } },
+              { name: "chart_height", selector: { number: { min: 60, max: 400, step: 10, mode: "box" } } },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Interaktionen",
+        icon: "mdi:gesture-tap",
+        schema: [
+          { name: "entity", selector: { entity: {} } },
+          ...interactionsSchema().schema,
+        ],
+      },
+    ];
+  }
+}
+
+customElements.define("ha-moon-chart-card", HaMoonChartCard);
+customElements.define("ha-moon-chart-card-editor", HaMoonChartCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-chart-card",
+  name: "Moon Chart (Verlauf)",
+  description: "Verlauf mehrerer Sensoren als Linien mit Legende und aktuellen Werten",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-CHART-CARD %c v${VERSION} `, "background:#7e6a9e;color:#fff", "");
+}
+
+/* ======== ha-moon-consumption-card ======== */
+{
+/**
+ * HA Moon Consumption Card
+ * Heutiger Hausverbrauch pro Stunde, aufgeteilt nach Herkunft (Solar, Batterie, Netz),
+ * berechnet aus den Quellen des Energie-Dashboards – mit Vergleich zu gestern.
+ *
+ * type: custom:ha-moon-consumption-card
+ * entity: sensor.hausverbrauch_energie   # optional – sonst aus dem Energie-Dashboard berechnet
+ */
+
+
+const DEFAULTS = {
+  icon: "",
+  color: "purple",
+  bar_opacity: 0.85,
+  decimals: 2,
+  show_sources: true,
+  show_yesterday: true,
+  show_badge: true,
+  show_summary: true,
+  show_tooltip: true,
+  hover_readouts: true,
+};
+
+// Herkunft des Verbrauchs: Farben wie im Energie-Dashboard
+const SOURCES = {
+  solar: "var(--energy-solar-color, #ff9800)",
+  battery: "var(--energy-battery-out-color, #4db6ac)",
+  grid: "var(--energy-grid-consumption-color, #488fc2)",
+};
+
+const STRINGS = {
+  de: {
+    default_title: "Hausverbrauch",
+    today: "Heute",
+    vs_yesterday: "ggü. gestern",
+    so_far: "Heute bisher",
+    autarky: "Autarkie",
+    yesterday: "Gestern",
+    consumption: "Verbrauch",
+    solar: "Aus Solar",
+    battery: "Aus Batterie",
+    grid: "Aus Netz",
+    peak: "Spitze",
+    peak_time: "Spitze um",
+    no_entity: "Keine Verbrauchsdaten gefunden – bitte Entität wählen oder das Energie-Dashboard einrichten",
+    no_data: "Keine Statistikdaten vorhanden",
+    loading: "Lade Daten …",
+  },
+  en: {
+    default_title: "Home consumption",
+    today: "Today",
+    vs_yesterday: "vs. yesterday",
+    so_far: "Today so far",
+    autarky: "Self-sufficiency",
+    yesterday: "Yesterday",
+    consumption: "Consumption",
+    solar: "From solar",
+    battery: "From battery",
+    grid: "From grid",
+    peak: "Peak",
+    peak_time: "Peak at",
+    no_entity: "No consumption data found – select an entity or set up the energy dashboard",
+    no_data: "No statistics available",
+    loading: "Loading …",
+  },
+};
+
+const REFRESH_MS = 5 * 60 * 1000;
+const PREFS_MS = 30 * 60 * 1000;
+const pad = (x) => String(x).padStart(2, "0");
+
+class HaMoonConsumptionCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._data = null;
+    this._error = null;
+    this._lastFetch = 0;
+    this._prefsAt = 0;
+    this._fetching = false;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _fallbackIcon() {
+    return ICONS.home;
+  }
+  /** Detailansicht: eigene Entität, sonst Netzbezug aus dem Energie-Dashboard */
+  get _actionEntity() {
+    return this._config?.entity || this._sources?.grid_in[0] || this._sources?.solar[0];
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-consumption-card-editor");
+  }
+
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    const prev = this._config;
+    this._config = { ...DEFAULTS, ...config };
+    if (!prev || prev.entity !== this._config.entity || prev.show_yesterday !== this._config.show_yesterday) {
+      this._data = null;
+      this._lastFetch = 0;
+      this._animDone = false;
+      this._fetch();
+    }
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    const ent = this._config?.entity;
+    const changed = !old || (ent && old.states[ent] !== hass.states[ent]);
+    if (changed && Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
+    if (!old) this._render();
+    else if (changed) this._renderHeader();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._fetch(), REFRESH_MS);
+    this._fetch();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  _onResize() {
+    this._renderChart();
+  }
+
+  getCardSize() {
+    return this._config?.show_summary === false ? 5 : 6;
+  }
+
+  getGridOptions() {
+    const summary = this._config?.show_summary !== false;
+    return { columns: 6, rows: summary ? 6 : 5, min_columns: 4, min_rows: 4 };
+  }
+
+  /* ---------------- Daten ---------------- */
+
+  /** Energiezähler aus dem Energie-Dashboard (Netz, Solar, Batterie) */
+  async _loadPrefs() {
+    if (this._prefs !== undefined && Date.now() - this._prefsAt < PREFS_MS) return;
+    this._prefsAt = Date.now();
+    try {
+      this._prefs = await this._hass.callWS({ type: "energy/get_prefs" });
+    } catch (e) {
+      this._prefs = null; // Energie-Dashboard nicht eingerichtet
+    }
+    const src = { grid_in: [], grid_out: [], solar: [], bat_out: [], bat_in: [] };
+    const add = (key, id) => id && !src[key].includes(id) && src[key].push(id);
+    for (const s of this._prefs?.energy_sources || []) {
+      if (s.type === "grid") {
+        for (const f of s.flow_from || []) add("grid_in", f.stat_energy_from);
+        for (const f of s.flow_to || []) add("grid_out", f.stat_energy_to);
+        add("grid_in", s.stat_energy_from);
+        add("grid_out", s.stat_energy_to);
+      } else if (s.type === "solar") {
+        add("solar", s.stat_energy_from);
+      } else if (s.type === "battery") {
+        add("bat_out", s.stat_energy_from);
+        add("bat_in", s.stat_energy_to);
+      }
+    }
+    this._sources = src;
+  }
+
+  /** Modus: eigene Entität oder Berechnung aus dem Energie-Dashboard */
+  get _mode() {
+    if (this._config?.entity) return "entity";
+    const s = this._sources;
+    if (s && (s.grid_in.length || s.solar.length || s.bat_out.length)) return "energy";
+    return null;
+  }
+
+  async _loadStats(ids, start, end, period) {
+    const res = await this._hass.callWS({
+      type: "recorder/statistics_during_period",
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      statistic_ids: ids,
+      period,
+      types: ["change"],
+      units: { energy: "kWh" },
+    });
+    const out = {};
+    for (const id of ids) {
+      const m = new Map();
+      for (const r of res?.[id] || []) m.set(toMs(r.start), Math.max(0, r.change || 0));
+      out[id] = m;
+    }
+    return out;
+  }
+
+  /** Verbrauch pro Zeitabschnitt und Herkunft, summiert auf Stunden */
+  _hourly(stats) {
+    const home = new Array(24).fill(0);
+    const parts = { solar: new Array(24).fill(0), battery: new Array(24).fill(0), grid: new Array(24).fill(0) };
+    const times = new Set();
+    for (const m of Object.values(stats)) for (const t of m.keys()) times.add(t);
+    const sum = (ids, t) => ids.reduce((acc, id) => acc + (stats[id]?.get(t) || 0), 0);
+    for (const t of times) {
+      const h = new Date(t).getHours();
+      if (this._mode === "entity") {
+        home[h] += sum([this._config.entity], t);
+        continue;
+      }
+      const s = this._sources;
+      const gi = sum(s.grid_in, t), go = sum(s.grid_out, t), so = sum(s.solar, t);
+      const bo = sum(s.bat_out, t), bi = sum(s.bat_in, t);
+      // Hausverbrauch = Bezug + Solar − Einspeisung + Entladung − Ladung
+      const total = Math.max(0, gi + so - go + bo - bi);
+      const fromSolar = Math.min(total, Math.max(0, so - go - bi));
+      const fromBattery = Math.min(total - fromSolar, bo);
+      home[h] += total;
+      parts.solar[h] += fromSolar;
+      parts.battery[h] += fromBattery;
+      parts.grid[h] += total - fromSolar - fromBattery;
+    }
+    return { home, parts, count: times.size };
+  }
+
+  async _fetch() {
+    if (!this._hass || !this._config || this._fetching || !this.isConnected) return;
+    this._fetching = true;
+    this._lastFetch = Date.now();
+    try {
+      await this._loadPrefs();
+      const mode = this._mode;
+      if (!mode) {
+        this._data = null;
+        this._error = null;
+        return;
+      }
+      const s = this._sources;
+      const ids =
+        mode === "entity"
+          ? [this._config.entity]
+          : [...new Set([...s.grid_in, ...s.grid_out, ...s.solar, ...s.bat_out, ...s.bat_in])];
+      const start = startOfDay(new Date());
+      const end = addDays(start, 1);
+      let today = this._hourly(await this._loadStats(ids, start, end, "5minute"));
+      if (!today.count) today = this._hourly(await this._loadStats(ids, start, end, "hour"));
+
+      let yesterday = null;
+      if (this._config.show_yesterday !== false) {
+        try {
+          const y = this._hourly(await this._loadStats(ids, addDays(start, -1), start, "hour"));
+          if (y.count) yesterday = y.home;
+        } catch (e) {
+          yesterday = null;
+        }
+      }
+      const hasSplit = mode === "energy";
+      this._data = {
+        actual: today.home,
+        parts: hasSplit ? today.parts : null,
+        yesterday,
+        hasData: today.count > 0,
+        hasSolar: hasSplit && s.solar.length > 0,
+        hasBattery: hasSplit && s.bat_out.length > 0,
+      };
+      this._error = null;
+    } catch (e) {
+      this._error = e?.message || String(e);
+    } finally {
+      this._fetching = false;
+      this._render();
+    }
+  }
+
+  /** Autarkie: Anteil des Verbrauchs, der nicht aus dem Netz kommt */
+  get _showAutarky() {
+    const d = this._data;
+    return !!(d?.parts && (d.hasSolar || d.hasBattery));
+  }
+
+  _autarky(total, grid) {
+    return total > 0.0005 ? Math.max(0, Math.min(100, (1 - grid / total) * 100)) : null;
+  }
+
+  /** Kennzahlen des Tages */
+  get _stats() {
+    const d = this._data;
+    if (!d) return null;
+    const now = new Date();
+    const curH = now.getHours();
+    const sum = (arr) => arr.reduce((acc, v) => acc + v, 0);
+    const total = sum(d.actual);
+    let peak = 0, peakH = null;
+    d.actual.forEach((v, h) => {
+      if (v > peak) (peak = v), (peakH = h);
+    });
+    const parts = d.parts ? { solar: sum(d.parts.solar), battery: sum(d.parts.battery), grid: sum(d.parts.grid) } : null;
+    let yesterdayTotal = null, deviation = null;
+    if (d.yesterday) {
+      yesterdayTotal = sum(d.yesterday);
+      const soFar = sum(d.yesterday.slice(0, curH)) + d.yesterday[curH] * (now.getMinutes() / 60);
+      if (soFar > 0.05) deviation = (total / soFar - 1) * 100;
+    }
+    const autarky = parts ? this._autarky(total, parts.grid) : null;
+    return { total, peak, peakH, parts, yesterdayTotal, deviation, autarky, curH };
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="values">
+        <div class="val-block">
+          <div class="stat-label today-label"></div>
+          <div class="kpi-value today-value"></div>
+        </div>
+        <div class="val-block right side-block">
+          <div class="stat-label side-label"></div>
+          <div class="kpi-value side-value"></div>
+        </div>
+      </div>
+      <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
+      <div class="footer stacked">
+        ${statHtml("s1", false)}<div class="divider"></div>${statHtml("s2", false)}<div class="divider"></div>${statHtml("s3", false)}
+      </div>`
+    );
+    const root = this.shadowRoot;
+    root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));
+    this._applyCommon();
+
+    const s = this._stats;
+    const showBadge = c.show_badge !== false && s?.deviation != null;
+    root.querySelector(".subtitle").textContent = showBadge ? `${t.today} · ${t.vs_yesterday}` : t.today;
+    this._renderValues();
+
+    // Abweichung zu gestern (bis zur gleichen Uhrzeit)
+    const end = root.querySelector(".header-end");
+    if (showBadge) {
+      const v = Math.round(s.deviation);
+      const sign = v > 0 ? "+" : v < 0 ? "−" : "±";
+      end.innerHTML = `<span class="badge">${sign}${this._fmt(Math.abs(v), 0)} %</span>`;
+    } else {
+      end.innerHTML = "";
+    }
+
+    // Zusammenfassung: Herkunft des Verbrauchs, ohne Aufteilung Spitze und gestern
+    const kwh = (v) => `${v == null ? "–" : this._fmt(v)} <span class="unit">kWh</span>`;
+    const d = this._data;
+    let slots;
+    if (d?.parts) {
+      slots = [
+        [t.solar, kwh(s.parts.solar)],
+        [t.grid, kwh(s.parts.grid)],
+        d.hasBattery
+          ? [t.battery, kwh(s.parts.battery)]
+          : [t.peak_time, s.peakH != null ? `${pad(s.peakH)}:00` : "–"],
+      ];
+    } else {
+      slots = [
+        [t.peak, kwh(s?.peakH != null ? s.peak : null)],
+        [t.peak_time, s?.peakH != null ? `${pad(s.peakH)}:00` : "–"],
+        [t.yesterday, kwh(s?.yesterdayTotal)],
+      ];
+    }
+    slots.forEach(([label, value], i) => {
+      root.querySelector(`.s${i + 1}-label`).textContent = label;
+      root.querySelector(`.s${i + 1}-value`).innerHTML = value;
+    });
+    this._renderChart();
+  }
+
+  /** „Heute bisher“ / Autarkie bzw. gestern – beim Überfahren: Uhrzeit und Werte der Stunde */
+  _renderValues(h = null) {
+    const root = this.shadowRoot;
+    const t = this._t;
+    const s = this._stats;
+    const d = this._data;
+    const unit = `<span class="unit">kWh</span>`;
+    const todayLabel = root.querySelector(".today-label");
+    if (!todayLabel) return;
+    const todayValue = root.querySelector(".today-value");
+    const sideBlock = root.querySelector(".side-block");
+    const sideLabel = root.querySelector(".side-label");
+    const sideValue = root.querySelector(".side-value");
+    const autarky = this._showAutarky;
+    sideBlock.hidden = !autarky && !d?.yesterday;
+    sideLabel.textContent = autarky ? t.autarky : t.yesterday;
+    const pct = (v) => (v == null ? `– <span class="unit">%</span>` : `${this._fmt(v, 0)} <span class="unit">%</span>`);
+
+    if (h != null && d) {
+      const past = h <= new Date().getHours();
+      todayLabel.textContent = `${pad(h)}:00 – ${pad(h + 1)}:00`;
+      todayValue.innerHTML = past ? `${this._fmt(d.actual[h])} ${unit}` : `– ${unit}`;
+      sideValue.innerHTML = autarky
+        ? pct(past ? this._autarky(d.actual[h], d.parts.grid[h]) : null)
+        : d.yesterday ? `${this._fmt(d.yesterday[h])} ${unit}` : "";
+      return;
+    }
+    todayLabel.textContent = t.so_far;
+    todayValue.innerHTML = s ? `${this._fmt(s.total)} ${unit}` : `– ${unit}`;
+    sideValue.innerHTML = autarky ? pct(s?.autarky) : s?.yesterdayTotal != null ? `${this._fmt(s.yesterdayTotal)} ${unit}` : "";
+  }
+
+  get _tooltipEnabled() {
+    return this._config?.show_tooltip !== false || this._config?.hover_readouts !== false;
+  }
+
+  _onHover(h) {
+    super._onHover(h);
+    if (this._config.hover_readouts !== false) this._renderValues(h);
+  }
+
+  _onHoverEnd() {
+    const was = this._hoverIndex != null;
+    super._onHoverEnd();
+    if (was) this._renderValues();
+  }
+
+  get _splitBars() {
+    return !!this._data?.parts && this._config.show_sources !== false;
+  }
+
+  _showTooltip(h) {
+    const d = this._data;
+    const geo = this._geo;
+    if (!d || !geo) return this._hideTooltip();
+    const t = this._t;
+    const row = (color, label, v, ghost = false) =>
+      `<div class="tt-row"><span class="tt-dot${ghost ? " ghost" : ""}"${color ? ` style="background:${color}"` : ""}></span>${label}: <b>${this._fmt(v)} kWh</b></div>`;
+    let rows = "";
+    const past = h <= new Date().getHours();
+    if (past) {
+      if (this._splitBars) {
+        if (d.hasSolar) rows += row(SOURCES.solar, t.solar, d.parts.solar[h]);
+        if (d.hasBattery) rows += row(SOURCES.battery, t.battery, d.parts.battery[h]);
+        rows += row(SOURCES.grid, t.grid, d.parts.grid[h]);
+        rows += `<div class="tt-row tt-sum">${t.consumption}: <b>${this._fmt(d.actual[h])} kWh</b></div>`;
+      } else {
+        rows += row("", t.consumption, d.actual[h]);
+      }
+    }
+    if (d.yesterday) rows += row("", t.yesterday, d.yesterday[h], true);
+    if (!rows) return this._hideTooltip();
+    this._placeTooltip(
+      `<div class="tt-date">${pad(h)}:00 – ${pad(h + 1)}:00</div>${rows}`,
+      h,
+      geo.cx(h),
+      geo.y(Math.max(past ? d.actual[h] : 0, d.yesterday?.[h] || 0))
+    );
+  }
+
+  _renderChart() {
+    const el = this.shadowRoot.querySelector(".plot");
+    if (!el || !this._config) return;
+    this._onHoverEnd();
+    const t = this._t;
+    if (this._error) return void (el.innerHTML = `<div class="msg err">${this._error}</div>`);
+    if (!this._mode) {
+      return void (el.innerHTML = `<div class="msg">${this._prefs === undefined ? t.loading : t.no_entity}</div>`);
+    }
+    if (!this._data) return void (el.innerHTML = `<div class="msg">${t.loading}</div>`);
+    if (!this._data.hasData && !this._data.yesterday)
+      return void (el.innerHTML = `<div class="msg">${t.no_data}</div>`);
+
+    const { actual, parts, yesterday } = this._data;
+    const split = this._splitBars;
+    const curH = new Date().getHours();
+    const W = Math.max(200, (this._width || 360) - 24);
+    const H = this._chartHeight(120, 80);
+    const padL = 14, padR = 14, padT = 4, padB = 24;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const slot = plotW / 24;
+    const barW = Math.max(3, Math.min(14, slot * 0.5));
+    const maxVal = Math.max(0.001, ...actual, ...(yesterday || []));
+    const yb = padT + plotH;
+    const y = (v) => yb - (v / maxVal) * plotH;
+    const cx = (h) => padL + slot * (h + 0.5);
+    this._geo = { cx, y };
+    const visible = (h) => (yesterday?.[h] || 0) > 0.001 || (h <= curH && actual[h] > 0.001);
+
+    // Stab mit runden Enden; aufgeteilt nach Herkunft (Solar unten, dann Batterie, dann Netz)
+    const geom = (h, v) => {
+      const hh = Math.max(barW, yb - y(v));
+      return { x: cx(h) - barW / 2, top: yb - hh, hh };
+    };
+    const pill = (h, v, cls) => {
+      const g = geom(h, v);
+      return `<rect class="${cls} grow" style="--i:${h}" x="${g.x.toFixed(1)}" y="${g.top.toFixed(1)}" width="${barW.toFixed(1)}" height="${g.hh.toFixed(1)}" rx="${(barW / 2).toFixed(1)}"/>`;
+    };
+    const stacked = (h) => {
+      const v = actual[h];
+      const g = geom(h, v);
+      let out = `<clipPath id="cp${h}"><rect x="${g.x.toFixed(1)}" y="${g.top.toFixed(1)}" width="${barW.toFixed(1)}" height="${g.hh.toFixed(1)}" rx="${(barW / 2).toFixed(1)}"/></clipPath>`;
+      out += `<g class="stack grow${h === curH ? " now" : ""}" style="--i:${h}" clip-path="url(#cp${h})">`;
+      let base = yb;
+      for (const key of ["solar", "battery", "grid"]) {
+        const segH = (parts[key][h] / v) * g.hh;
+        if (segH <= 0.05) continue;
+        out += `<rect class="seg" x="${g.x.toFixed(1)}" y="${(base - segH).toFixed(1)}" width="${barW.toFixed(1)}" height="${(segH + 0.3).toFixed(1)}" style="fill:${SOURCES[key]}"/>`;
+        base -= segH;
+      }
+      return out + `</g>`;
+    };
+
+    let svg = `<svg class="${this._animClass()}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
+    for (let h = 0; h < 24; h++) {
+      if (!visible(h)) continue;
+      svg += `<g class="bar-g" data-i="${h}">`;
+      svg += `<line class="hover-line" x1="${cx(h).toFixed(1)}" x2="${cx(h).toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
+      if ((yesterday?.[h] || 0) > 0.001) svg += pill(h, yesterday[h], "ghost");
+      if (h <= curH && actual[h] > 0.001) svg += split ? stacked(h) : pill(h, actual[h], `bar${h === curH ? " now" : ""}`);
+      svg += `</g>`;
+    }
+    for (const h of [0, 6, 12, 18, 24]) {
+      const anchor = h === 0 ? "start" : h === 24 ? "end" : "middle";
+      const x = h === 0 ? padL - 2 : h === 24 ? W - padR + 2 : padL + slot * h;
+      svg += `<text class="xtick" x="${x.toFixed(1)}" y="${H - 4}" text-anchor="${anchor}">${pad(h)}:00</text>`;
+    }
+    for (let h = 0; h < 24; h++) {
+      if (!visible(h)) continue;
+      svg += `<rect class="hit" data-i="${h}" x="${(padL + slot * h).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}"/>`;
+    }
+    svg += `</svg>`;
+    el.innerHTML = svg;
+  }
+}
+
+const STYLE = `
+  .header-end:empty { display: none; }
+  .badge {
+    flex: none; padding: 4px 12px; border-radius: var(--ha-border-radius-pill, 9999px);
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    color: var(--primary-text-color); white-space: nowrap;
+  }
+  .values {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    margin-top: 16px;
+  }
+  .val-block { min-width: 0; }
+  .val-block.right { text-align: right; }
+  .val-block[hidden] { display: none; }
+  .kpi-value {
+    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 1.2; color: var(--primary-text-color); white-space: nowrap;
+  }
+  .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
+  .chart { min-height: 120px; margin-top: 16px; }
+  .footer.stacked { align-items: stretch; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
+  .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
+  .ghost { fill: var(--secondary-text-color); fill-opacity: .16; }
+  .bar { fill: var(--moon-color); fill-opacity: var(--moon-opacity, .85); }
+  .bar.now { fill-opacity: calc(var(--moon-opacity, .85) * .7); }
+  .stack { opacity: var(--moon-opacity, .85); }
+  .stack.now { opacity: calc(var(--moon-opacity, .85) * .7); }
+  .bar-g:hover .ghost, .bar-g.active .ghost { fill-opacity: .26; }
+  .tt-dot { background: var(--moon-color); }
+  .tt-dot.ghost { background: color-mix(in srgb, var(--secondary-text-color) 30%, transparent); }
+  .tt-sum { padding-left: 14px; }
+`;
+
+/* ---------------- Editor ---------------- */
+
+class HaMoonConsumptionCardEditor extends MoonEditorBase {
+  get _defaults() {
+    return {
+      show_sources: DEFAULTS.show_sources,
+      show_yesterday: DEFAULTS.show_yesterday,
+      show_badge: DEFAULTS.show_badge,
+      show_summary: DEFAULTS.show_summary,
+      bar_opacity: DEFAULTS.bar_opacity,
+      decimals: DEFAULTS.decimals,
+      show_tooltip: true,
+      hover_readouts: true,
+      animate: true,
+    };
+  }
+
+  get _labels() {
+    return {
+      entity: "Verbrauchszähler (leer = aus Energie-Dashboard berechnet)",
+      bar_opacity: "Deckkraft der Balken",
+      show_sources: "Balken nach Herkunft einfärben (Solar, Batterie, Netz)",
+      show_yesterday: "Gestern zum Vergleich anzeigen",
+      show_badge: "Abweichung zu gestern anzeigen",
+      hover_readouts: "Stundenwerte beim Überfahren (statt „Heute bisher“)",
+    };
+  }
+
+  get _helpers() {
+    return {
+      entity:
+        "Ohne Entität wird der Verbrauch aus Netzbezug, Einspeisung, Solar und Batterie des Energie-Dashboards berechnet.",
+    };
+  }
+
+  _schema(config) {
+    const summary = config.show_summary !== false;
+    return [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "entity",
+        selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }, { domain: "sensor" }] } },
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "purple" } } },
+              { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+              { name: "show_sources", selector: { boolean: {} } },
+              { name: "animate", selector: { boolean: {} } },
+              { name: "show_tooltip", selector: { boolean: {} } },
+              { name: "hover_readouts", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Vergleich",
+        icon: "mdi:calendar-arrow-left",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "show_yesterday", selector: { boolean: {} } },
+              { name: "show_badge", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zusammenfassung",
+        icon: "mdi:sigma",
+        schema: [{ name: "show_summary", selector: { boolean: {} } }, ...(summary ? summaryColorSchema() : [])],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-consumption-card", HaMoonConsumptionCard);
+customElements.define("ha-moon-consumption-card-editor", HaMoonConsumptionCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-consumption-card",
+  name: "Moon Consumption (Hausverbrauch)",
+  description: "Heutiger Hausverbrauch pro Stunde nach Herkunft (Solar, Batterie, Netz) mit Vergleich zu gestern",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-CONSUMPTION-CARD %c v${VERSION} `, "background:#926bc7;color:#fff", "");
+}
+
+/* ======== ha-moon-flow-card ======== */
+{
+/**
+ * HA Moon Flow Card
+ * Aktueller Energiefluss zwischen Solar (eine oder mehrere Anlagen), Netz, Batterie und Haus –
+ * mit animiertem Fluss in Richtung Bezug/Einspeisung bzw. Laden/Entladen.
+ *
+ * type: custom:ha-moon-flow-card
+ * solar:                      # Leistungssensoren (W/kW), eine Zeile pro Anlage
+ *   - entity: sensor.pv1_power
+ *     name: Dach Süd
+ *   - entity: sensor.pv2_power
+ *     color: amber                      # optional: Farbe und Icon pro Anlage
+ *     icon: mdi:solar-panel-large
+ * grid_entity: sensor.grid_power        # positiv = Bezug, negativ = Einspeisung
+ * battery_entity: sensor.battery_power  # positiv = Entladen, negativ = Laden
+ * battery_soc_entity: sensor.battery_soc
+ * home_entity: sensor.house_power       # optional – sonst berechnet
+ * grid_color / grid_export_color / grid_icon, battery_color / battery_charge_color / battery_icon,
+ * home_color / home_icon                # optional: eigene Farben (HA-Farbe oder HEX) und Icons
+ */
+
+
+const DEFAULTS = {
+  icon: "",
+  color: "blue",
+  grid_invert: false,
+  battery_invert: false,
+  flow_animation: true,
+  show_badge: true,
+  show_status: true,
+  show_summary: true,
+  decimals: 1,
+};
+
+// Farben wie im Energie-Dashboard
+const COLORS = {
+  solar: "var(--energy-solar-color, #ff9800)",
+  grid: "var(--energy-grid-consumption-color, #488fc2)",
+  grid_return: "var(--energy-grid-return-color, #8353d1)",
+  battery: "var(--energy-battery-out-color, #4db6ac)",
+  battery_in: "var(--energy-battery-in-color, #f06292)",
+  home: "var(--energy-home-color, var(--purple-color, #926bc7))",
+};
+
+const STRINGS = {
+  de: {
+    default_title: "Energiefluss",
+    now: "Jetzt",
+    solar: "Solar",
+    grid: "Netz",
+    battery: "Batterie",
+    home: "Haus",
+    import: "Bezug",
+    export: "Einspeisung",
+    charging: "Lädt",
+    discharging: "Entlädt",
+    idle: "Ruhe",
+    autarky: "autark",
+    production_today: "Produktion",
+    import_today: "Bezug",
+    export_today: "Einspeisung",
+    status_solar: "Solar",
+    status_battery: "Batterie",
+    no_entities: "Keine Leistungssensoren – bitte im Editor Solar, Netz oder Batterie wählen",
+  },
+  en: {
+    default_title: "Energy flow",
+    now: "Now",
+    solar: "Solar",
+    grid: "Grid",
+    battery: "Battery",
+    home: "Home",
+    import: "Import",
+    export: "Export",
+    charging: "Charging",
+    discharging: "Discharging",
+    idle: "Idle",
+    autarky: "self-sufficient",
+    production_today: "Production",
+    import_today: "Import",
+    export_today: "Export",
+    status_solar: "Solar",
+    status_battery: "Battery",
+    no_entities: "No power sensors – select solar, grid or battery in the editor",
+  },
+};
+
+const REFRESH_MS = 5 * 60 * 1000;
+const PREFS_MS = 30 * 60 * 1000;
+const W = 360;
+const R = 30;
+const HUB_X = W / 2;
+
+/** Leistung in W (kW/MW werden umgerechnet) */
+function powerOf(hass, entity, invert = false) {
+  const st = entity && hass?.states[entity];
+  if (!st) return null;
+  let v = parseFloat(st.state);
+  if (!Number.isFinite(v)) return null;
+  const u = String(st.attributes?.unit_of_measurement || "W").toLowerCase();
+  if (u === "kw") v *= 1000;
+  else if (u === "mw") v *= 1e6;
+  return invert ? -v : v;
+}
+
+/** Animationsdauer: je mehr Leistung, desto schneller (in Stufen, damit die Animation ruhig bleibt) */
+function flowDuration(w) {
+  if (w < 300) return 3;
+  if (w < 1000) return 2.2;
+  if (w < 2500) return 1.6;
+  if (w < 5000) return 1.1;
+  return 0.8;
+}
+
+class HaMoonFlowCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._segKeys = {};
+    this._totals = null;
+    this._lastFetch = 0;
+    this._prefsAt = 0;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _fallbackIcon() {
+    return ICONS.bolt;
+  }
+  get _actionEntity() {
+    const n = this._nodes;
+    return this._config?.entity || n.home || n.grid || n.solar[0]?.entity;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-flow-card-editor");
+  }
+
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...DEFAULTS, ...config };
+    this._layoutKey = null;
+    this._render();
+    this._fetch();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!old) {
+      this._render();
+      this._fetch();
+      return;
+    }
+    const changed = this._usedEntities.some((e) => old.states[e] !== hass.states[e]);
+    if (changed) this._update();
+    if (Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._fetch(), REFRESH_MS);
+    this._fetch();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  _onResize() {
+    this._fitFlow();
+  }
+
+  /** Im Raster mit fester Höhe: Grafik so breit, dass sie in die verfügbare Höhe passt */
+  _fitFlow() {
+    const root = this.shadowRoot;
+    const el = root.querySelector(".flow");
+    const card = root.querySelector("ha-card");
+    if (!el || !card) return;
+    if (!this._fit || !this._L) {
+      el.style.maxWidth = "";
+      return;
+    }
+    let used = 0;
+    for (const ch of card.children) {
+      if (ch === el) continue;
+      const cs = getComputedStyle(ch);
+      if (cs.display === "none") continue;
+      used += ch.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+    }
+    const ccs = getComputedStyle(card);
+    const avail = card.clientHeight - parseFloat(ccs.paddingBottom) - parseFloat(ccs.paddingTop) - used - parseFloat(getComputedStyle(el).marginTop);
+    el.style.maxWidth = avail > 40 ? `${Math.floor((avail * W) / this._L.H)}px` : "";
+  }
+
+  getCardSize() {
+    return this._config?.show_summary === false ? 6 : 7;
+  }
+
+  getGridOptions() {
+    return { columns: 6, rows: this._config?.show_summary === false ? 6 : 7, min_columns: 4, min_rows: 5 };
+  }
+
+  /* ---------------- Daten ---------------- */
+
+  /** Energie-Dashboard: Energiezähler für die Tageswerte, Leistungssensoren (stat_rate) als Vorgabe */
+  async _loadPrefs() {
+    if (this._prefs !== undefined && Date.now() - this._prefsAt < PREFS_MS) return;
+    this._prefsAt = Date.now();
+    try {
+      this._prefs = await this._hass.callWS({ type: "energy/get_prefs" });
+    } catch (e) {
+      this._prefs = null;
+    }
+    const energy = { solar: [], grid_in: [], grid_out: [] };
+    const auto = { solar: [], grid: null, battery: null };
+    const rate = (s) => s.stat_rate || s.power?.[0]?.stat_rate || s.power_config?.stat_rate;
+    for (const s of this._prefs?.energy_sources || []) {
+      if (s.type === "solar") {
+        if (s.stat_energy_from) energy.solar.push(s.stat_energy_from);
+        if (rate(s)) auto.solar.push({ entity: rate(s) });
+      } else if (s.type === "grid") {
+        for (const f of s.flow_from || []) f.stat_energy_from && energy.grid_in.push(f.stat_energy_from);
+        for (const f of s.flow_to || []) f.stat_energy_to && energy.grid_out.push(f.stat_energy_to);
+        if (s.stat_energy_from) energy.grid_in.push(s.stat_energy_from);
+        if (s.stat_energy_to) energy.grid_out.push(s.stat_energy_to);
+        auto.grid = auto.grid || rate(s) || null;
+      } else if (s.type === "battery") {
+        auto.battery = auto.battery || rate(s) || null;
+      }
+    }
+    this._energy = energy;
+    this._auto = auto;
+  }
+
+  /** Tageswerte für die Zusammenfassung */
+  async _fetch() {
+    if (!this._hass || !this._config || this._fetching || !this.isConnected) return;
+    this._fetching = true;
+    this._lastFetch = Date.now();
+    try {
+      const hadAuto = JSON.stringify(this._auto || null);
+      await this._loadPrefs();
+      if (JSON.stringify(this._auto) !== hadAuto) this._layoutKey = null;
+      const e = this._energy;
+      const ids = [...new Set([...e.solar, ...e.grid_in, ...e.grid_out])];
+      if (this._config.show_summary !== false && ids.length) {
+        const start = startOfDay(new Date());
+        const res = await this._hass.callWS({
+          type: "recorder/statistics_during_period",
+          start_time: start.toISOString(),
+          end_time: addDays(start, 1).toISOString(),
+          statistic_ids: ids,
+          period: "hour",
+          types: ["change"],
+          units: { energy: "kWh" },
+        });
+        const sum = (list) =>
+          list.length ? list.reduce((acc, id) => acc + (res?.[id] || []).reduce((a, r) => a + Math.max(0, r.change || 0), 0), 0) : null;
+        this._totals = { solar: sum(e.solar), grid_in: sum(e.grid_in), grid_out: sum(e.grid_out) };
+      } else {
+        this._totals = null;
+      }
+    } catch (err) {
+      this._totals = null;
+    } finally {
+      this._fetching = false;
+      this._render();
+    }
+  }
+
+  /** Konfigurierte Knoten (eigene Angaben vor Energie-Dashboard) */
+  get _nodes() {
+    const c = this._config || {};
+    const a = this._auto || {};
+    const list = Array.isArray(c.solar) && c.solar.length ? c.solar : a.solar || [];
+    return {
+      solar: list.map((s) => (typeof s === "string" ? { entity: s } : s)).filter((s) => s && s.entity),
+      grid: c.grid_entity || a.grid || null,
+      gridExport: c.grid_export_entity || null,
+      battery: c.battery_entity || a.battery || null,
+      soc: c.battery_soc_entity || null,
+      home: c.home_entity || null,
+    };
+  }
+
+  get _usedEntities() {
+    const n = this._nodes;
+    return [...n.solar.map((s) => s.entity), n.grid, n.gridExport, n.battery, n.soc, n.home].filter(Boolean);
+  }
+
+  /** Aktuelle Leistungen in W */
+  get _values() {
+    const h = this._hass;
+    const c = this._config;
+    const n = this._nodes;
+    const solar = n.solar.map((s) => Math.max(0, powerOf(h, s.entity) || 0));
+    const solarTotal = solar.reduce((a, v) => a + v, 0);
+    let grid = null;
+    if (n.grid) {
+      grid = n.gridExport
+        ? (powerOf(h, n.grid) || 0) - (powerOf(h, n.gridExport) || 0)
+        : powerOf(h, n.grid, c.grid_invert);
+    }
+    const battery = n.battery ? powerOf(h, n.battery, c.battery_invert) : null;
+    const home = n.home
+      ? Math.max(0, powerOf(h, n.home) || 0)
+      : Math.max(0, solarTotal + (grid || 0) + (battery || 0));
+    const socSt = n.soc && h?.states[n.soc];
+    const soc = socSt ? parseFloat(socSt.state) : null;
+    return { solar, solarTotal, grid, battery, home, soc: Number.isFinite(soc) ? soc : null };
+  }
+
+  /** Farbe eines Knotens: eigene Angabe (HA-Farbe oder HEX) vor Energie-Dashboard-Farbe */
+  _color(kind, i = 0) {
+    const c = this._config;
+    const own =
+      kind === "solar" ? this._nodes.solar[i]?.color
+      : kind === "grid" ? c.grid_color
+      : kind === "grid_return" ? c.grid_export_color
+      : kind === "battery" ? c.battery_color
+      : kind === "battery_in" ? c.battery_charge_color
+      : kind === "home" ? c.home_color
+      : null;
+    return own ? cssColor(own) : COLORS[kind];
+  }
+
+  _fmtW(w) {
+    if (w == null) return "–";
+    const a = Math.abs(w);
+    return a >= 1000
+      ? `${this._fmt(a / 1000, a >= 10000 ? 1 : 2)} <span class="unit">kW</span>`
+      : `${this._fmt(a, 0)} <span class="unit">W</span>`;
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  /** Positionen im Koordinatensystem W × H */
+  _layout() {
+    const n = this._nodes;
+    const ns = n.solar.length;
+    const hasGrid = !!n.grid;
+    const hasBat = !!n.battery;
+    const solarY = ns ? R + 30 : 0;
+    const hubY = ns ? solarY + 104 : R + 10;
+    const batY = hubY + 104;
+    const H = (hasBat ? batY : hubY) + R + 34;
+    let xs;
+    if (ns <= 1) xs = [HUB_X];
+    else if (ns === 2) xs = [HUB_X - 55, HUB_X + 55];
+    else if (ns === 3) xs = [HUB_X - 95, HUB_X, HUB_X + 95];
+    else xs = Array.from({ length: ns }, (_, i) => R + 12 + (i * (W - 2 * (R + 12))) / (ns - 1));
+    const gridX = R + 14;
+    const homeX = W - R - 14;
+
+    const nodes = [];
+    const segs = [];
+    n.solar.forEach((s, i) => {
+      const x = xs[i];
+      nodes.push({ key: `solar${i}`, kind: "solar", x, y: solarY, entity: s.entity, name: s.name, above: true });
+      const y0 = solarY + R;
+      const d = Math.abs(x - HUB_X) < 1
+        ? `M${HUB_X} ${y0} V${hubY}`
+        : `M${x.toFixed(1)} ${y0} C${x.toFixed(1)} ${y0 + 46} ${HUB_X} ${hubY - 58} ${HUB_X} ${hubY}`;
+      segs.push({ key: `solar${i}`, d });
+    });
+    if (hasGrid) {
+      nodes.push({ key: "grid", kind: "grid", x: gridX, y: hubY, entity: n.grid });
+      segs.push({ key: "grid", d: `M${gridX + R} ${hubY} H${HUB_X}` });
+    }
+    nodes.push({ key: "home", kind: "home", x: homeX, y: hubY, entity: n.home });
+    segs.push({ key: "home", d: `M${HUB_X} ${hubY} H${homeX - R}` });
+    if (hasBat) {
+      nodes.push({ key: "battery", kind: "battery", x: HUB_X, y: batY, entity: n.battery });
+      segs.push({ key: "battery", d: `M${HUB_X} ${batY - R} V${hubY}` });
+    }
+    return { H, hubY, nodes, segs };
+  }
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    const created = this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="flow"></div>
+      <div class="footer stacked">
+        ${statHtml("s1", false)}<div class="divider"></div>${statHtml("s2", false)}<div class="divider"></div>${statHtml("s3", false)}
+      </div>`
+    );
+    const root = this.shadowRoot;
+    if (created) {
+      // Klick auf einen Knoten öffnet dessen Detailansicht
+      root.querySelector(".flow").addEventListener("click", (ev) => {
+        const node = ev.composedPath().find((el) => el.dataset?.entity);
+        if (!node) return;
+        ev.stopPropagation();
+        this.dispatchEvent(
+          new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: node.dataset.entity } })
+        );
+      });
+    }
+    this._applyCommon();
+    root.querySelector(".subtitle").textContent = t.now;
+
+    // Zusammenfassung: Tageswerte aus dem Energie-Dashboard
+    const tot = this._totals;
+    const footer = root.querySelector(".footer");
+    footer.hidden = c.show_summary === false || !tot;
+    if (tot) {
+      const kwh = (v) => `${v == null ? "–" : this._fmt(v, c.decimals ?? 1)} <span class="unit">kWh</span>`;
+      [
+        [t.production_today, tot.solar],
+        [t.import_today, tot.grid_in],
+        [t.export_today, tot.grid_out],
+      ].forEach(([label, v], i) => {
+        root.querySelector(`.s${i + 1}-label`).textContent = label;
+        root.querySelector(`.s${i + 1}-value`).innerHTML = kwh(v);
+      });
+    }
+    this._build();
+    this._update();
+    this._fitFlow();
+  }
+
+  /** Grundgerüst (Linien und Knoten) – nur bei geänderter Anordnung neu */
+  _build() {
+    const el = this.shadowRoot.querySelector(".flow");
+    const n = this._nodes;
+    const c = this._config;
+    const key = JSON.stringify([n.solar, n.grid, n.battery, n.home, n.soc, c.grid_icon, c.battery_icon, c.home_icon]);
+    if (key === this._layoutKey && el.firstChild) return;
+    this._layoutKey = key;
+    this._segKeys = {};
+    if (!n.solar.length && !n.grid && !n.battery) {
+      el.style.aspectRatio = "";
+      el.innerHTML = `<div class="msg">${this._t.no_entities}</div>`;
+      return;
+    }
+    const L = this._layout();
+    this._L = L;
+    el.style.aspectRatio = `${W} / ${L.H}`;
+    let svg = `<svg viewBox="0 0 ${W} ${L.H}" preserveAspectRatio="xMidYMid meet">`;
+    for (const s of L.segs) {
+      svg += `<path class="line" data-seg="${s.key}" d="${s.d}"/>`;
+      svg += `<g class="dots" data-seg="${s.key}"></g>`;
+    }
+    svg += `<circle class="hub" cx="${HUB_X}" cy="${L.hubY}" r="4"/></svg>`;
+    const t = this._t;
+    const icon = { solar: ICONS.solar, grid: ICONS.tower, home: ICONS.home, battery: ICONS.battery };
+    const ownIcon = { grid: c.grid_icon, home: c.home_icon, battery: c.battery_icon };
+    const iconOf = (nd) => {
+      const own = nd.kind === "solar" ? n.solar[Number(nd.key.slice(5))]?.icon : ownIcon[nd.kind];
+      return own ? `<ha-icon icon="${own}"></ha-icon>` : icon[nd.kind];
+    };
+    const names = { grid: t.grid, home: t.home, battery: t.battery };
+    let html = svg;
+    for (const nd of L.nodes) {
+      html += `
+        <div class="node ${nd.kind}${nd.entity ? " clickable" : ""}" data-node="${nd.key}"
+          ${nd.entity ? `data-entity="${nd.entity}"` : ""}
+          style="left:${((nd.x / W) * 100).toFixed(2)}%;top:${((nd.y / L.H) * 100).toFixed(2)}%;width:${(((2 * R) / W) * 100).toFixed(2)}%">
+          <div class="circle"><span class="ico">${iconOf(nd)}</span><span class="val"></span></div>
+          <div class="label ${nd.above ? "above" : "below"}"><div class="name"></div><div class="state"></div></div>
+        </div>`;
+    }
+    el.innerHTML = html;
+    for (const nd of L.nodes) {
+      const name =
+        nd.kind === "solar"
+          ? nd.name || (n.solar.length > 1 ? `PV ${Number(nd.key.slice(5)) + 1}` : t.solar)
+          : names[nd.kind];
+      el.querySelector(`[data-node="${nd.key}"] .name`).textContent = name;
+    }
+  }
+
+  /** Werte und Flüsse aktualisieren */
+  _update() {
+    const root = this.shadowRoot;
+    const el = root.querySelector(".flow");
+    if (!el || !this._L || !this._hass) return;
+    if (!this._nodes.solar.length && !this._nodes.grid && !this._nodes.battery) return;
+    const c = this._config;
+    const t = this._t;
+    const v = this._values;
+    const setNode = (key, html, state = "", color = null) => {
+      const node = el.querySelector(`[data-node="${key}"]`);
+      if (!node) return;
+      node.querySelector(".val").innerHTML = html;
+      node.querySelector(".state").textContent = state;
+      if (color) node.style.setProperty("--c", color);
+    };
+    // Fluss pro Abschnitt: Leistung, Richtung (true = zum Knotenpunkt), Farbe
+    const flows = {};
+    v.solar.forEach((p, i) => {
+      const col = this._color("solar", i);
+      setNode(`solar${i}`, this._fmtW(p), "", col);
+      flows[`solar${i}`] = { w: p, toHub: true, color: col };
+    });
+    if (v.grid != null || this._nodes.grid) {
+      const g = v.grid || 0;
+      const imp = g > 0;
+      const col = imp || Math.abs(g) < 1 ? this._color("grid") : this._color("grid_return");
+      setNode("grid", this._fmtW(v.grid), "", col);
+      flows.grid = { w: Math.abs(g), toHub: imp, color: col };
+    }
+    if (this._nodes.battery) {
+      const b = v.battery || 0;
+      const dis = b > 0;
+      const col = dis || Math.abs(b) < 1 ? this._color("battery") : this._color("battery_in");
+      const soc = v.soc != null ? `${this._fmt(v.soc, 0)} %` : "";
+      const state = Math.abs(b) < 1 ? t.idle : dis ? t.discharging : t.charging;
+      setNode("battery", this._fmtW(v.battery), soc ? `${state} · ${soc}` : state, col);
+      flows.battery = { w: Math.abs(b), toHub: dis, color: col };
+    }
+    const homeCol = this._color("home");
+    setNode("home", this._fmtW(v.home), "", homeCol);
+    flows.home = { w: v.home, toHub: false, color: homeCol };
+
+    const animate = c.flow_animation !== false;
+    for (const s of this._L.segs) {
+      const f = flows[s.key];
+      const active = f && f.w >= 10;
+      const line = el.querySelector(`path.line[data-seg="${s.key}"]`);
+      line.style.setProperty("--c", f?.color || "var(--divider-color)");
+      line.classList.toggle("active", !!active);
+      const dur = active ? flowDuration(f.w) : 0;
+      const segKey = active && animate ? `${f.toHub}:${dur}:${f.color}` : "off";
+      if (this._segKeys[s.key] === segKey) continue;
+      this._segKeys[s.key] = segKey;
+      const g = el.querySelector(`g.dots[data-seg="${s.key}"]`);
+      if (segKey === "off") {
+        g.innerHTML = "";
+        continue;
+      }
+      // Pfade laufen zum Knotenpunkt (bzw. vom Knotenpunkt zum Haus); Gegenrichtung über keyPoints
+      const forward = s.key === "home" ? !f.toHub : f.toHub;
+      const dir = forward ? "" : ` keyPoints="1;0" keyTimes="0;1" calcMode="linear"`;
+      let dots = "";
+      for (let k = 0; k < 3; k++) {
+        dots += `<circle class="dot" r="3.5" style="fill:${f.color}"><animateMotion dur="${dur}s" repeatCount="indefinite" begin="-${((k * dur) / 3).toFixed(2)}s" path="${s.d}"${dir}/></circle>`;
+      }
+      g.innerHTML = dots;
+    }
+
+    // Chips: Netzstatus (Bezug / Solar / Batterie / Einspeisung) und Autarkie jetzt
+    const end = root.querySelector(".header-end");
+    let chips = "";
+    if (c.show_status !== false && this._nodes.grid) {
+      const g = v.grid || 0;
+      const [label, col] =
+        g >= 10 ? [t.import, this._color("grid")]
+        : g <= -10 ? [t.export, this._color("grid_return")]
+        : (v.battery || 0) >= 10 && v.battery > v.solarTotal ? [t.status_battery, this._color("battery")]
+        : [t.status_solar, this._color("solar", 0)];
+      chips += `<span class="badge status" style="--c:${col}"><span class="chip-dot"></span>${label}</span>`;
+    }
+    if (c.show_badge !== false && v.home > 10 && (this._nodes.solar.length || this._nodes.battery)) {
+      const aut = Math.max(0, Math.min(100, (1 - Math.max(0, v.grid || 0) / v.home) * 100));
+      chips += `<span class="badge">${this._fmt(aut, 0)} % ${t.autarky}</span>`;
+    }
+    if (end.innerHTML !== chips) end.innerHTML = chips;
+  }
+}
+
+const STYLE = `
+  .header-end:empty { display: none; }
+  .header-end { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .badge.status {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: color-mix(in srgb, var(--c) 16%, transparent);
+  }
+  .chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+  .badge {
+    flex: none; padding: 4px 12px; border-radius: var(--ha-border-radius-pill, 9999px);
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    color: var(--primary-text-color); white-space: nowrap;
+  }
+  .flow {
+    position: relative; width: 100%; margin: 12px auto 0; container-type: inline-size;
+  }
+  .flow > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .line {
+    fill: none; stroke: var(--c, var(--divider-color)); stroke-width: 2; stroke-linecap: round;
+    opacity: .18; transition: opacity .3s;
+  }
+  .line.active { opacity: .45; }
+  .hub { fill: var(--divider-color, rgba(0,0,0,.15)); }
+  .node {
+    position: absolute; transform: translate(-50%, -50%);
+    --c: var(--secondary-text-color);
+  }
+  .node.clickable { cursor: pointer; }
+  .circle {
+    aspect-ratio: 1; border-radius: 50%; box-sizing: border-box;
+    border: 2px solid var(--c);
+    background: color-mix(in srgb, var(--c) 10%, var(--card-background-color, #fff));
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    transition: border-color .3s, background .3s;
+  }
+  .node.clickable:hover .circle { background: color-mix(in srgb, var(--c) 18%, var(--card-background-color, #fff)); }
+  .ico { color: var(--c); display: flex; width: clamp(16px, 6cqw, 24px); height: clamp(16px, 6cqw, 24px); }
+  .ico svg { width: 100%; height: 100%; }
+  .ico ha-icon { --mdc-icon-size: clamp(16px, 6cqw, 24px); display: flex; }
+  .val {
+    font-size: clamp(10px, 3.3cqw, 13px); font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color); white-space: nowrap; line-height: 1.15;
+  }
+  .val .unit { font-size: .85em; }
+  .label {
+    position: absolute; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap;
+    line-height: 1.25;
+  }
+  .label.below { top: calc(100% + 4px); }
+  .label.above { bottom: calc(100% + 4px); }
+  .name { font-size: clamp(10px, 3.2cqw, 12px); color: var(--primary-text-color); }
+  .state { font-size: clamp(9px, 2.9cqw, 11px); color: var(--secondary-text-color); }
+  .state:empty { display: none; }
+  .msg { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); font-size: 13px; }
+  .footer.stacked { align-items: stretch; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
+  .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
+`;
+
+/* ---------------- Editor ---------------- */
+
+class HaMoonFlowCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      solar: {
+        title: "Solaranlagen",
+        subTitle: "Solaranlage bearbeiten",
+        addLabel: "Solar-Leistung hinzufügen",
+        domain: "sensor",
+        newItem: (entity) => ({ entity }),
+        swatch: (item) => (item.color ? cssColor(item.color) : COLORS.solar),
+        labels: {
+          entity: "Leistung (W/kW)",
+          name: "Name (leer = PV 1, PV 2 …)",
+          color: "Farbe",
+          icon: "Icon",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+          { name: "name", selector: { text: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "color", selector: { ui_color: { default_color: "orange" } } },
+              { name: "icon", selector: { icon: { placeholder: "mdi:solar-power-variant" } } },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  get _defaults() {
+    return {
+      grid_invert: false,
+      battery_invert: false,
+      flow_animation: true,
+      show_badge: true,
+      show_status: true,
+      show_summary: true,
+      decimals: 1,
+    };
+  }
+
+  get _labels() {
+    return {
+      title: "Titel",
+      icon: "Icon",
+      grid_entity: "Netzleistung (positiv = Bezug)",
+      grid_invert: "Vorzeichen umkehren (positiv = Einspeisung)",
+      grid_export_entity: "Einspeiseleistung (optional, separater Sensor)",
+      battery_entity: "Batterieleistung (positiv = Entladen)",
+      battery_invert: "Vorzeichen umkehren (positiv = Laden)",
+      battery_soc_entity: "Ladezustand (%)",
+      home_entity: "Hausverbrauch (optional)",
+      grid_color: "Farbe Bezug",
+      grid_export_color: "Farbe Einspeisung",
+      grid_icon: "Icon",
+      battery_color: "Farbe Entladen",
+      battery_charge_color: "Farbe Laden",
+      battery_icon: "Icon",
+      home_color: "Farbe",
+      home_icon: "Icon",
+      flow_animation: "Fluss animieren",
+      show_badge: "Chip Autarkie",
+      show_status: "Chip Netzstatus (Bezug / Solar / Einspeisung)",
+      decimals: "Nachkommastellen (Tageswerte)",
+    };
+  }
+
+  get _helpers() {
+    return {
+      grid_export_entity: "Nur wenn Bezug und Einspeisung getrennte Sensoren sind – dann gilt: Netz = Bezug − Einspeisung.",
+      home_entity: "Leer = berechnet aus Solar + Netz + Batterie.",
+    };
+  }
+
+  _schema(config) {
+    const summary = config.show_summary !== false;
+    const power = { entity: { domain: "sensor" } };
+    return [
+      { name: "title", selector: { text: {} } },
+      { type: "moon_list", name: "solar" },
+      {
+        type: "expandable",
+        name: "",
+        title: "Netz",
+        icon: "mdi:transmission-tower",
+        schema: [
+          { name: "grid_entity", selector: power },
+          { name: "grid_invert", selector: { boolean: {} } },
+          { name: "grid_export_entity", selector: power },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "grid_color", selector: { ui_color: { default_color: "blue" } } },
+              { name: "grid_export_color", selector: { ui_color: { default_color: "deep-purple" } } },
+              { name: "grid_icon", selector: { icon: { placeholder: "mdi:transmission-tower" } } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Batterie",
+        icon: "mdi:home-battery",
+        schema: [
+          { name: "battery_entity", selector: power },
+          { name: "battery_invert", selector: { boolean: {} } },
+          { name: "battery_soc_entity", selector: power },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "battery_color", selector: { ui_color: { default_color: "teal" } } },
+              { name: "battery_charge_color", selector: { ui_color: { default_color: "pink" } } },
+              { name: "battery_icon", selector: { icon: { placeholder: "mdi:home-battery" } } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Haus",
+        icon: "mdi:home-lightning-bolt",
+        schema: [
+          { name: "home_entity", selector: power },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "home_color", selector: { ui_color: { default_color: "purple" } } },
+              { name: "home_icon", selector: { icon: { placeholder: "mdi:home" } } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "blue" } } },
+              { name: "flow_animation", selector: { boolean: {} } },
+              { name: "show_status", selector: { boolean: {} } },
+              { name: "show_badge", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zusammenfassung (heute)",
+        icon: "mdi:sigma",
+        schema: [
+          { name: "show_summary", selector: { boolean: {} } },
+          ...(summary
+            ? [...summaryColorSchema(), { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } }]
+            : []),
+        ],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-flow-card", HaMoonFlowCard);
+customElements.define("ha-moon-flow-card-editor", HaMoonFlowCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-flow-card",
+  name: "Moon Flow (Energiefluss)",
+  description: "Aktueller Energiefluss zwischen Solar, Netz, Batterie und Haus mit Animation",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-FLOW-CARD %c v${VERSION} `, "background:#488fc2;color:#fff", "");
+}
+
+/* ======== ha-moon-devices-card ======== */
+{
+/**
+ * HA Moon Devices Card
+ * Alle Geräte, die gerade Strom beziehen – sortiert nach Leistung, mit Anteil und Summe.
+ *
+ * type: custom:ha-moon-devices-card
+ * mode: auto            # auto = alle Leistungssensoren (W/kW) automatisch, manual = eigene Liste
+ * source: power         # nur auto: power = alle Leistungssensoren, energy = Geräte aus dem Energie-Dashboard
+ * exclude:              # nur auto: ignorierte Entitäten
+ *   - sensor.wechselrichter_leistung
+ * exclude_integrations: # nur auto: alle Entitäten dieser Integrationen ignorieren
+ *   - solaredge
+ * entities:             # nur manual
+ *   - entity: sensor.waschmaschine_leistung
+ *     name: Waschmaschine
+ *     icon: mdi:washing-machine
+ *     color: blue
+ * home_entity: sensor.hausverbrauch_leistung   # optional – für „Nicht erfasst“
+ */
+
+
+const DEFAULTS = {
+  icon: "",
+  color: "amber",
+  mode: "auto",
+  source: "power",
+  min_power: 5,
+  max_items: 8,
+  sort: "power",
+  show_inactive: true,
+  show_bars: true,
+  show_area: true,
+  show_untracked: true,
+  show_badge: true,
+  show_summary: true,
+  animate: true,
+  decimals: 2,
+};
+
+const STRINGS = {
+  de: {
+    default_title: "Aktive Geräte",
+    active: "aktiv",
+    none: "Keine Geräte beziehen gerade Strom",
+    no_entities: "Keine Geräte gewählt – bitte im Editor hinzufügen",
+    off: "Aus",
+    more: "weitere",
+    total: "Gesamt",
+    count: "Aktiv",
+    rest: "Nicht erfasst",
+    peak: "Grösster",
+    of: "von",
+  },
+  en: {
+    default_title: "Active devices",
+    active: "active",
+    none: "No devices are drawing power right now",
+    no_entities: "No devices selected – add them in the editor",
+    off: "Off",
+    more: "more",
+    total: "Total",
+    count: "Active",
+    rest: "Untracked",
+    peak: "Largest",
+    of: "of",
+  },
+};
+
+const PREFS_MS = 30 * 60 * 1000;
+const SCAN_MS = 60 * 1000;
+const POWER_UNITS = { w: 1, kw: 1000, mw: 1e6 };
+
+/** Leistung in W, null wenn keine Leistung */
+function powerOf(st) {
+  if (!st) return null;
+  const v = parseFloat(st.state);
+  if (!Number.isFinite(v)) return null;
+  const f = POWER_UNITS[String(st.attributes?.unit_of_measurement || "W").toLowerCase()];
+  return f ? v * f : null;
+}
+
+const GENERIC_NAME =
+  /^(leistung|aktuelle leistung|leistungsaufnahme|wirkleistung|verbrauch|power|current power|active power|consumption|load)$/i;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+class HaMoonDevicesCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._sizeByContent = true;
+    this._prefsAt = 0;
+    this._scanAt = 0;
+    this._candidates = [];
+    this._rows = new Map();
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _fallbackIcon() {
+    return ICONS.plug;
+  }
+  get _actionEntity() {
+    return this._config?.home_entity || this._list[0]?.entity;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-devices-card-editor");
+  }
+
+  static getStubConfig() {
+    return { mode: "auto" };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...DEFAULTS, ...config };
+    this._scanAt = 0;
+    this._animDone = false;
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!old) {
+      this._loadPrefs();
+      this._render();
+      return;
+    }
+    const ids = this._watched;
+    if (ids.some((e) => old.states[e] !== hass.states[e]) || Date.now() - this._scanAt > SCAN_MS) this._render();
+  }
+
+  getCardSize() {
+    return 2 + Math.ceil(this._shownCount * 0.9) + (this._config?.show_summary === false ? 0 : 2);
+  }
+
+  getGridOptions() {
+    const rows = 1 + Math.ceil(this._shownCount * 0.85) + (this._config?.show_summary === false ? 0 : 2);
+    return { columns: 6, rows: this._gridRows(Math.max(3, rows)), min_columns: 4, min_rows: 2 };
+  }
+
+  get _shownCount() {
+    return Math.max(1, Math.min(this._lastShown || 3, Number(this._config?.max_items) || 99));
+  }
+
+  /* ---------------- Daten ---------------- */
+
+  /** Energie-Dashboard: Quellen-Sensoren ausschliessen, Geräte mit Leistungssensor übernehmen */
+  async _loadPrefs() {
+    if (!this._hass || Date.now() - this._prefsAt < PREFS_MS) return;
+    this._prefsAt = Date.now();
+    try {
+      this._prefs = await this._hass.callWS({ type: "energy/get_prefs" });
+    } catch (e) {
+      this._prefs = null;
+    }
+    const rate = (s) => s.stat_rate || s.power?.[0]?.stat_rate || s.power_config?.stat_rate;
+    this._sourceRates = new Set();
+    for (const s of this._prefs?.energy_sources || []) {
+      if (rate(s)) this._sourceRates.add(rate(s));
+      for (const f of [...(s.flow_from || []), ...(s.flow_to || [])]) if (rate(f)) this._sourceRates.add(rate(f));
+    }
+    this._energyDevices = (this._prefs?.device_consumption || [])
+      .filter((d) => d.stat_rate)
+      .map((d) => ({ entity: d.stat_rate, name: d.name }));
+    this._scanAt = 0;
+    this._render();
+  }
+
+  /** Automatisch: alle Leistungssensoren (ohne Quellen, ausgeblendete und Diagnose-Entitäten) */
+  _scan() {
+    const h = this._hass;
+    const c = this._config;
+    const exclude = new Set(
+      (c.exclude || []).map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean)
+    );
+    if (c.home_entity) exclude.add(c.home_entity);
+    const skipInt = new Set(c.exclude_integrations || []);
+    for (const e of this._sourceRates || []) exclude.add(e);
+    let list;
+    if (c.source === "energy") {
+      list = (this._energyDevices || []).filter(
+        (d) => !exclude.has(d.entity) && !skipInt.has(h.entities?.[d.entity]?.platform)
+      );
+    } else {
+      list = [];
+      for (const [id, st] of Object.entries(h.states)) {
+        if (!id.startsWith("sensor.") || exclude.has(id)) continue;
+        if (st.attributes?.device_class !== "power") continue;
+        if (!POWER_UNITS[String(st.attributes.unit_of_measurement || "").toLowerCase()]) continue;
+        const reg = h.entities?.[id];
+        if (reg && (reg.hidden || reg.entity_category || skipInt.has(reg.platform))) continue;
+        list.push({ entity: id });
+      }
+    }
+    this._candidates = list;
+    this._scanAt = Date.now();
+  }
+
+  /** Konfigurierte bzw. gefundene Geräte */
+  get _list() {
+    const c = this._config || {};
+    if (c.mode === "manual") {
+      return (c.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
+    }
+    return this._candidates;
+  }
+
+  /** Entitäten, deren Änderung neu zeichnet */
+  get _watched() {
+    const ids = this._list.map((d) => d.entity);
+    if (this._config?.home_entity) ids.push(this._config.home_entity);
+    return ids;
+  }
+
+  /** Name: eigener Name, sonst Name der Entität (wie in HA hinterlegt) */
+  _nameOf(d) {
+    if (d.name) return d.name;
+    const h = this._hass;
+    const reg = h.entities?.[d.entity];
+    const fn = h.states[d.entity]?.attributes?.friendly_name || d.entity;
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    const devName = dev ? dev.name_by_user || dev.name : "";
+    // Name der Entität ohne vorangestellten Gerätenamen (z.B. „Smartplug 01 HomeLab“ → „HomeLab“)
+    let own = reg?.name || "";
+    if (!own && devName && fn.startsWith(devName + " ")) own = fn.slice(devName.length + 1);
+    if (!own) return fn;
+    // Allgemeine Namen wie „Leistung“ sagen nichts aus – dann den Gerätenamen verwenden
+    if (GENERIC_NAME.test(own.trim())) return devName || fn;
+    return own;
+  }
+
+  _areaOf(d) {
+    const h = this._hass;
+    const reg = h.entities?.[d.entity];
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    const areaId = reg?.area_id || dev?.area_id;
+    return areaId ? h.areas?.[areaId]?.name || "" : "";
+  }
+
+  _fmtW(w) {
+    if (w == null) return "–";
+    const a = Math.abs(w);
+    return a >= 1000
+      ? `${this._fmt(a / 1000, Math.min(this._config.decimals ?? 2, a >= 10000 ? 1 : 2))} <span class="unit">kW</span>`
+      : `${this._fmt(a, 0)} <span class="unit">W</span>`;
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="list"></div>
+      <div class="footer stacked">
+        ${statHtml("s1", false)}<div class="divider"></div>${statHtml("s2", false)}<div class="divider"></div>${statHtml("s3", false)}
+      </div>`
+    );
+    const root = this.shadowRoot;
+    this._applyCommon();
+    if (!this._hass) return;
+    if (c.mode !== "manual" && Date.now() - this._scanAt > SCAN_MS) this._scan();
+
+    const manual = c.mode === "manual";
+    const min = Number(c.min_power ?? DEFAULTS.min_power);
+    const all = this._list.map((d, i) => {
+      const w = powerOf(this._hass.states[d.entity]);
+      return { ...d, i, w: w == null ? null : Math.max(0, w) };
+    });
+    const active = all.filter((d) => d.w != null && d.w >= min);
+    let shown = manual && c.show_inactive !== false ? all : active;
+    if (!manual || c.sort !== "config") shown = [...shown].sort((a, b) => (b.w || 0) - (a.w || 0));
+    const max = Number(c.max_items) > 0 ? Number(c.max_items) : shown.length;
+    const hidden = shown.slice(max);
+    shown = shown.slice(0, max);
+    this._lastShown = shown.length;
+
+    const total = active.reduce((a, d) => a + d.w, 0);
+    const peak = active.reduce((m, d) => Math.max(m, d.w), 0);
+
+    // Kopf: Anzahl aktiv, Badge mit Summe
+    root.querySelector(".subtitle").textContent = `${active.length} ${t.active}`;
+    const end = root.querySelector(".header-end");
+    // Nicht erfasst: Hausverbrauch minus Summe der Geräte
+    const home = c.home_entity ? powerOf(this._hass.states[c.home_entity]) : null;
+    // Chip: Hausverbrauch (falls angegeben), sonst Summe der Geräte
+    const head = home != null ? Math.max(0, home) : active.length ? total : null;
+    const badge = c.show_badge !== false && head != null ? `<span class="badge">${this._fmtW(head)}</span>` : "";
+    if (end.innerHTML !== badge) end.innerHTML = badge;
+    const rest = home != null ? Math.max(0, home - total) : null;
+    this._renderList(shown, hidden, peak, rest);
+
+    // Zusammenfassung: Gesamt, Anzahl aktiv, nicht erfasst (mit Hausverbrauch) bzw. grösster Verbraucher
+    const footer = root.querySelector(".footer");
+    footer.hidden = c.show_summary === false;
+    const slots = [
+      [t.total, this._fmtW(total)],
+      [t.count, `${active.length} <span class="unit">${t.of} ${all.length}</span>`],
+      rest != null ? [t.rest, this._fmtW(rest)] : [t.peak, active.length ? this._fmtW(peak) : "–"],
+    ];
+    slots.forEach(([label, html], i) => {
+      root.querySelector(`.s${i + 1}-label`).textContent = label;
+      const v = root.querySelector(`.s${i + 1}-value`);
+      if (v.innerHTML !== html) v.innerHTML = html;
+    });
+  }
+
+  /** Zeilen werden wiederverwendet (sanfte Übergänge der Balken) */
+  _renderList(shown, hidden, peak, rest = null) {
+    const c = this._config;
+    const t = this._t;
+    const el = this.shadowRoot.querySelector(".list");
+    const showRest = rest != null && c.show_untracked !== false && rest >= Number(c.min_power ?? DEFAULTS.min_power);
+    // Balken relativ zum grössten Wert (inkl. „Nicht erfasst“)
+    const scale = Math.max(peak, showRest ? rest : 0);
+    if (!this._list.length || (!shown.length && !showRest)) {
+      const msg = !this._list.length && c.mode === "manual" ? t.no_entities : t.none;
+      if (el.dataset.msg !== msg) {
+        el.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+        el.dataset.msg = msg;
+        this._rows.clear();
+      }
+      return;
+    }
+    if (el.dataset.msg) {
+      el.innerHTML = "";
+      delete el.dataset.msg;
+    }
+    const first = !this._animDone && c.animate !== false;
+    this._animDone = true;
+    const keep = new Set();
+    shown.forEach((d, idx) => {
+      const key = `${d.entity}#${d.i}`;
+      keep.add(key);
+      let row = this._rows.get(key);
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "row" + (first ? " enter" : "");
+        if (first) {
+          row.style.setProperty("--i", idx);
+          // Nach dem Einblenden entfernen – sonst startet die Animation bei jedem Umsortieren neu
+          row.addEventListener("animationend", () => row.classList.remove("enter"), { once: true });
+        }
+        row.dataset.entity = d.entity;
+        row.innerHTML = `
+          <div class="ico"></div>
+          <div class="main">
+            <div class="line1"><span class="name"></span><span class="val"></span></div>
+            <div class="line2"><span class="area"></span></div>
+            <div class="track"><div class="fill"></div></div>
+          </div>`;
+        row.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: d.entity } })
+          );
+        });
+        this._rows.set(key, row);
+      }
+      const on = d.w != null && d.w >= Number(c.min_power ?? DEFAULTS.min_power);
+      row.classList.toggle("off", !on);
+      row.style.setProperty("--c", d.color ? cssColor(d.color) : "var(--moon-color)");
+      this._rowIcon(row.querySelector(".ico"), d);
+      row.querySelector(".name").textContent = this._nameOf(d);
+      const val = on ? this._fmtW(d.w) : t.off;
+      const vEl = row.querySelector(".val");
+      if (vEl.innerHTML !== val) vEl.innerHTML = val;
+      const area = c.show_area !== false ? this._areaOf(d) : "";
+      row.querySelector(".area").textContent = area;
+      row.querySelector(".line2").hidden = !area;
+      row.querySelector(".track").hidden = c.show_bars === false;
+      const pct = on && scale > 0 ? Math.max(2, (d.w / scale) * 100) : 0;
+      const fill = row.querySelector(".fill");
+      if (first && !row.isConnected) {
+        fill.style.width = "0%";
+        requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = `${pct.toFixed(1)}%`)));
+      } else {
+        fill.style.width = `${pct.toFixed(1)}%`;
+      }
+      // Reihenfolge: nur verschieben, wenn nötig
+      if (el.children[idx] !== row) el.insertBefore(row, el.children[idx] || null);
+    });
+    for (const [key, row] of this._rows) {
+      if (!keep.has(key)) {
+        row.remove();
+        this._rows.delete(key);
+      }
+    }
+    // Zeile „Nicht erfasst“ (grau) immer zuunterst
+    let restRow = el.querySelector(".row.rest");
+    if (showRest) {
+      if (!restRow) {
+        restRow = document.createElement("div");
+        restRow.className = "row rest";
+        restRow.innerHTML = `
+          <div class="ico">${ICONS.home}</div>
+          <div class="main">
+            <div class="line1"><span class="name"></span><span class="val"></span></div>
+            <div class="track"><div class="fill"></div></div>
+          </div>`;
+        restRow.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: c.home_entity } })
+          );
+        });
+      }
+      restRow.querySelector(".name").textContent = t.rest;
+      const rv = this._fmtW(rest);
+      const rEl = restRow.querySelector(".val");
+      if (rEl.innerHTML !== rv) rEl.innerHTML = rv;
+      restRow.querySelector(".track").hidden = c.show_bars === false;
+      restRow.querySelector(".fill").style.width = `${scale > 0 ? Math.max(2, (rest / scale) * 100).toFixed(1) : 0}%`;
+    } else if (restRow) {
+      restRow.remove();
+      restRow = null;
+    }
+
+    let more = el.querySelector(".more");
+    if (hidden.length) {
+      if (!more) {
+        more = document.createElement("div");
+        more.className = "more";
+      }
+      const w = hidden.reduce((a, d) => a + (d.w || 0), 0);
+      more.innerHTML = `+${hidden.length} ${t.more}${w >= 1 ? ` · ${this._fmtW(w)}` : ""}`;
+      el.append(more);
+    } else if (more) {
+      more.remove();
+    }
+    if (restRow) el.append(restRow);
+  }
+
+  /** Icon: eigenes Icon, sonst Icon der Entität (ha-state-icon), sonst Stecker */
+  _rowIcon(el, d) {
+    const st = this._hass.states[d.entity];
+    const key = `${d.icon || ""}|${st ? "s" : ""}`;
+    if (el.dataset.k === key && el.firstChild) {
+      const si = el.querySelector("ha-state-icon");
+      if (si) {
+        si.hass = this._hass;
+        si.stateObj = st;
+      }
+      return;
+    }
+    el.dataset.k = key;
+    if (st && customElements.get("ha-state-icon")) {
+      const si = document.createElement("ha-state-icon");
+      si.hass = this._hass;
+      si.stateObj = st;
+      if (d.icon) si.icon = d.icon;
+      el.replaceChildren(si);
+    } else if (d.icon) {
+      const hi = document.createElement("ha-icon");
+      hi.setAttribute("icon", d.icon);
+      hi.icon = d.icon;
+      el.replaceChildren(hi);
+    } else {
+      el.innerHTML = ICONS.plug;
+    }
+  }
+}
+
+const STYLE = `
+  .header-end:empty { display: none; }
+  .badge {
+    flex: none; padding: 4px 12px; border-radius: var(--ha-border-radius-pill, 9999px);
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    color: var(--primary-text-color); white-space: nowrap;
+  }
+  .badge .unit { color: inherit; }
+  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1; }
+  .row {
+    display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
+    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer;
+    transition: background .2s, opacity .3s;
+  }
+  .row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+  .row.off { opacity: .45; }
+  .ico {
+    width: 36px; height: 36px; flex: none; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent);
+    --mdc-icon-size: 20px;
+  }
+  .row.off .ico { color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
+  .ico svg { width: 20px; height: 20px; }
+  .ico ha-state-icon, .ico ha-icon { display: flex; }
+  .main { flex: 1; min-width: 0; }
+  .line1 { display: flex; align-items: baseline; gap: 8px; }
+  .name {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color);
+  }
+  .val {
+    flex: none; font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600);
+    color: var(--primary-text-color); font-variant-numeric: tabular-nums;
+  }
+  .val .unit { font-size: var(--ha-font-size-s, 12px); }
+  .row.off .val { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
+  .line2 { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); line-height: 1.3;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line2[hidden], .track[hidden] { display: none; }
+  .track {
+    height: 4px; margin-top: 5px; border-radius: 2px;
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); overflow: hidden;
+  }
+  .fill {
+    height: 100%; border-radius: 2px; background: var(--c);
+    transition: width .7s cubic-bezier(.2, .8, .2, 1);
+  }
+  .row.rest { --c: var(--secondary-text-color); }
+  .row.rest .ico { background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
+  .row.rest .name, .row.rest .val { color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
+  .row.rest .fill { opacity: .45; }
+  .more { padding: 6px 0 0 48px; font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); }
+  .more .unit { color: inherit; }
+  .empty { padding: 20px 0; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
+  @keyframes moon-row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .row.enter { animation: moon-row-in .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  .row.enter.off { animation-name: moon-row-in-off; }
+  @keyframes moon-row-in-off { from { opacity: 0; transform: translateY(6px); } to { opacity: .45; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .row.enter { animation: none; } .fill { transition: none; } }
+  .footer.stacked { align-items: stretch; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
+  .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
+`;
+
+/* ---------------- Editor ---------------- */
+
+const POWER_FILTER = [{ domain: "sensor", device_class: "power" }];
+
+class HaMoonDevicesCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      entities: {
+        title: "Geräte",
+        subTitle: "Gerät bearbeiten",
+        addLabel: "Gerät hinzufügen (Leistungssensor)",
+        filter: POWER_FILTER,
+        newItem: (entity) => ({ entity }),
+        swatch: (item) => (item.color ? cssColor(item.color) : cssColor(this._config.color || DEFAULTS.color)),
+        labels: {
+          entity: "Leistung (W/kW)",
+          name: "Name (leer = Gerätename)",
+          icon: "Icon (leer = Icon der Entität)",
+          color: "Farbe (leer = Kartenfarbe)",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: { filter: POWER_FILTER } } },
+          { name: "name", selector: { text: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: {} } },
+            ],
+          },
+        ],
+      },
+      exclude: {
+        title: "Ignorierte Entitäten",
+        subTitle: "Ignorierte Entität",
+        addLabel: "Entität ignorieren",
+        filter: POWER_FILTER,
+        newItem: (entity) => ({ entity }),
+        swatch: () => "var(--secondary-text-color)",
+        labels: { entity: "Leistung (W/kW)" },
+        itemSchema: () => [{ name: "entity", required: true, selector: { entity: { filter: POWER_FILTER } } }],
+      },
+    };
+  }
+
+  /** Ignorierliste als einfache Liste von Entitäten speichern */
+  _commit(config) {
+    if (Array.isArray(config.exclude)) {
+      config.exclude = config.exclude.map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean);
+      if (!config.exclude.length) delete config.exclude;
+    }
+    if (Array.isArray(config.entities) && !config.entities.length) delete config.entities;
+    super._commit(config);
+  }
+
+  get _defaults() {
+    const { icon, color, ...rest } = DEFAULTS;
+    return rest;
+  }
+
+  get _labels() {
+    return {
+      title: "Titel (leer = Aktive Geräte)",
+      icon: "Icon",
+      mode: "Geräte",
+      source: "Quelle",
+      min_power: "Ab Leistung (W) als aktiv",
+      max_items: "Maximale Anzahl Zeilen",
+      sort: "Sortierung",
+      show_inactive: "Inaktive Geräte anzeigen",
+      show_bars: "Balken anzeigen",
+      show_area: "Bereich anzeigen",
+      show_badge: "Leistung im Kopf anzeigen (Hausverbrauch bzw. Summe)",
+      show_untracked: "„Nicht erfasst“ als Zeile anzeigen",
+      exclude_integrations: "Integrationen ignorieren",
+      home_entity: "Hausverbrauch (optional, für „Nicht erfasst“)",
+    };
+  }
+
+  get _helpers() {
+    return {
+      source: "Energie-Dashboard: nur Geräte unter „Einzelne Geräte“, die einen Leistungssensor haben.",
+      min_power: "Geräte darunter gelten als aus (z.B. Standby).",
+      max_items: "0 = alle. Weitere Geräte werden zusammengefasst.",
+      home_entity: "Ohne Angabe zeigt die Zusammenfassung den grössten Verbraucher.",
+      exclude_integrations: "Alle Leistungssensoren dieser Integrationen werden ausgeblendet.",
+    };
+  }
+
+  /** Integrationen, die Leistungssensoren liefern (Name übersetzt, sonst Domain) */
+  _integrationOptions(config) {
+    const h = this._hass;
+    const found = new Set(config.exclude_integrations || []);
+    for (const [id, st] of Object.entries(h?.states || {})) {
+      if (!id.startsWith("sensor.") || st.attributes?.device_class !== "power") continue;
+      const p = h.entities?.[id]?.platform;
+      if (p) found.add(p);
+    }
+    const label = (d) => {
+      const n = h?.localize?.(`component.${d}.title`);
+      return n || d.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
+    };
+    return [...found].map((d) => ({ value: d, label: label(d) })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+
+  _schema(config) {
+    const manual = config.mode === "manual";
+    const summary = config.show_summary !== false;
+    return [
+      { name: "title", selector: { text: {} } },
+      {
+        name: "mode",
+        selector: {
+          select: {
+            mode: "box",
+            options: [
+              { value: "auto", label: "Automatisch" },
+              { value: "manual", label: "Manuell" },
+            ],
+          },
+        },
+      },
+      ...(manual
+        ? []
+        : [
+            {
+              name: "source",
+              selector: {
+                select: {
+                  mode: "dropdown",
+                  options: [
+                    { value: "power", label: "Alle Leistungssensoren" },
+                    { value: "energy", label: "Geräte aus dem Energie-Dashboard" },
+                  ],
+                },
+              },
+            },
+          ]),
+      ...(manual
+        ? []
+        : [
+            {
+              name: "exclude_integrations",
+              selector: { select: { multiple: true, mode: "dropdown", options: this._integrationOptions(config) } },
+            },
+          ]),
+      { type: "moon_list", name: manual ? "entities" : "exclude" },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "amber" } } },
+              { name: "min_power", selector: { number: { min: 0, max: 500, step: 1, mode: "box", unit_of_measurement: "W" } } },
+              { name: "max_items", selector: { number: { min: 0, max: 50, step: 1, mode: "box" } } },
+              ...(manual
+                ? [
+                    {
+                      name: "sort",
+                      selector: {
+                        select: {
+                          mode: "dropdown",
+                          options: [
+                            { value: "power", label: "Nach Leistung" },
+                            { value: "config", label: "Wie in der Liste" },
+                          ],
+                        },
+                      },
+                    },
+                    { name: "show_inactive", selector: { boolean: {} } },
+                  ]
+                : []),
+              { name: "show_bars", selector: { boolean: {} } },
+              { name: "show_area", selector: { boolean: {} } },
+              { name: "show_badge", selector: { boolean: {} } },
+              { name: "animate", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zusammenfassung",
+        icon: "mdi:sigma",
+        schema: [
+          { name: "show_summary", selector: { boolean: {} } },
+          ...(summary
+            ? [
+                { name: "home_entity", selector: { entity: { filter: POWER_FILTER } } },
+                ...(config.home_entity ? [{ name: "show_untracked", selector: { boolean: {} } }] : []),
+                ...summaryColorSchema(),
+              ]
+            : []),
+        ],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-devices-card", HaMoonDevicesCard);
+customElements.define("ha-moon-devices-card-editor", HaMoonDevicesCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-devices-card",
+  name: "Moon Devices (Aktive Geräte)",
+  description: "Alle Geräte, die gerade Strom beziehen – automatisch erkannt oder manuell gewählt",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-DEVICES-CARD %c v${VERSION} `, "background:#ffc107;color:#000", "");
+}
+
+/* ======== ha-moon-appliance-card ======== */
+{
+/**
+ * HA Moon Appliance Card
+ * Haushaltsgerät (Waschmaschine, Geschirrspüler, Trockner): inaktiv nur die Kopfzeile,
+ * aktiv mit Restzeit, Fortschritt, Fertig-Zeit und Details (Programm, Energie, eigene Zeilen).
+ *
+ * type: custom:ha-moon-appliance-card
+ * entity: sensor.waschmaschine_status        # Betriebszustand (bestimmt aktiv/inaktiv)
+ * appliance_type: washer                     # washer | dishwasher | dryer
+ * remaining_entity: sensor.waschmaschine_restzeit   # Dauer (min/h/s, HH:MM) oder Zeitstempel (Fertig um)
+ * elapsed_entity: sensor.waschmaschine_verstrichen  # optional – verstrichene Zeit oder Startzeit
+ * total_entity: sensor.waschmaschine_dauer          # optional – Gesamtdauer
+ * progress_entity: sensor.waschmaschine_fortschritt # optional – Fortschritt in %
+ * program_entity: select.waschmaschine_programm
+ * energy_entity: sensor.waschmaschine_energie
+ * water_entity: sensor.waschmaschine_wasser
+ * power_entity: switch.waschmaschine               # optional – Ein/Aus-Taste oben rechts
+ * entities:                                        # optional – weitere Zeilen
+ *   - entity: binary_sensor.waschmittel_nachfuellen
+ *     name: Waschmittel nachfüllen
+ */
+
+
+const DEFAULTS = {
+  appliance_type: "washer",
+  color: "deep-orange",
+  show_progress: true,
+  show_finish_time: true,
+  show_summary: true,
+  animate: true,
+};
+
+const TYPES = {
+  washer: { icon: "mdi:washing-machine", program: "mdi:tshirt-crew-outline" },
+  dishwasher: { icon: "mdi:dishwasher", program: "mdi:silverware-fork-knife" },
+  dryer: { icon: "mdi:tumble-dryer", program: "mdi:tshirt-crew-outline" },
+};
+
+const STRINGS = {
+  de: {
+    washer: "Waschmaschine",
+    dishwasher: "Geschirrspüler",
+    dryer: "Trockner",
+    remaining: "Verbleibend",
+    of: "von",
+    finish: "Fertig um",
+    program: "Programm",
+    energy: "Energie",
+    water: "Wasser",
+    elapsed: "Verstrichen",
+    running: "Läuft",
+    off: "Aus",
+    power: "Ein/Aus",
+  },
+  en: {
+    washer: "Washer",
+    dishwasher: "Dishwasher",
+    dryer: "Dryer",
+    remaining: "Remaining",
+    of: "of",
+    finish: "Done at",
+    program: "Program",
+    energy: "Energy",
+    water: "Water",
+    elapsed: "Elapsed",
+    running: "Running",
+    off: "Off",
+    power: "On/Off",
+  },
+};
+
+// Zustände, in denen das Gerät als inaktiv gilt (Kleinbuchstaben; bei „A.B.C“ zählt der letzte Teil)
+const INACTIVE = new Set([
+  "off", "idle", "standby", "ready", "unavailable", "unknown", "none", "", "finished", "end", "ended",
+  "complete", "completed", "done", "inactive", "stopped", "power_off", "poweroff", "sleep", "sleeping",
+  "aus", "bereit", "fertig", "beendet", "inaktiv", "ende", "0", "false", "no", "program_ended", "programended",
+]);
+
+const TICK_MS = 30 * 1000;
+const STORE = "ha-moon-appliance-total:";
+
+/** Dauer in Minuten aus einem Zustand: Zahl mit Einheit, „HH:MM(:SS)“ oder Zeitstempel (→ bis dann) */
+function minutesOf(st) {
+  if (!st) return null;
+  const s = String(st.state).trim();
+  if (!s || s === "unknown" || s === "unavailable") return null;
+  if (st.attributes?.device_class === "timestamp" || /^\d{4}-\d\d-\d\dT/.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? Math.max(0, (t - Date.now()) / 60000) : null;
+  }
+  const hms = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(s);
+  if (hms) {
+    // H:MM:SS bzw. H:MM
+    return Number(hms[1]) * 60 + Number(hms[2]) + (hms[3] ? Number(hms[3]) / 60 : 0);
+  }
+  const v = parseFloat(s);
+  if (!Number.isFinite(v)) return null;
+  const u = String(st.attributes?.unit_of_measurement || "min").toLowerCase();
+  if (u === "s" || u === "sec") return v / 60;
+  if (u === "h") return v * 60;
+  if (u === "d") return v * 1440;
+  if (u === "ms") return v / 60000;
+  return v;
+}
+
+/** Verstrichene Zeit in Minuten: Dauer oder Startzeitpunkt (→ seit dann) */
+function elapsedOf(st) {
+  if (!st) return null;
+  const s = String(st.state);
+  if (st.attributes?.device_class === "timestamp" || /^\d{4}-\d\d-\d\dT/.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? Math.max(0, (Date.now() - t) / 60000) : null;
+  }
+  return minutesOf(st);
+}
+
+/** Fertig-Zeitpunkt, falls die Restzeit ein Zeitstempel ist */
+function finishOf(st) {
+  if (!st) return null;
+  const s = String(st.state);
+  if (st.attributes?.device_class === "timestamp" || /^\d{4}-\d\d-\d\dT/.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? new Date(t) : null;
+  }
+  return null;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+class HaMoonApplianceCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._sizeByContent = true;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _type() {
+    return TYPES[this._config?.appliance_type] ? this._config.appliance_type : "washer";
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-appliance-card-editor");
+  }
+
+  static getStubConfig(hass) {
+    const id = Object.keys(hass?.states || {}).find((e) => /wasch|washer|dishwasher|geschirr/i.test(e));
+    return { entity: id || "", appliance_type: "washer" };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...DEFAULTS, ...config };
+    this._animDone = false;
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!old || this._watched.some((e) => old.states[e] !== hass.states[e])) this._render();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._render(), TICK_MS);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  getCardSize() {
+    return this._active ? 4 + this._rowCount : 1;
+  }
+
+  getGridOptions() {
+    return { columns: 6, rows: this._gridRows(this._active ? 5 : 1), min_columns: 4, min_rows: 1 };
+  }
+
+  get _rowsList() {
+    return (this._config?.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
+  }
+
+  get _watched() {
+    const c = this._config || {};
+    return [
+      c.entity, c.remaining_entity, c.total_entity, c.progress_entity, c.program_entity, c.energy_entity, c.power_entity,
+      ...this._rowsList.map((r) => r.entity),
+    ].filter(Boolean);
+  }
+
+  /** Name wie die anderen Karten – bevorzugt der Gerätename, sonst Gerätetyp */
+  _entityName(fallback = "") {
+    const h = this._hass;
+    const reg = h?.entities?.[this._config.entity];
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    if (dev) return dev.name_by_user || dev.name;
+    return this._t[this._type] || fallback;
+  }
+
+  _renderHeader() {
+    // Standard-Icon je Gerätetyp, damit nicht das Icon des Status-Sensors erscheint
+    const c = this._config;
+    const icon = c.icon;
+    if (!icon) this._config = { ...c, icon: TYPES[this._type].icon };
+    super._renderHeader();
+    this._config = c;
+  }
+
+  /** Formatierter Zustand (mit Übersetzung und Einheit, wenn HA das anbietet) */
+  _stateText(entity) {
+    const st = this._hass?.states[entity];
+    if (!st) return "";
+    let text = null;
+    try {
+      if (this._hass.formatEntityState) text = this._hass.formatEntityState(st);
+    } catch (e) {
+      /* ältere HA-Versionen */
+    }
+    if (text == null) {
+      const u = st.attributes?.unit_of_measurement;
+      text = u ? `${st.state} ${u}` : st.state;
+    }
+    // Rohwerte wie „BSH.Common.EnumType.OperationState.Run“ → „Run“
+    if (/^[\w]+(\.[\w]+){2,}$/.test(text)) {
+      text = text.split(".").pop().replace(/([a-z])([A-Z])/g, "$1 $2");
+    }
+    return text;
+  }
+
+  _isActive() {
+    const c = this._config;
+    const st = this._hass?.states[c.entity];
+    if (!st) return false;
+    const raw = String(st.state).toLowerCase();
+    if (Array.isArray(c.active_states) && c.active_states.length) {
+      return c.active_states.map((s) => String(s).toLowerCase()).includes(raw);
+    }
+    const last = raw.split(".").pop();
+    return !(INACTIVE.has(raw) || INACTIVE.has(last));
+  }
+
+  /** Restzeit, Gesamtzeit, Fortschritt (0–100) und Fertig-Zeit */
+  _timing() {
+    const c = this._config;
+    const h = this._hass;
+    const remSt = c.remaining_entity ? h.states[c.remaining_entity] : null;
+    const remaining = minutesOf(remSt);
+    const elapsed = c.elapsed_entity ? elapsedOf(h.states[c.elapsed_entity]) : null;
+    let total = c.total_entity ? minutesOf(h.states[c.total_entity]) : null;
+    let progress = null;
+    if (c.progress_entity) {
+      const p = parseFloat(h.states[c.progress_entity]?.state);
+      if (Number.isFinite(p)) progress = Math.max(0, Math.min(100, p));
+    }
+    // Gesamtdauer: eigene Entität → verbleibend + verstrichen → aus Fortschritt → beim Start gemerkt
+    const key = STORE + (c.remaining_entity || c.entity);
+    if (total == null && remaining != null && elapsed != null) total = remaining + elapsed;
+    if (total == null && remaining != null) {
+      if (progress != null && progress > 0 && progress < 100) {
+        total = remaining / (1 - progress / 100);
+      } else {
+        let stored = 0;
+        try {
+          stored = Number(localStorage.getItem(key)) || 0;
+        } catch (e) {
+          /* kein Speicher */
+        }
+        if (remaining > stored) {
+          stored = remaining;
+          try {
+            localStorage.setItem(key, String(Math.round(remaining * 10) / 10));
+          } catch (e) {
+            /* kein Speicher */
+          }
+        }
+        total = stored || null;
+      }
+    }
+    if (progress == null && total && remaining != null) {
+      progress = Math.max(0, Math.min(100, ((total - remaining) / total) * 100));
+    } else if (progress == null && total && elapsed != null) {
+      progress = Math.max(0, Math.min(100, (elapsed / total) * 100));
+    }
+    const finish = finishOf(remSt) || (remaining != null ? new Date(Date.now() + remaining * 60000) : null);
+    return { remaining, elapsed, total, progress, finish, key };
+  }
+
+  _fmtDur(min) {
+    if (min == null) return "–";
+    const m = Math.max(0, Math.round(min));
+    return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+  }
+
+  _fmtTime(d) {
+    try {
+      return d.toLocaleTimeString(this._locale, { hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    const created = this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="body">
+        <div class="values">
+          <div class="val-block">
+            <div class="stat-label rem-label"></div>
+            <div class="kpi-value rem"></div>
+            <div class="sub of"></div>
+          </div>
+          <div class="val-block right fin-block">
+            <div class="stat-label fin-label"></div>
+            <div class="kpi-value fin"></div>
+            <div class="sub pct"></div>
+          </div>
+        </div>
+        <div class="progress"><div class="fill"></div></div>
+        <div class="chips"></div>
+      </div>
+      <div class="footer"></div>`
+    );
+    const root = this.shadowRoot;
+    if (created) {
+      root.querySelector(".header-end").addEventListener("click", (ev) => {
+        if (!ev.composedPath().some((el) => el.classList?.contains("power"))) return;
+        ev.stopPropagation();
+        this._hass?.callService("homeassistant", "toggle", { entity_id: this._config.power_entity });
+      });
+      // Klick auf eine Kennzahl oder einen Hinweis öffnet deren Detailansicht
+      for (const sel of [".footer", ".chips"]) {
+        root.querySelector(sel).addEventListener("click", (ev) => {
+          const el = ev.composedPath().find((n) => n.dataset?.entity);
+          if (!el) return;
+          ev.stopPropagation();
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: el.dataset.entity } })
+          );
+        });
+      }
+    }
+    this._applyCommon();
+    if (!this._hass) return;
+    const h = this._hass;
+
+    const card = root.querySelector("ha-card");
+    const active = this._isActive();
+    const wasActive = this._active;
+    this._active = active;
+    card.classList.toggle("inactive", !active);
+    root.querySelector(".body").hidden = !active;
+    root.querySelector(".subtitle").textContent = c.entity && h.states[c.entity] ? this._stateText(c.entity) : t.off;
+
+    // Ein/Aus-Taste
+    const end = root.querySelector(".header-end");
+    if (c.power_entity) {
+      const on = h.states[c.power_entity]?.state === "on";
+      let btn = end.querySelector(".power");
+      if (!btn) {
+        end.innerHTML = `<button class="power" title="${esc(t.power)}" aria-label="${esc(t.power)}"><ha-icon icon="mdi:power"></ha-icon></button>`;
+        btn = end.querySelector(".power");
+      }
+      btn.classList.toggle("on", on);
+    } else if (end.firstChild) {
+      end.innerHTML = "";
+    }
+
+    const footer = root.querySelector(".footer");
+    if (!active) {
+      footer.hidden = true;
+      // Neuer Durchlauf: gemerkte Gesamtdauer verwerfen
+      if (wasActive) {
+        try {
+          localStorage.removeItem(STORE + (c.remaining_entity || c.entity));
+        } catch (e) {
+          /* kein Speicher */
+        }
+      }
+      this._animDone = false;
+      this._rowCount = 0;
+      return;
+    }
+
+    // Kennzahlen: verbleibend (von Gesamt) und fertig um (Fortschritt)
+    const tm = this._timing();
+    root.querySelector(".values").hidden = tm.remaining == null && tm.progress == null;
+    root.querySelector(".rem-label").textContent = t.remaining;
+    root.querySelector(".rem").innerHTML = `${this._fmtDur(tm.remaining)} <span class="unit">h</span>`;
+    root.querySelector(".of").textContent = tm.total ? `${t.of} ${this._fmtDur(tm.total)} h` : "";
+    const showFin = c.show_finish_time !== false && tm.finish && tm.remaining > 0;
+    root.querySelector(".fin-label").textContent = showFin ? t.finish : "";
+    root.querySelector(".fin").textContent = showFin ? this._fmtTime(tm.finish) : "";
+    root.querySelector(".fin").hidden = !showFin;
+    root.querySelector(".pct").textContent = tm.progress != null ? `${this._fmt(tm.progress, 0)} %` : "";
+
+    const prog = root.querySelector(".progress");
+    prog.hidden = c.show_progress === false || tm.progress == null;
+    if (tm.progress != null) {
+      const fill = root.querySelector(".fill");
+      const w = `${tm.progress.toFixed(1)}%`;
+      if (!this._animDone && c.animate !== false) {
+        fill.style.transition = "none";
+        fill.style.width = "0%";
+        fill.getBoundingClientRect();
+        fill.style.transition = "";
+      }
+      requestAnimationFrame(() => (fill.style.width = w));
+    }
+    this._animDone = true;
+
+    // Hinweise (eigene Zeilen): binäre Sensoren nur wenn „an“, sonst mit Wert
+    const chips = [];
+    for (const r of this._rowsList) {
+      const st = h.states[r.entity];
+      if (!st) continue;
+      const name = r.name || st.attributes?.friendly_name || r.entity;
+      if (r.entity.startsWith("binary_sensor.")) {
+        if (st.state === "on") chips.push({ entity: r.entity, icon: r.icon || "mdi:alert-circle-outline", text: name, warn: true });
+      } else {
+        chips.push({ entity: r.entity, icon: r.icon || "mdi:information-outline", text: `${name} ${this._stateText(r.entity)}` });
+      }
+    }
+    const chipsEl = root.querySelector(".chips");
+    chipsEl.hidden = !chips.length;
+    const chipHtml = chips
+      .map(
+        (ch) =>
+          `<span class="chip${ch.warn ? " warn" : ""}" data-entity="${esc(ch.entity)}"><ha-icon icon="${esc(ch.icon)}"></ha-icon>${esc(ch.text)}</span>`
+      )
+      .join("");
+    if (chipsEl.innerHTML !== chipHtml) chipsEl.innerHTML = chipHtml;
+
+    // Zusammenfassung wie bei den anderen Karten: Programm, Energie, Wasser bzw. verstrichene Zeit
+    const items = [];
+    if (c.program_entity && h.states[c.program_entity]) {
+      items.push({ entity: c.program_entity, icon: c.program_icon || TYPES[this._type].program, label: t.program, value: esc(this._stateText(c.program_entity)) });
+    }
+    if (c.energy_entity && h.states[c.energy_entity]) {
+      items.push({ entity: c.energy_entity, icon: "mdi:lightning-bolt", label: t.energy, value: this._valueHtml(c.energy_entity) });
+    }
+    if (c.water_entity && h.states[c.water_entity]) {
+      items.push({ entity: c.water_entity, icon: "mdi:water", label: t.water, value: this._valueHtml(c.water_entity) });
+    } else if (tm.elapsed != null) {
+      items.push({ entity: c.elapsed_entity, icon: "mdi:timer-outline", label: t.elapsed, value: `${this._fmtDur(tm.elapsed)} <span class="unit">h</span>` });
+    }
+    this._rowCount = items.length ? 2 : 0;
+    // Wie bei den anderen Karten: bei wenig Platz und drei Kennzahlen die Icons ausblenden
+    this._compactBelow = items.length >= 3 ? 400 : 0;
+    card.classList.toggle("compact", !!this._width && this._width < this._compactBelow);
+    footer.hidden = c.show_summary === false || !items.length;
+    const sig = JSON.stringify(items);
+    if (footer.dataset.sig !== sig) {
+      footer.dataset.sig = sig;
+      footer.innerHTML = items
+        .map((it, i) => `${i ? '<div class="divider"></div>' : ""}${statHtml(`s${i}`)}`)
+        .join("");
+      items.forEach((it, i) => {
+        const stat = footer.querySelector(`.stat-s${i}`);
+        stat.dataset.entity = it.entity;
+        this._setIcon(footer.querySelector(`.s${i}-icon`), it.icon, "");
+        footer.querySelector(`.s${i}-label`).textContent = it.label;
+        footer.querySelector(`.s${i}-value`).innerHTML = it.value;
+      });
+    }
+  }
+
+  /** Wert mit kleiner Einheit (wie in den anderen Zusammenfassungen) */
+  _valueHtml(entity) {
+    const st = this._hass.states[entity];
+    const v = parseFloat(st?.state);
+    const u = st?.attributes?.unit_of_measurement;
+    if (!Number.isFinite(v)) return esc(this._stateText(entity));
+    const dec = String(st.state).includes(".") ? Math.min(2, String(st.state).split(".")[1].length) : 0;
+    return `${this._fmt(v, dec)}${u ? ` <span class="unit">${esc(u)}</span>` : ""}`;
+  }
+}
+
+const STYLE = `
+  ha-card.inactive { padding-bottom: 0; }
+  ha-card.inactive .icon-wrap { color: var(--secondary-text-color); }
+  ha-card.inactive .icon-wrap::before { background: var(--secondary-text-color); opacity: .15; }
+  .header-end { display: flex; align-items: center; }
+  .header-end:empty { display: none; }
+  .power {
+    width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; padding: 0;
+    display: flex; align-items: center; justify-content: center; --mdc-icon-size: 20px;
+    color: var(--secondary-text-color);
+    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+    transition: background .2s, color .2s;
+  }
+  .power.on { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 20%, transparent); }
+  .power ha-icon { display: flex; }
+  .body[hidden], .values[hidden], .progress[hidden], .chips[hidden], .fin[hidden] { display: none; }
+  .body { display: flex; flex-direction: column; animation: moon-body-in .35s ease-out both; }
+  /* Feste Rasterhöhe: Zusammenfassung unten */
+  ha-card.fit .body { flex: 1 0 auto; }
+  @keyframes moon-body-in { from { opacity: 0; } to { opacity: 1; } }
+  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  .val-block { min-width: 0; }
+  .val-block.right { text-align: right; }
+  .kpi-value {
+    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 1.2; color: var(--primary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
+  .sub { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); margin-top: 2px; min-height: 1.2em; }
+  .progress {
+    height: 8px; margin-top: 14px; border-radius: var(--ha-border-radius-pill, 9999px); overflow: hidden;
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  }
+  .fill {
+    height: 100%; width: 0; border-radius: inherit; position: relative; overflow: hidden;
+    background: var(--moon-color); transition: width .9s cubic-bezier(.2, .8, .2, 1);
+  }
+  .fill::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.3), transparent);
+    transform: translateX(-100%); animation: moon-shine 2.6s ease-in-out infinite;
+  }
+  @keyframes moon-shine { to { transform: translateX(100%); } }
+  @media (prefers-reduced-motion: reduce) { .fill::after, .body { animation: none; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; cursor: pointer;
+    border-radius: var(--ha-border-radius-pill, 9999px); --mdc-icon-size: 16px;
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  }
+  .chip ha-icon { display: flex; color: var(--secondary-text-color); }
+  .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
+  .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
+  .footer .stat[data-entity] { cursor: pointer; }
+  .footer .stat-icon { color: var(--moon-color); }
+`;
+
+/* ---------------- Editor ---------------- */
+
+class HaMoonApplianceCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      entities: {
+        title: "Hinweise",
+        subTitle: "Hinweis bearbeiten",
+        addLabel: "Hinweis hinzufügen (z.B. Salz nachfüllen)",
+        newItem: (entity) => ({ entity }),
+        labels: { entity: "Entität", name: "Name (leer = Name der Entität)", icon: "Icon (leer = Icon der Entität)" },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: {} } },
+          { name: "name", selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ],
+      },
+    };
+  }
+
+  get _defaults() {
+    return { ...DEFAULTS };
+  }
+
+  get _labels() {
+    return {
+      entity: "Betriebszustand",
+      appliance_type: "Gerätetyp",
+      title: "Titel (leer = Gerätename)",
+      icon: "Icon (leer = Icon des Gerätetyps)",
+      remaining_entity: "Restzeit",
+      elapsed_entity: "Verstrichene Zeit oder Start (optional)",
+      total_entity: "Gesamtdauer (optional)",
+      water_entity: "Wasser",
+      progress_entity: "Fortschritt in % (optional)",
+      program_entity: "Programm",
+      program_icon: "Icon für das Programm",
+      energy_entity: "Energie",
+      power_entity: "Ein/Aus-Schalter (optional)",
+      active_states: "Aktive Zustände (optional)",
+      show_progress: "Fortschrittsbalken anzeigen",
+      show_finish_time: "Fertig-Zeit anzeigen",
+    };
+  }
+
+  get _helpers() {
+    return {
+      entity: "Ist das Gerät aus, bereit oder fertig, zeigt die Karte nur die Kopfzeile.",
+      remaining_entity: "Dauer (min, h, s oder HH:MM) oder Zeitstempel der Fertig-Zeit.",
+      elapsed_entity: "Gesamtdauer = verbleibende + verstrichene Zeit. Auch ein Zeitstempel „Start“ ist möglich.",
+      total_entity: "Leer = verbleibend + verstrichen, sonst aus dem Fortschritt bzw. beim Start gemerkt.",
+      water_entity: "Leer = in der Zusammenfassung erscheint die verstrichene Zeit.",
+      progress_entity: "Leer = berechnet aus Gesamtdauer und Restzeit.",
+      active_states: "Leer = automatisch. Sonst gilt das Gerät nur in diesen Zuständen als aktiv (z.B. run).",
+    };
+  }
+
+  _schema() {
+    return [
+      { name: "entity", required: true, selector: { entity: {} } },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          {
+            name: "appliance_type",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "washer", label: "Waschmaschine" },
+                  { value: "dishwasher", label: "Geschirrspüler" },
+                  { value: "dryer", label: "Trockner" },
+                ],
+              },
+            },
+          },
+          { name: "title", selector: { text: {} } },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zeit & Fortschritt",
+        icon: "mdi:timer-outline",
+        schema: [
+          { name: "remaining_entity", selector: { entity: { domain: ["sensor", "input_datetime", "timer"] } } },
+          { name: "elapsed_entity", selector: { entity: { domain: ["sensor", "input_datetime"] } } },
+          { name: "total_entity", selector: { entity: { domain: ["sensor", "input_number", "number"] } } },
+          { name: "progress_entity", selector: { entity: { domain: ["sensor", "input_number", "number"] } } },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Zusammenfassung",
+        icon: "mdi:sigma",
+        schema: [
+          { name: "show_summary", selector: { boolean: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "program_entity", selector: { entity: {} } },
+              { name: "program_icon", selector: { icon: {} } },
+            ],
+          },
+          { name: "energy_entity", selector: { entity: { domain: "sensor" } } },
+          { name: "water_entity", selector: { entity: { domain: "sensor" } } },
+          ...summaryColorSchema(),
+        ],
+      },
+      { type: "moon_list", name: "entities" },
+      {
+        type: "expandable",
+        name: "",
+        title: "Steuerung & Status",
+        icon: "mdi:power",
+        schema: [
+          { name: "power_entity", selector: { entity: { domain: ["switch", "input_boolean", "light"] } } },
+          { name: "active_states", selector: { select: { multiple: true, custom_value: true, options: [] } } },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "deep-orange" } } },
+              { name: "show_progress", selector: { boolean: {} } },
+              { name: "show_finish_time", selector: { boolean: {} } },
+              { name: "animate", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-appliance-card", HaMoonApplianceCard);
+customElements.define("ha-moon-appliance-card-editor", HaMoonApplianceCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-appliance-card",
+  name: "Moon Appliance (Haushaltsgerät)",
+  description: "Waschmaschine, Geschirrspüler oder Trockner mit Restzeit, Fortschritt und Details",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-APPLIANCE-CARD %c v${VERSION} `, "background:#ff6f22;color:#fff", "");
+}
+
+/* ======== ha-moon-vehicle-card ======== */
+{
+/**
+ * HA Moon Vehicle Card
+ * Fahrzeug (Elektro oder Verbrenner): Reichweite, Akku/Tank mit Ladeziel, Laden, Klima, Schloss,
+ * Hinweise als Chips und eine Zusammenfassung (Kilometerstand, Innentemperatur, Standort).
+ *
+ * type: custom:ha-moon-vehicle-card
+ * vehicle_type: electric                    # electric | combustion
+ * battery_entity: sensor.auto_akku          # Ladestand bzw. Tankfüllung in %
+ * range_entity: sensor.auto_reichweite
+ * charge_limit_entity: number.auto_ladeziel
+ * charging_entity: sensor.auto_ladestatus  # Sensor (charging, complete, disconnected …) oder binär
+ * charging_power_entity: sensor.auto_ladeleistung
+ * charge_end_entity: sensor.auto_ladeende   # Zeitstempel oder Restdauer
+ * plugged_entity: binary_sensor.auto_kabel
+ * lock_entity: lock.auto
+ * climate_entity: climate.auto              # oder switch
+ * odometer_entity: sensor.auto_kilometerstand
+ * temperature_entity: sensor.auto_innentemperatur
+ * location_entity: device_tracker.auto
+ * buttons:                                  # Schnelltasten im Kopf (Standard: schalten bzw. drücken)
+ *   - entity: switch.auto_waechter_modus
+ *     icon: mdi:cctv
+ *   - entity: button.auto_entfrosten
+ *     icon: mdi:car-defrost-front
+ * entities:                                 # weitere Hinweise (binäre Sensoren nur wenn „an“)
+ *   - entity: binary_sensor.auto_fenster
+ *     name: Fenster offen
+ */
+
+
+const DEFAULTS = {
+  vehicle_type: "electric",
+  color: "green",
+  show_progress: true,
+  show_summary: true,
+  animate: true,
+};
+
+const TYPES = {
+  electric: { icon: "mdi:car-electric", level: "mdi:battery", charging: "mdi:battery-charging" },
+  combustion: { icon: "mdi:car", level: "mdi:gas-station", charging: "mdi:gas-station" },
+};
+
+const STRINGS = {
+  de: {
+    default_title: "Fahrzeug",
+    range: "Reichweite",
+    battery: "Akku",
+    tank: "Tank",
+    charging: "Lädt",
+    parked: "Geparkt",
+    target: "Ziel",
+    done_at: "fertig um",
+    plugged: "Angeschlossen",
+    locked: "Verriegelt",
+    unlocked: "Entriegelt",
+    climate: "Klima",
+    odometer: "Km-Stand",
+    inside: "Innen",
+    inside_short: "innen",
+    location: "Standort",
+    lock: "Schloss",
+  },
+  en: {
+    default_title: "Vehicle",
+    range: "Range",
+    battery: "Battery",
+    tank: "Tank",
+    charging: "Charging",
+    parked: "Parked",
+    target: "Target",
+    done_at: "done at",
+    plugged: "Plugged in",
+    locked: "Locked",
+    unlocked: "Unlocked",
+    climate: "Climate",
+    odometer: "Odometer",
+    inside: "Inside",
+    inside_short: "inside",
+    location: "Location",
+    lock: "Lock",
+  },
+};
+
+const CHARGING_STATES = new Set([
+  "charging", "starting", "on", "true", "laden", "lädt", "ladend", "charge", "fast_charging", "fastcharging",
+]);
+// Ladestatus ohne Kabel
+const UNPLUGGED = new Set(["disconnected", "unplugged", "not_connected", "off", "false", "unknown", "unavailable", ""]);
+// Eingebaute Texte, falls die Integration keine Übersetzung liefert
+const STATUS_TEXT = {
+  de: { starting: "Startet", charging: "Lädt", stopped: "Gestoppt", complete: "Geladen", disconnected: "Nicht angeschlossen", no_power: "Kein Strom" },
+  en: { starting: "Starting", charging: "Charging", stopped: "Stopped", complete: "Complete", disconnected: "Disconnected", no_power: "No power" },
+};
+const RAW_TEXT = {
+  de: { on: "An", off: "Aus", open: "Offen", opening: "Öffnet", closing: "Schliesst", closed: "Zu", unlocked: "Offen", locked: "Zu", heat: "Heizen", cool: "Kühlen", heat_cool: "Auto", auto: "Auto" },
+  en: { on: "On", off: "Off", open: "Open", opening: "Opening", closing: "Closing", closed: "Closed", unlocked: "Unlocked", locked: "Locked" },
+};
+// Zustände, in denen eine Schnelltaste als „an“ gilt
+const ON_STATES = new Set(["on", "open", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "active", "armed_away", "armed_home"]);
+const TICK_MS = 60 * 1000;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const num = (st) => {
+  const v = parseFloat(st?.state);
+  return Number.isFinite(v) ? v : null;
+};
+
+class HaMoonVehicleCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._sizeByContent = true;
+  }
+
+  static get defaults() {
+    return DEFAULTS;
+  }
+  get _strings() {
+    return STRINGS;
+  }
+  get _type() {
+    return TYPES[this._config?.vehicle_type] ? this._config.vehicle_type : "electric";
+  }
+  get _entity() {
+    const c = this._config || {};
+    return c.battery_entity || c.range_entity || c.location_entity;
+  }
+  get _actionEntity() {
+    const c = this._config || {};
+    return c.location_entity || c.battery_entity || c.range_entity;
+  }
+
+  static getConfigElement() {
+    return document.createElement("ha-moon-vehicle-card-editor");
+  }
+
+  static getStubConfig() {
+    return { vehicle_type: "electric" };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...DEFAULTS, ...config };
+    this._animDone = false;
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!old || this._watched.some((e) => old.states[e] !== hass.states[e])) this._render();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._render(), TICK_MS);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
+  }
+
+  getCardSize() {
+    return 5;
+  }
+
+  getGridOptions() {
+    return { columns: 6, rows: this._gridRows(6), min_columns: 4, min_rows: 2 };
+  }
+
+  get _buttonList() {
+    return (this._config?.buttons || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
+  }
+
+  get _chipList() {
+    return (this._config?.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
+  }
+
+  get _watched() {
+    const c = this._config || {};
+    return [
+      c.battery_entity, c.range_entity, c.charge_limit_entity, c.charging_entity, c.charging_power_entity,
+      c.charge_end_entity, c.plugged_entity, c.lock_entity, c.climate_entity, c.odometer_entity,
+      c.temperature_entity, c.location_entity, ...this._chipList.map((r) => r.entity),
+      ...this._buttonList.map((b) => b.entity),
+    ].filter(Boolean);
+  }
+
+  /** Name: Gerätename des Fahrzeugs, sonst „Fahrzeug“ */
+  _entityName(fallback = "") {
+    const h = this._hass;
+    const reg = h?.entities?.[this._entity];
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    if (dev) return dev.name_by_user || dev.name;
+    return fallback || this._t.default_title;
+  }
+
+  _renderHeader() {
+    // Fahrzeug-Icon statt Icon des Akku-Sensors
+    const c = this._config;
+    if (!c.icon) this._config = { ...c, icon: TYPES[this._type].icon };
+    super._renderHeader();
+    this._config = c;
+  }
+
+  _stateText(entity) {
+    const st = this._hass?.states[entity];
+    if (!st) return "";
+    let text = null;
+    try {
+      if (this._hass.formatEntityState) text = this._hass.formatEntityState(st);
+    } catch (e) {
+      /* ältere HA-Versionen */
+    }
+    if (text == null) {
+      const u = st.attributes?.unit_of_measurement;
+      text = u ? `${st.state} ${u}` : st.state;
+    }
+    return text;
+  }
+
+  /** Zahl mit kleiner Einheit */
+  _valueHtml(entity, decimals = null) {
+    const st = this._hass.states[entity];
+    const v = num(st);
+    const u = st?.attributes?.unit_of_measurement;
+    if (v == null) return esc(this._stateText(entity) || "–");
+    const dec = decimals ?? (String(st.state).includes(".") ? Math.min(1, String(st.state).split(".")[1].length) : 0);
+    return `${this._fmt(v, dec)}${u ? ` <span class="unit">${esc(u)}</span>` : ""}`;
+  }
+
+  /** Ladestatus als Text (Übersetzung von HA, sonst eingebaut) */
+  _chargeStatusText() {
+    const st = this._hass.states[this._config.charging_entity];
+    if (!st || this._config.charging_entity.startsWith("binary_sensor.")) return "";
+    const raw = String(st.state);
+    const own = (STATUS_TEXT[this._lang] || STATUS_TEXT.en)[raw.toLowerCase()];
+    const ha = this._stateText(this._config.charging_entity);
+    return ha && ha !== raw ? ha : own || ha;
+  }
+
+  /** Kabel angeschlossen: eigener Sensor, sonst aus dem Ladestatus */
+  _isPlugged() {
+    const c = this._config;
+    const h = this._hass;
+    if (c.plugged_entity && h.states[c.plugged_entity]) return h.states[c.plugged_entity].state === "on";
+    const st = c.charging_entity && h.states[c.charging_entity];
+    if (!st || c.charging_entity.startsWith("binary_sensor.")) return false;
+    return !UNPLUGGED.has(String(st.state).toLowerCase());
+  }
+
+  _isCharging() {
+    const c = this._config;
+    const h = this._hass;
+    if (c.charging_entity && h.states[c.charging_entity]) {
+      const s = String(h.states[c.charging_entity].state).toLowerCase();
+      return CHARGING_STATES.has(s) || CHARGING_STATES.has(s.split(".").pop());
+    }
+    const p = num(h.states[c.charging_power_entity]);
+    return p != null && p > 0.05;
+  }
+
+  /** Ladeende: Zeitstempel oder Restdauer (min/h) */
+  _chargeEnd() {
+    const st = this._hass.states[this._config.charge_end_entity];
+    if (!st) return null;
+    const s = String(st.state);
+    if (st.attributes?.device_class === "timestamp" || /^\d{4}-\d\d-\d\dT/.test(s)) {
+      const t = Date.parse(s);
+      return Number.isFinite(t) && t > Date.now() ? new Date(t) : null;
+    }
+    const v = parseFloat(s);
+    if (!Number.isFinite(v) || v <= 0) return null;
+    const u = String(st.attributes?.unit_of_measurement || "min").toLowerCase();
+    const min = u === "h" ? v * 60 : u === "s" ? v / 60 : v;
+    return new Date(Date.now() + min * 60000);
+  }
+
+  _fmtTime(d) {
+    try {
+      return d.toLocaleTimeString(this._locale, { hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+  }
+
+  /* ---------------- Darstellung ---------------- */
+
+  _render() {
+    if (!this._config) return;
+    const c = this._config;
+    const t = this._t;
+    const created = this._ensureCard(
+      STYLE,
+      `${HEADER_HTML}
+      <div class="values">
+        <div class="val-block range-block">
+          <div class="stat-label range-label"></div>
+          <div class="kpi-value range"></div>
+          <div class="sub range-sub"></div>
+        </div>
+        <div class="val-block right level-block">
+          <div class="stat-label level-label"></div>
+          <div class="kpi-value level"></div>
+          <div class="sub level-sub"></div>
+        </div>
+      </div>
+      <div class="progress"><div class="fill"></div><div class="limit"></div></div>
+      <div class="chips"></div>
+      <div class="spacer"></div>
+      <div class="footer"></div>`
+    );
+    const root = this.shadowRoot;
+    if (created) {
+      // Schloss im Kopf öffnet die Detailansicht (Entriegeln nur bewusst)
+      root.querySelector(".header-end").addEventListener("click", (ev) => {
+        if (!ev.composedPath().some((el) => el.dataset?.btn === "lock")) return;
+        ev.stopPropagation();
+        this._moreInfo(this._config.lock_entity);
+      });
+      root.querySelector(".chips").addEventListener("click", (ev) => {
+        const el = ev.composedPath().find((n) => n.dataset?.entity);
+        if (!el) return;
+        ev.stopPropagation();
+        this._moreInfo(el.dataset.entity);
+      });
+      this._attachActionGrid(root.querySelector(".footer"));
+    }
+    this._applyCommon();
+    if (!this._hass) return;
+    const h = this._hass;
+    const card = root.querySelector("ha-card");
+    const charging = this._isCharging();
+    const plugged = this._isPlugged();
+    card.classList.toggle("charging", charging);
+    const cl = c.climate_entity && h.states[c.climate_entity];
+
+    // Untertitel: Standort · Innentemperatur
+    const parts = [];
+    if (c.location_entity && h.states[c.location_entity]) parts.push(this._stateText(c.location_entity));
+    let inside = null;
+    if (c.temperature_entity && h.states[c.temperature_entity]) {
+      const v = num(h.states[c.temperature_entity]);
+      inside = v != null ? `${this._fmt(v, 1)} ${h.states[c.temperature_entity].attributes?.unit_of_measurement || "°C"}` : null;
+    } else if (cl && cl.attributes?.current_temperature != null) {
+      inside = `${this._fmt(Number(cl.attributes.current_temperature), 1)} °C`;
+    }
+    if (inside) parts.push(`${inside} ${t.inside_short}`);
+    if (!parts.length) parts.push(t.parked);
+    root.querySelector(".subtitle").textContent = parts.join(" · ");
+
+    // Kopf: nur das Schloss
+    const end = root.querySelector(".header-end");
+    let btnHtml = "";
+    if (c.lock_entity && h.states[c.lock_entity]) {
+      const locked = h.states[c.lock_entity].state === "locked";
+      btnHtml = `<button class="hbtn${locked ? " on" : " warn"}" data-btn="lock" title="${esc(t.lock)}"><ha-icon icon="${
+        locked ? "mdi:lock" : "mdi:lock-open-variant"
+      }"></ha-icon></button>`;
+    }
+    if (end.dataset.sig !== btnHtml) {
+      end.dataset.sig = btnHtml;
+      end.innerHTML = btnHtml;
+    }
+
+    // Kennzahlen: Reichweite (mit Laden) links, Akku/Tank (Ziel · Km-Stand) rechts
+    const level = num(h.states[c.battery_entity]);
+    const limit = num(h.states[c.charge_limit_entity]);
+    const hasRange = !!(c.range_entity && h.states[c.range_entity]);
+    const hasLevel = level != null;
+    root.querySelector(".values").hidden = !hasRange && !hasLevel;
+    root.querySelector(".range-block").hidden = !hasRange;
+    root.querySelector(".level-block").hidden = !hasLevel;
+    root.querySelector(".range-label").textContent = t.range;
+    if (hasRange) root.querySelector(".range").innerHTML = this._valueHtml(c.range_entity, 0);
+    let rangeSub = "";
+    if (charging) {
+      const p = c.charging_power_entity && h.states[c.charging_power_entity] ? this._valueHtml(c.charging_power_entity) : "";
+      const fin = this._chargeEnd();
+      rangeSub = [p ? `${esc(t.charging)} <b>${p.replace(/<span class="unit">|<\/span>/g, "")}</b>` : esc(t.charging),
+        fin ? `${esc(t.done_at)} ${this._fmtTime(fin)}` : ""].filter(Boolean).join(" · ");
+    } else if (plugged && this._chargeStatusText()) {
+      rangeSub = esc(this._chargeStatusText());
+    }
+    root.querySelector(".range-sub").innerHTML = rangeSub;
+    root.querySelector(".level-label").textContent = this._type === "electric" ? t.battery : t.tank;
+    if (hasLevel) root.querySelector(".level").innerHTML = `${this._fmt(level, 0)} <span class="unit">%</span>`;
+    const levelSub = [];
+    if (limit != null) levelSub.push(`${t.target} ${this._fmt(limit, 0)} %`);
+    if (c.odometer_entity && h.states[c.odometer_entity]) {
+      const o = num(h.states[c.odometer_entity]);
+      if (o != null) levelSub.push(`${this._fmt(o, 0)} ${h.states[c.odometer_entity].attributes?.unit_of_measurement || "km"}`);
+    }
+    root.querySelector(".level-sub").textContent = levelSub.join(" · ");
+
+    // Balken: Ladestand mit Markierung für das Ladeziel
+    const prog = root.querySelector(".progress");
+    prog.hidden = c.show_progress === false || !hasLevel;
+    if (hasLevel) {
+      const fill = root.querySelector(".fill");
+      const w = `${Math.max(0, Math.min(100, level)).toFixed(1)}%`;
+      if (!this._animDone && c.animate !== false) {
+        fill.style.transition = "none";
+        fill.style.width = "0%";
+        fill.getBoundingClientRect();
+        fill.style.transition = "";
+      }
+      requestAnimationFrame(() => (fill.style.width = w));
+      const lim = root.querySelector(".limit");
+      lim.hidden = limit == null || limit >= 100;
+      if (limit != null) lim.style.left = `${Math.max(0, Math.min(100, limit))}%`;
+      prog.classList.toggle("low", level <= 20);
+    }
+    this._animDone = true;
+
+    // Chips: angeschlossen und eigene Hinweise
+    const chips = [];
+    if (plugged) {
+      chips.push({ entity: c.plugged_entity || c.charging_entity, icon: "mdi:power-plug", text: t.plugged, cls: "on" });
+    }
+    for (const r of this._chipList) {
+      const st = h.states[r.entity];
+      if (!st) continue;
+      const name = r.name || st.attributes?.friendly_name || r.entity;
+      if (r.entity.startsWith("binary_sensor.")) {
+        if (st.state === "on") chips.push({ entity: r.entity, icon: r.icon || "mdi:alert-circle-outline", text: name, cls: "warn" });
+      } else {
+        chips.push({ entity: r.entity, icon: r.icon || "mdi:information-outline", text: `${name} ${this._stateText(r.entity)}` });
+      }
+    }
+    const chipsEl = root.querySelector(".chips");
+    chipsEl.hidden = !chips.length;
+    const chipHtml = chips
+      .map(
+        (ch) =>
+          `<span class="chip${ch.cls ? ` ${ch.cls}` : ""}" data-entity="${esc(ch.entity)}"><ha-icon icon="${esc(ch.icon)}"></ha-icon>${esc(ch.text)}</span>`
+      )
+      .join("");
+    if (chipsEl.innerHTML !== chipHtml) chipsEl.innerHTML = chipHtml;
+
+    // Zusammenfassung: Schnellaktionen als Raster (Klima zuerst)
+    this._renderActionGrid(root.querySelector(".footer"));
+  }
+
+  /** Liste der Schnellaktionen inkl. Klima */
+  get _actions() {
+    const c = this._config;
+    const list = [];
+    if (c.climate_entity) list.push({ entity: c.climate_entity, name: c.climate_name || this._t.climate, icon: c.climate_icon || "mdi:fan", climate: true });
+    return list.concat(this._buttonList);
+  }
+
+  /** Kurzer Name: eigener Name, sonst Entitätsname ohne Gerätenamen */
+  _shortName(b) {
+    if (b.name) return b.name;
+    const h = this._hass;
+    const st = h.states[b.entity];
+    const fn = st?.attributes?.friendly_name || b.entity;
+    const reg = h.entities?.[b.entity];
+    if (reg?.name) return reg.name;
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    const dn = dev ? dev.name_by_user || dev.name : "";
+    return dn && fn.startsWith(dn + " ") ? fn.slice(dn.length + 1) : fn;
+  }
+
+  _renderActionGrid(footer) {
+    const c = this._config;
+    const h = this._hass;
+    const t = this._t;
+    const items = [];
+    this._actions.forEach((b, i) => {
+      const st = h.states[b.entity];
+      if (!st) return;
+      const s = String(st.state).toLowerCase();
+      const domain = b.entity.split(".")[0];
+      // Offen/entriegelt bei Klappen und Schlössern als Warnung, sonst „an“ in der Kartenfarbe
+      const warn = (domain === "cover" && s !== "closed") || (domain === "lock" && s !== "locked");
+      const on = !warn && (b.climate ? !["off", "unavailable", "unknown"].includes(s) : ON_STATES.has(s));
+      let small = "";
+      if (b.climate && on && st.attributes?.temperature != null) small = `${this._fmt(Number(st.attributes.temperature), 0)} °`;
+      else if (on || warn) {
+        small = this._stateText(b.entity);
+        // Ohne Übersetzung von HA: gängige Zustände selbst übersetzen
+        if (small === st.state) small = (RAW_TEXT[this._lang] || RAW_TEXT.en)[s] || small;
+      }
+      items.push({ i, b, st, on, warn, small, name: b.climate ? b.name : this._shortName(b) });
+    });
+    footer.hidden = c.show_summary === false || !items.length;
+    footer.style.setProperty("--cols", String(Math.min(4, Math.max(1, items.length))));
+    const sig = JSON.stringify(items.map((it) => [it.i, it.b, it.on, it.warn, it.small, it.name, it.st.attributes?.icon]));
+    if (footer.dataset.sig === sig) return;
+    footer.dataset.sig = sig;
+    footer.innerHTML = `<div class="qa-grid">${items
+      .map(
+        (it) => `
+        <button class="qa${it.on ? " on" : ""}${it.warn ? " warn" : ""}" data-qa="${it.i}" title="${esc(it.name)}">
+          <span class="qa-b">${
+            it.b.icon || it.st.attributes?.icon
+              ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
+              : `<span class="state-ico"></span>`
+          }</span>
+          <span class="qa-n">${esc(it.name)}</span>
+          <span class="qa-s">${esc(it.small)}</span>
+        </button>`
+      )
+      .join("")}</div>`;
+    // Ohne eigenes Icon: Icon der Entität
+    footer.querySelectorAll(".state-ico").forEach((el) => {
+      const b = this._actions[Number(el.closest("[data-qa]").dataset.qa)];
+      if (customElements.get("ha-state-icon")) {
+        const si = document.createElement("ha-state-icon");
+        si.hass = h;
+        si.stateObj = h.states[b.entity];
+        el.replaceWith(si);
+      } else {
+        el.outerHTML = `<ha-icon icon="mdi:gesture-tap-button"></ha-icon>`;
+      }
+    });
+  }
+
+  /** Tippen = Aktion, Gedrückthalten = Detailansicht */
+  _attachActionGrid(footer) {
+    let timer = null;
+    let held = false;
+    const target = (ev) => ev.composedPath().find((n) => n.dataset?.qa != null);
+    footer.addEventListener("pointerdown", (ev) => {
+      const el = target(ev);
+      if (!el) return;
+      ev.stopPropagation();
+      held = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        held = true;
+        this._moreInfo(this._actions[Number(el.dataset.qa)]?.entity);
+      }, 500);
+    });
+    const cancel = () => clearTimeout(timer);
+    footer.addEventListener("pointerup", cancel);
+    footer.addEventListener("pointerleave", cancel);
+    footer.addEventListener("pointercancel", cancel);
+    footer.addEventListener("contextmenu", (ev) => target(ev) && ev.preventDefault());
+    footer.addEventListener("click", (ev) => {
+      const el = target(ev);
+      if (!el) return;
+      ev.stopPropagation();
+      clearTimeout(timer);
+      if (held) return void (held = false);
+      const b = this._actions[Number(el.dataset.qa)];
+      if (b?.climate && !b.tap_action) {
+        this._hass?.callService("homeassistant", "toggle", { entity_id: b.entity });
+      } else {
+        this._quickAction(b);
+      }
+    });
+  }
+
+  /** Schnelltaste: eigene Aktion, sonst passend zur Domain drücken, starten oder schalten */
+  _quickAction(b) {
+    if (!b || !this._hass) return;
+    if (b.tap_action && b.tap_action.action) {
+      this.dispatchEvent(
+        new CustomEvent("hass-action", {
+          bubbles: true,
+          composed: true,
+          detail: { config: { entity: b.entity, tap_action: b.tap_action }, action: "tap" },
+        })
+      );
+      return;
+    }
+    const domain = b.entity.split(".")[0];
+    const id = { entity_id: b.entity };
+    if (domain === "button" || domain === "input_button") this._hass.callService(domain, "press", id);
+    else if (domain === "script" || domain === "scene") this._hass.callService(domain, "turn_on", id);
+    else if (domain === "lock" || domain === "sensor" || domain === "binary_sensor") this._moreInfo(b.entity);
+    else this._hass.callService("homeassistant", "toggle", id);
+  }
+
+  _moreInfo(entityId) {
+    if (!entityId) return;
+    this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
+  }
+}
+
+const STYLE = `
+  .header-end { display: flex; align-items: center; gap: 8px; }
+  .header-end:empty { display: none; }
+  .hbtn {
+    width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; padding: 0;
+    display: flex; align-items: center; justify-content: center; --mdc-icon-size: 20px;
+    color: var(--secondary-text-color);
+    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+    transition: background .2s, color .2s;
+  }
+  .hbtn.on { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 20%, transparent); }
+  .hbtn.warn { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
+  .hbtn ha-icon, .hbtn ha-state-icon { display: flex; }
+  .header-end { flex: none; }
+  .values[hidden], .val-block[hidden], .progress[hidden], .chips[hidden], .limit[hidden] { display: none; }
+  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  .val-block { min-width: 0; }
+  .val-block.right { text-align: right; margin-left: auto; }
+  .kpi-value {
+    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 1.2; color: var(--primary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
+  .sub { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); margin-top: 2px; min-height: 1.2em; }
+  .progress {
+    position: relative; height: 8px; margin-top: 14px; border-radius: var(--ha-border-radius-pill, 9999px);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  }
+  .fill {
+    height: 100%; width: 0; border-radius: inherit; position: relative; overflow: hidden;
+    background: var(--moon-color); transition: width .9s cubic-bezier(.2, .8, .2, 1);
+  }
+  .progress.low .fill { background: var(--error-color, #db4437); }
+  /* Beim Laden: dezenter Glanz */
+  ha-card.charging .fill::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent);
+    transform: translateX(-100%); animation: moon-shine 2.2s ease-in-out infinite;
+  }
+  @keyframes moon-shine { to { transform: translateX(100%); } }
+  @media (prefers-reduced-motion: reduce) { ha-card.charging .fill::after { animation: none; } }
+  .limit {
+    position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px;
+    background: var(--primary-text-color); opacity: .45;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; cursor: pointer;
+    border-radius: var(--ha-border-radius-pill, 9999px); --mdc-icon-size: 16px;
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  }
+  .chip ha-icon { display: flex; color: var(--secondary-text-color); }
+  .chip.on { background: color-mix(in srgb, var(--moon-color) 16%, transparent); }
+  .chip.on ha-icon { color: var(--moon-color); }
+  .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
+  .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
+  /* Feste Rasterhöhe: Schnellaktionen unten */
+  ha-card.fit .spacer { flex: 1 0 0; }
+  .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
+  /* Schnellaktionen: Raster mit runden Tasten und Beschriftung */
+  .footer { display: block; padding: 12px 8px; }
+  .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 10px 4px; }
+  .qa {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
+    border: none; background: none; padding: 2px 0; cursor: pointer; font: inherit; color: inherit;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  .qa-b {
+    width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    --mdc-icon-size: 22px; color: var(--secondary-text-color); background: var(--card-background-color, #fff);
+    transition: background .2s, color .2s, transform .15s;
+  }
+  .qa:hover .qa-b { filter: brightness(.97); }
+  .qa:active .qa-b { transform: scale(.94); }
+  .qa.on .qa-b { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 22%, var(--card-background-color, #fff)); }
+  .qa.warn .qa-b { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, var(--card-background-color, #fff)); }
+  .qa-b ha-icon, .qa-b ha-state-icon { display: flex; }
+  .qa-n {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-xs, 11px); text-transform: uppercase; letter-spacing: .04em; color: var(--primary-text-color);
+  }
+  .qa-s { font-size: var(--ha-font-size-xs, 11px); color: var(--secondary-text-color); margin-top: -4px; min-height: 13px;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+`;
+
+/* ---------------- Editor ---------------- */
+
+class HaMoonVehicleCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      buttons: {
+        title: "Schnellaktionen",
+        subTitle: "Schnellaktion bearbeiten",
+        addLabel: "Schnellaktion hinzufügen (z.B. Wächter, Kofferraum, Entfrosten)",
+        newItem: (entity) => ({ entity }),
+        labels: {
+          entity: "Entität",
+          name: "Name (leer = Name der Entität)",
+          icon: "Icon (leer = Icon der Entität)",
+          tap_action: "Aktion (leer = schalten bzw. drücken)",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "name", selector: { text: {} } },
+              { name: "icon", selector: { icon: {} } },
+            ],
+          },
+          { name: "tap_action", selector: { ui_action: { default_action: "toggle" } } },
+        ],
+      },
+      entities: {
+        title: "Hinweise",
+        subTitle: "Hinweis bearbeiten",
+        addLabel: "Hinweis hinzufügen (z.B. Fenster offen)",
+        newItem: (entity) => ({ entity }),
+        labels: { entity: "Entität", name: "Name (leer = Name der Entität)", icon: "Icon" },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: {} } },
+          { name: "name", selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ],
+      },
+    };
+  }
+
+  get _defaults() {
+    return { ...DEFAULTS };
+  }
+
+  get _labels() {
+    return {
+      title: "Titel (leer = Gerätename)",
+      icon: "Icon (leer = Fahrzeug)",
+      vehicle_type: "Antrieb",
+      battery_entity: "Ladestand / Tankfüllung (%)",
+      range_entity: "Reichweite",
+      charge_limit_entity: "Ladeziel (%)",
+      charging_entity: "Ladezustand",
+      charging_power_entity: "Ladeleistung",
+      charge_end_entity: "Ladeende (Zeit oder Restdauer)",
+      plugged_entity: "Ladekabel angeschlossen",
+      lock_entity: "Schloss (Taste oben rechts)",
+      show_summary: "Schnellaktionen anzeigen",
+      climate_name: "Name der Klima-Taste",
+      climate_icon: "Icon der Klima-Taste",
+      location_entity: "Standort (Untertitel)",
+      temperature_entity: "Innentemperatur (Untertitel)",
+      odometer_entity: "Kilometerstand (unter Akku)",
+      climate_entity: "Klimaanlage",
+      show_progress: "Ladestand-Balken anzeigen",
+    };
+  }
+
+  get _helpers() {
+    return {
+      charging_entity:
+        "Sensor mit Ladestatus (z.B. charging, complete, disconnected) oder binärer Sensor. Leer = Ladeleistung > 0.",
+      plugged_entity: "Leer = aus dem Ladestatus (alles ausser „disconnected“ gilt als angeschlossen).",
+      lock_entity: "Die Taste öffnet die Detailansicht – entriegelt wird dort bewusst.",
+      climate_entity: "Erste Schnellaktion: Tippen schaltet ein/aus, aktiv mit Zieltemperatur.",
+      show_summary: "Tippen = schalten bzw. drücken, Gedrückthalten = Detailansicht.",
+      temperature_entity: "Leer = aktuelle Temperatur der Klimaanlage.",
+    };
+  }
+
+  _schema() {
+    const ent = (domain) => ({ entity: domain ? { domain } : {} });
+    return [
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          { name: "title", selector: { text: {} } },
+          {
+            name: "vehicle_type",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "electric", label: "Elektro" },
+                  { value: "combustion", label: "Verbrenner" },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Reichweite & Akku",
+        icon: "mdi:battery-high",
+        schema: [
+          { name: "range_entity", selector: ent("sensor") },
+          { name: "battery_entity", selector: ent("sensor") },
+          { name: "charge_limit_entity", selector: ent(["number", "sensor", "input_number"]) },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Laden",
+        icon: "mdi:ev-station",
+        schema: [
+          { name: "charging_entity", selector: ent(["sensor", "binary_sensor", "switch"]) },
+          { name: "charging_power_entity", selector: ent("sensor") },
+          { name: "charge_end_entity", selector: ent("sensor") },
+          { name: "plugged_entity", selector: ent("binary_sensor") },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Weitere Werte",
+        icon: "mdi:car-info",
+        schema: [
+          { name: "location_entity", selector: ent(["device_tracker", "sensor", "person"]) },
+          { name: "temperature_entity", selector: ent("sensor") },
+          { name: "odometer_entity", selector: ent("sensor") },
+          { name: "lock_entity", selector: ent("lock") },
+        ],
+      },
+      { type: "moon_list", name: "entities" },
+      {
+        type: "expandable",
+        name: "",
+        title: "Schnellaktionen",
+        icon: "mdi:gesture-tap-button",
+        schema: [
+          { name: "show_summary", selector: { boolean: {} } },
+          { name: "climate_entity", selector: ent(["climate", "switch", "input_boolean"]) },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "climate_name", selector: { text: {} } },
+              { name: "climate_icon", selector: { icon: {} } },
+            ],
+          },
+          ...summaryColorSchema(),
+        ],
+      },
+      { type: "moon_list", name: "buttons" },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "green" } } },
+              { name: "show_progress", selector: { boolean: {} } },
+              { name: "animate", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      interactionsSchema(),
+    ];
+  }
+}
+
+customElements.define("ha-moon-vehicle-card", HaMoonVehicleCard);
+customElements.define("ha-moon-vehicle-card-editor", HaMoonVehicleCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "ha-moon-vehicle-card",
+  name: "Moon Vehicle (Fahrzeug)",
+  description: "Fahrzeug mit Reichweite, Akku/Tank, Laden, Klima, Schloss und Hinweisen",
+  preview: true,
+});
+
+console.info(`%c HA-MOON-VEHICLE-CARD %c v${VERSION} `, "background:#4caf50;color:#fff", "");
+}
