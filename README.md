@@ -99,6 +99,36 @@ Stundenbalken (Vorhersage hell im Hintergrund), Spitze (stärkste Stunde), Uhrze
 | `hover_readouts`    | `true`                  | Beim Überfahren zeigen „Heute bisher“/„Vorhersage“ die Stunde (z.B. `12:00 – 13:00`) mit ihren Werten |
 | `tap_action`, `icon_tap_action`, `hold_action`, `double_tap_action` | wie History Card | Interaktionen |
 
+## HA Moon Consumption Card
+
+`type: custom:ha-moon-consumption-card`
+
+Heutiger Hausverbrauch pro Stunde. Ohne Entität wird er aus den Quellen des Energie-Dashboards berechnet
+(Netzbezug + Solar − Einspeisung + Batterie-Entladung − Batterie-Ladung) und nach Herkunft eingefärbt:
+Solar, Batterie, Netz. Hellgraue Balken zeigen den Verbrauch von gestern, das Badge die Abweichung zu gestern
+bis zur gleichen Uhrzeit. Rechts oben steht die Autarkie (Anteil, der nicht aus dem Netz kommt).
+
+```yaml
+type: custom:ha-moon-consumption-card
+```
+
+| Option              | Standard                | Beschreibung                                            |
+|---------------------|-------------------------|---------------------------------------------------------|
+| `entity`            | Energie-Dashboard       | Eigener Verbrauchszähler (dann ohne Aufteilung; rechts „Gestern“ statt Autarkie) |
+| `title`             | `Hausverbrauch`         | Titel                                                   |
+| `icon`              | eingebaut               | Eigenes Icon                                            |
+| `color`             | `purple`                | Farbe (Icon, Balken ohne Aufteilung)                    |
+| `bar_opacity`       | `0.85`                  | Deckkraft der Balken                                    |
+| `decimals`          | `2`                     | Nachkommastellen                                        |
+| `show_sources`      | `true`                  | Balken nach Herkunft einfärben                          |
+| `show_yesterday`    | `true`                  | Verbrauch von gestern zum Vergleich                     |
+| `show_badge`        | `true`                  | Abweichung zu gestern anzeigen                          |
+| `show_summary`      | `true`                  | Zusammenfassung: aus Solar, aus Netz, aus Batterie (ohne Batterie: Spitze um) |
+| `summary_color`, `summary_color_custom` | grau | Hintergrund der Zusammenfassung                     |
+| `show_tooltip`      | `true`                  | Tooltip beim Überfahren                                 |
+| `hover_readouts`    | `true`                  | Beim Überfahren zeigen die Kennzahlen die Werte der Stunde |
+| `tap_action`, `icon_tap_action`, `hold_action`, `double_tap_action` | wie History Card | Interaktionen |
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`

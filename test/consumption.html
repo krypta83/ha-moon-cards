@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Consumption Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --amber-color:#ffc107; --purple-color:#926bc7; }
+  .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+  .grid > * { width: 420px; display:block; }
+</style>
+<script>
+  // ?shift=N verschiebt die Uhr um N Stunden (zum Testen anderer Tageszeiten)
+  const SHIFT = Number(new URLSearchParams(location.search).get("shift") || 0) * 3600e3;
+  if (SHIFT) {
+    const RD = Date;
+    window.Date = class extends RD {
+      constructor(...a) { a.length ? super(...a) : super(RD.now() + SHIFT); }
+      static now() { return RD.now() + SHIFT; }
+    };
+  }
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="grid">
+  <ha-moon-consumption-card data-cfg='{}'></ha-moon-consumption-card>
+  <ha-moon-consumption-card data-cfg='{"show_sources":false,"show_tooltip":false}'></ha-moon-consumption-card>
+  <ha-moon-consumption-card data-cfg='{"entity":"sensor.haus_energie","title":"Hausverbrauch (Zähler)"}'></ha-moon-consumption-card>
+  <ha-moon-solar-card data-cfg='{}'></ha-moon-solar-card>
+</div>
+<script type="module">
+  // Simulation: Grundlast + Abend-/Mittagsspitzen, PV-Glockenkurve, Batterie lädt mittags, entlädt abends
+  const curve = (h) => Math.max(0, Math.cos(((h - 12.5) / 4.6) * Math.PI / 2));
+  const load = (h) => 0.25 + 0.5 * Math.exp(-((h - 12) ** 2) / 2) + 0.9 * Math.exp(-((h - 19) ** 2) / 3) + 0.3 * Math.exp(-((h - 7) ** 2) / 1);
+  const flows = (h, f) => {
+    const l = load(h) * f, pv = 1.6 * curve(h) * f;
+    const charge = Math.min(Math.max(0, pv - l), 0.5 * curve(h));
+    const discharge = h >= 18 && h < 22 ? Math.min(l * 0.6, 0.6) : 0;
+    const surplus = Math.max(0, pv - l - charge);
+    const gridIn = Math.max(0, l - pv - discharge + charge);
+    return { "sensor.grid_in": gridIn, "sensor.grid_out": surplus, "sensor.pv_energie": pv, "sensor.bat_out": discharge, "sensor.bat_in": charge, "sensor.haus_energie": l };
+  };
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const hass = {
+    locale: { language: "de-CH", number_format: "language" },
+    states: {
+      "sensor.pv_energie": { attributes: { unit_of_measurement: "kWh", device_class: "energy", friendly_name: "PV Produktion heute" } },
+      "sensor.haus_energie": { attributes: { unit_of_measurement: "kWh", device_class: "energy", friendly_name: "Hausverbrauch" } },
+      "sensor.grid_in": { attributes: { unit_of_measurement: "kWh", device_class: "energy", friendly_name: "Netzbezug" } },
+    },
+    async callWS(msg) {
+      if (msg.type === "energy/get_prefs")
+        return { energy_sources: [
+          { type: "grid", flow_from: [{ stat_energy_from: "sensor.grid_in" }], flow_to: [{ stat_energy_to: "sensor.grid_out" }] },
+          { type: "solar", stat_energy_from: "sensor.pv_energie", config_entry_solar_forecast: ["fc1"] },
+          { type: "battery", stat_energy_from: "sensor.bat_out", stat_energy_to: "sensor.bat_in" },
+        ] };
+      if (msg.type === "energy/solar_forecast") {
+        const wh = {};
+        for (let h = 0; h < 24; h++) { const d = new Date(today); d.setHours(h); wh[d.toISOString()] = Math.round(1800 * curve(h + 0.5)); }
+        return { fc1: { wh_hours: wh } };
+      }
+      const t0 = Date.parse(msg.start_time), t1 = Math.min(Date.parse(msg.end_time), Date.now());
+      const step = msg.period === "5minute" ? 5 * 60e3 : msg.period === "hour" ? 3600e3 : 86400e3;
+      const out = {};
+      for (const id of msg.statistic_ids) {
+        const rows = [];
+        for (let t = t0; t < t1 - (msg.period === "day" ? 0 : step); t += step) {
+          const h = new Date(t).getHours() + new Date(t).getMinutes() / 60 + step / 7200e3;
+          const f = (t < today.getTime() ? 0.9 : 1) * step / 3600e3 * (msg.period === "day" ? 0 : 1);
+          rows.push({ start: t, change: msg.period === "day" ? 10 : flows(h, f)[id] ?? 0 });
+        }
+        out[id] = rows;
+      }
+      return out;
+    },
+  };
+  for (const c of document.querySelectorAll(".grid > *")) {
+    c.setConfig({ ...JSON.parse(c.dataset.cfg) });
+    c.hass = hass;
+  }
+</script>
+</body>
+</html>
