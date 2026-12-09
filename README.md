@@ -64,9 +64,7 @@ Die Daten kommen aus den Langzeitstatistiken des Recorders – die Entität muss
 | `summary_color` | grau            | Hintergrund der Zusammenfassung (HA-Farbe)           |
 | `summary_color_custom` | –        | Eigene HEX-Farbe, z.B. `"#efe6d8"` (hat Vorrang)     |
 | `summary_opacity` | je nach Farbe | Deckkraft des Hintergrunds in % (0–100, Slider im Editor) |
-| `total_icon`    | eingebaut       | Icon für „Gesamt“                                    |
 | `total_label`   | `Gesamt`        | Bezeichnung für „Gesamt“                             |
-| `average_icon`  | eingebaut       | Icon für „pro Tag“                                   |
 | `average_label` | `Ø pro Tag`     | Bezeichnung für „pro Tag“                            |
 | `tap_action`        | `more-info` | Aktion beim Antippen der Karte                   |
 | `icon_tap_action`   | `more-info` | Aktion beim Antippen des Icons                   |
