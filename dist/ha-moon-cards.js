@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.19.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.19.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.19.0";
+const VERSION = "1.19.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -3810,8 +3810,6 @@ function flowDuration(w) {
 class HaMoonFlowCard extends MoonCardBase {
   constructor() {
     super();
-    this._sizeByContent = true;
-    this._canShrink = true;
     this._segKeys = {};
     this._totals = null;
     this._lastFetch = 0;
@@ -3886,24 +3884,28 @@ class HaMoonFlowCard extends MoonCardBase {
       el.style.maxWidth = "";
       return;
     }
+    // Höhe der übrigen Elemente; Aussenabstand der Zusammenfassung ist „auto“ und zählt nicht
     let used = 0;
     for (const ch of card.children) {
       if (ch === el) continue;
       const cs = getComputedStyle(ch);
       if (cs.display === "none") continue;
-      used += ch.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+      used += ch.offsetHeight;
+      if (!ch.classList.contains("footer")) used += parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
     }
     const ccs = getComputedStyle(card);
-    const avail = card.clientHeight - parseFloat(ccs.paddingBottom) - parseFloat(ccs.paddingTop) - used - parseFloat(getComputedStyle(el).marginTop);
+    const fcs = getComputedStyle(el);
+    const avail = card.clientHeight - parseFloat(ccs.paddingBottom) - parseFloat(ccs.paddingTop) - used
+      - parseFloat(fcs.marginTop) - parseFloat(fcs.marginBottom);
     el.style.maxWidth = avail > 40 ? `${Math.floor((avail * W) / this._L.H)}px` : "";
   }
 
   getCardSize() {
-    return this._config?.show_summary === false ? 6 : 7;
+    return this._config?.show_summary === false ? 5 : 6;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this._gridRows(this._config?.show_summary === false ? 6 : 7), min_columns: 4, min_rows: 4 };
+    return { columns: 6, rows: this._config?.show_summary === false ? 5 : 6, min_columns: 4, min_rows: 4 };
   }
 
   /** Natürliche Höhe: Grafik in voller Breite (Einpassen kurz aufheben) */

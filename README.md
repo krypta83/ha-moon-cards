@@ -28,7 +28,7 @@ Alle Karten stecken in **einer** Datei: `ha-moon-cards.js`. HACS registriert daf
 
 In Sections-Ansichten richten sich alle Karten am Raster aus (Zeilen à 56 px + 8 px Abstand):
 
-- **Standard:** Die Karte bringt eine passende Zeilenzahl mit (Inhaltskarten wie Energiefluss, Fahrzeug,
+- **Standard:** Die Karte bringt eine passende Zeilenzahl mit (Energiefluss 6 Zeilen; Inhaltskarten wie Fahrzeug,
   Haushaltsgerät, Aktive Geräte messen ihre Höhe selbst). Die Zusammenfassung steht immer unten – freier Platz
   kommt darüber, nie darunter. Kanten fluchten mit Kachel-Karten daneben – vier Kacheln
   untereinander sind gleich hoch wie eine 4-zeilige Moon-Karte.
