@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Appliance Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; }
+  .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+  .grid > * { width: 380px; display:block; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="grid">
+  <ha-moon-appliance-card data-cfg='{"entity":"sensor.washer_state","remaining_entity":"sensor.washer_remaining","total_entity":"sensor.washer_total","program_entity":"select.washer_program","energy_entity":"sensor.washer_energy","power_entity":"switch.washer","entities":[{"entity":"binary_sensor.detergent","name":"Waschmittel nachfüllen","icon":"mdi:water-outline"}]}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_finish","progress_entity":"sensor.dish_progress","program_entity":"sensor.dish_program","color":"teal"}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card data-cfg='{"entity":"sensor.dryer_state","appliance_type":"dryer","power_entity":"switch.dryer"}'></ha-moon-appliance-card>
+</div>
+<script type="module">
+  const st = (v, attrs = {}) => ({ state: String(v), attributes: attrs });
+  let rem = 42;
+  const states = () => ({
+    "sensor.washer_state": st("Spülen"),
+    "sensor.washer_remaining": st(rem, { unit_of_measurement: "min", device_class: "duration" }),
+    "sensor.washer_total": st("1:45"),
+    "select.washer_program": st("Baumwolle"),
+    "sensor.washer_energy": st(0.6, { unit_of_measurement: "kWh" }),
+    "switch.washer": st("on"),
+    "binary_sensor.detergent": st("on"),
+    "sensor.dish_state": st("BSH.Common.EnumType.OperationState.Run"),
+    "sensor.dish_finish": st(new Date(Date.now() + 83 * 60000).toISOString(), { device_class: "timestamp" }),
+    "sensor.dish_progress": st(37, { unit_of_measurement: "%" }),
+    "sensor.dish_program": st("Eco 50°"),
+    "sensor.dryer_state": st("Bereit"),
+    "switch.dryer": st("off"),
+  });
+  const mk = () => ({ locale: { language: "de-CH", number_format: "language" }, states: states(), callService: (...a) => console.log("svc", ...a) });
+  const cards = document.querySelectorAll(".grid > *");
+  for (const c of cards) { c.setConfig(JSON.parse(c.dataset.cfg)); c.hass = mk(); }
+  setInterval(() => { rem = Math.max(0, rem - 1); const h = mk(); for (const c of cards) c.hass = h; }, 3000);
+</script>
+</body>
+</html>

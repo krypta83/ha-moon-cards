@@ -219,6 +219,41 @@ Im Automatikmodus werden Sensoren mit `device_class: power` (W/kW) verwendet –
 Diagnose-Entitäten und ohne die Netz-/Solar-/Batterie-Sensoren aus dem Energie-Dashboard. Name und Icon kommen von der Entität (ohne vorangestellten Gerätenamen; bei allgemeinen Namen wie „Leistung“ wird der Gerätename verwendet).
 Ein Klick auf eine Zeile öffnet die Detailansicht des Sensors.
 
+## HA Moon Appliance Card
+
+`type: custom:ha-moon-appliance-card`
+
+Waschmaschine, Geschirrspüler oder Trockner. Inaktiv nur die Kopfzeile (Standardhöhe einer Kachel),
+aktiv mit Restzeit, Gesamtdauer, Fortschrittsbalken, Fertig-Zeit und Details.
+
+```yaml
+type: custom:ha-moon-appliance-card
+entity: sensor.waschmaschine_betriebszustand
+appliance_type: washer
+remaining_entity: sensor.waschmaschine_restzeit
+program_entity: select.waschmaschine_programm
+energy_entity: sensor.waschmaschine_energie
+power_entity: switch.waschmaschine
+entities:
+  - entity: binary_sensor.waschmaschine_waschmittel
+    name: Waschmittel nachfüllen
+```
+
+| Option             | Standard      | Beschreibung                                                          |
+|--------------------|---------------|-----------------------------------------------------------------------|
+| `entity`           | –             | Betriebszustand; aus/bereit/fertig = inaktiv                          |
+| `appliance_type`   | `washer`      | `washer`, `dishwasher` oder `dryer` (Icon und Standardname)           |
+| `remaining_entity` | –             | Restzeit: Dauer (min/h/s oder `HH:MM`) oder Zeitstempel der Fertig-Zeit |
+| `total_entity`     | –             | Gesamtdauer; leer = aus Fortschritt berechnet bzw. beim Start gemerkt |
+| `progress_entity`  | –             | Fortschritt in %; leer = aus Gesamtdauer und Restzeit berechnet       |
+| `program_entity`, `program_icon` | – | Programm (erste Detailzeile)                                     |
+| `energy_entity`    | –             | Energie des Durchlaufs                                                |
+| `entities`         | –             | Weitere Zeilen (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
+| `power_entity`     | –             | Schalter für die Ein/Aus-Taste oben rechts                            |
+| `active_states`    | automatisch   | Liste der Zustände, in denen das Gerät aktiv ist (z.B. `run`)         |
+| `show_progress`, `show_finish_time` | `true` | Fortschrittsbalken und „Fertig um“                       |
+| `title`, `icon`, `color`, `animate`, Aktionen | | wie bei den anderen Karten                               |
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`
