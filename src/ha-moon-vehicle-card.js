@@ -1,7 +1,7 @@
 /**
  * HA Moon Vehicle Card
  * Fahrzeug (Elektro oder Verbrenner): Reichweite, Akku/Tank mit Ladeziel, Laden, Klima, Schloss,
- * Hinweise als Chips und eine Zusammenfassung (Kilometerstand, Innentemperatur, Standort).
+ * und Schnellaktionen (Kilometerstand, Innentemperatur, Standort).
  *
  * type: custom:ha-moon-vehicle-card
  * vehicle_type: electric                    # electric | combustion
@@ -21,9 +21,6 @@
  *     icon: mdi:cctv
  *   - entity: button.auto_entfrosten
  *     icon: mdi:car-defrost-front
- * entities:                                 # weitere Hinweise (binäre Sensoren nur wenn „an“)
- *   - entity: binary_sensor.auto_fenster
- *     name: Fenster offen
  */
 
 import {
@@ -178,16 +175,12 @@ class HaMoonVehicleCard extends MoonCardBase {
     return (this._config?.buttons || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
   }
 
-  get _chipList() {
-    return (this._config?.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
-  }
-
   get _watched() {
     const c = this._config || {};
     return [
       c.battery_entity, c.range_entity, c.charge_limit_entity, c.charging_entity, c.charging_power_entity,
       c.charge_end_entity, c.plugged_entity, c.lock_entity, c.climate_entity, c.odometer_entity,
-      c.temperature_entity, c.location_entity, ...this._chipList.map((r) => r.entity),
+      c.temperature_entity, c.location_entity,
       ...this._buttonList.map((b) => b.entity),
     ].filter(Boolean);
   }
@@ -312,8 +305,6 @@ class HaMoonVehicleCard extends MoonCardBase {
         </div>
       </div>
       <div class="progress"><div class="fill"></div><div class="limit"></div></div>
-      <div class="chips"></div>
-      <div class="spacer"></div>
       <div class="footer"></div>`
     );
     const root = this.shadowRoot;
@@ -323,12 +314,6 @@ class HaMoonVehicleCard extends MoonCardBase {
         if (!ev.composedPath().some((el) => el.dataset?.btn === "lock")) return;
         ev.stopPropagation();
         this._moreInfo(this._config.lock_entity);
-      });
-      root.querySelector(".chips").addEventListener("click", (ev) => {
-        const el = ev.composedPath().find((n) => n.dataset?.entity);
-        if (!el) return;
-        ev.stopPropagation();
-        this._moreInfo(el.dataset.entity);
       });
       this._attachActionGrid(root.querySelector(".footer"));
     }
@@ -387,8 +372,9 @@ class HaMoonVehicleCard extends MoonCardBase {
       const fin = this._chargeEnd();
       rangeSub = [p ? `${esc(t.charging)} <b>${p.replace(/<span class="unit">|<\/span>/g, "")}</b>` : esc(t.charging),
         fin ? `${esc(t.done_at)} ${this._fmtTime(fin)}` : ""].filter(Boolean).join(" · ");
-    } else if (plugged && this._chargeStatusText()) {
-      rangeSub = esc(this._chargeStatusText());
+    } else if (plugged) {
+      // Angeschlossen: Ladestatus (z.B. Geladen), sonst „Angeschlossen“
+      rangeSub = esc(this._chargeStatusText() || t.plugged);
     }
     root.querySelector(".range-sub").innerHTML = rangeSub;
     root.querySelector(".level-label").textContent = this._type === "electric" ? t.battery : t.tank;
@@ -420,31 +406,6 @@ class HaMoonVehicleCard extends MoonCardBase {
       prog.classList.toggle("low", level <= 20);
     }
     this._animDone = true;
-
-    // Chips: angeschlossen und eigene Hinweise
-    const chips = [];
-    if (plugged) {
-      chips.push({ entity: c.plugged_entity || c.charging_entity, icon: "mdi:power-plug", text: t.plugged, cls: "on" });
-    }
-    for (const r of this._chipList) {
-      const st = h.states[r.entity];
-      if (!st) continue;
-      const name = r.name || st.attributes?.friendly_name || r.entity;
-      if (r.entity.startsWith("binary_sensor.")) {
-        if (st.state === "on") chips.push({ entity: r.entity, icon: r.icon || "mdi:alert-circle-outline", text: name, cls: "warn" });
-      } else {
-        chips.push({ entity: r.entity, icon: r.icon || "mdi:information-outline", text: `${name} ${this._stateText(r.entity)}` });
-      }
-    }
-    const chipsEl = root.querySelector(".chips");
-    chipsEl.hidden = !chips.length;
-    const chipHtml = chips
-      .map(
-        (ch) =>
-          `<span class="chip${ch.cls ? ` ${ch.cls}` : ""}" data-entity="${esc(ch.entity)}"><ha-icon icon="${esc(ch.icon)}"></ha-icon>${esc(ch.text)}</span>`
-      )
-      .join("");
-    if (chipsEl.innerHTML !== chipHtml) chipsEl.innerHTML = chipHtml;
 
     // Zusammenfassung: Schnellaktionen als Raster (Klima zuerst)
     this._renderActionGrid(root.querySelector(".footer"));
@@ -601,7 +562,7 @@ const STYLE = `
   .hbtn.warn { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .hbtn ha-icon, .hbtn ha-state-icon { display: flex; }
   .header-end { flex: none; }
-  .values[hidden], .val-block[hidden], .progress[hidden], .chips[hidden], .limit[hidden] { display: none; }
+  .values[hidden], .val-block[hidden], .progress[hidden], .limit[hidden] { display: none; }
   .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
   .val-block { min-width: 0; }
   .val-block.right { text-align: right; margin-left: auto; }
@@ -632,23 +593,9 @@ const STYLE = `
     position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px;
     background: var(--primary-text-color); opacity: .45;
   }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; cursor: pointer;
-    border-radius: var(--ha-border-radius-pill, 9999px); --mdc-icon-size: 16px;
-    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
-    color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
-  }
-  .chip ha-icon { display: flex; color: var(--secondary-text-color); }
-  .chip.on { background: color-mix(in srgb, var(--moon-color) 16%, transparent); }
-  .chip.on ha-icon { color: var(--moon-color); }
-  .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
-  .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
-  /* Ist die Karte höher als der Inhalt (Raster), steht die Zusammenfassung unten */
-  .spacer { flex: 1 0 0; }
   .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
   /* Schnellaktionen: runde Tasten ohne Hintergrund, Name darunter (Klima: Aus bzw. Zieltemperatur) */
-  .footer { display: block; padding: 4px 0 0; background: none !important; }
+  .footer { display: block; margin-top: 12px; padding: 0; background: none !important; }
   .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 12px 4px; }
   .qa {
     display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
@@ -706,18 +653,6 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
             ],
           },
           { name: "tap_action", selector: { ui_action: { default_action: "toggle" } } },
-        ],
-      },
-      entities: {
-        title: "Hinweise",
-        subTitle: "Hinweis bearbeiten",
-        addLabel: "Hinweis hinzufügen (z.B. Fenster offen)",
-        newItem: (entity) => ({ entity }),
-        labels: { entity: "Entität", name: "Name (leer = Name der Entität)", icon: "Icon" },
-        itemSchema: () => [
-          { name: "entity", required: true, selector: { entity: {} } },
-          { name: "name", selector: { text: {} } },
-          { name: "icon", selector: { icon: {} } },
         ],
       },
     };
@@ -818,7 +753,6 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
           { name: "lock_entity", selector: ent("lock") },
         ],
       },
-      { type: "moon_list", name: "entities" },
       {
         type: "expandable",
         name: "",
@@ -871,7 +805,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "ha-moon-vehicle-card",
   name: "Moon Vehicle (Fahrzeug)",
-  description: "Fahrzeug mit Reichweite, Akku/Tank, Laden, Klima, Schloss und Hinweisen",
+  description: "Fahrzeug mit Reichweite, Akku/Tank, Laden, Schloss und Schnellaktionen",
   preview: true,
 });
 

@@ -37,7 +37,7 @@
   const T = (name) => ({ tile: name });
   const layout = {
     g1: [
-      { type: "vehicle", cfg: { title: "Death Star", battery_entity: "sensor.car_soc", range_entity: "sensor.car_range", charge_limit_entity: "number.car_limit", charging_entity: "sensor.car_status", charging_power_entity: "sensor.car_power", lock_entity: "lock.car", odometer_entity: "sensor.car_odo", location_entity: "device_tracker.car", summary_columns: 2, buttons: [{ entity: "climate.car", name: "Klima", icon: "mdi:fan" }, { entity: "switch.car_sentry", name: "Wächter" }, { entity: "cover.car_trunk", name: "Kofferraum" }, { entity: "button.car_defrost", name: "Entfrosten" }] } },
+      { type: "vehicle", cfg: { title: "Death Star", battery_entity: "sensor.car_soc", range_entity: "sensor.car_range", charge_limit_entity: "number.car_limit", charging_entity: "sensor.car_status", charging_power_entity: "sensor.car_power", lock_entity: "lock.car", odometer_entity: "sensor.car_odo", location_entity: "device_tracker.car", buttons: [{ entity: "climate.car", name: "Klima", icon: "mdi:fan" }, { entity: "switch.car_sentry", name: "Wächter" }, { entity: "cover.car_trunk", name: "Kofferraum" }, { entity: "button.car_defrost", name: "Entfrosten" }] } },
       T("Licht Küche"), T("Licht Wohnen"), T("Storen"), T("Heizung"), T("Tür"), T("Fenster"),
       { type: "appliance", cfg: { entity: "sensor.washer_state", remaining_entity: "sensor.washer_remaining", elapsed_entity: "sensor.washer_elapsed", program_entity: "select.washer_program", energy_entity: "sensor.washer_energy" } },
       { type: "appliance", cfg: { entity: "sensor.dryer_state", appliance_type: "dryer" } },
