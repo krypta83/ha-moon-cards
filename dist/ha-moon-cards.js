@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.15.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.16.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.15.1";
+const VERSION = "1.16.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6004,7 +6004,6 @@ console.info(`%c HA-MOON-APPLIANCE-CARD %c v${VERSION} `, "background:#ff6f22;co
  * charge_end_entity: sensor.auto_ladeende   # Zeitstempel oder Restdauer
  * plugged_entity: binary_sensor.auto_kabel
  * lock_entity: lock.auto
- * climate_entity: climate.auto              # oder switch
  * odometer_entity: sensor.auto_kilometerstand
  * temperature_entity: sensor.auto_innentemperatur
  * location_entity: device_tracker.auto
@@ -6024,6 +6023,7 @@ const DEFAULTS = {
   color: "green",
   show_progress: true,
   show_summary: true,
+  summary_columns: "3",
   animate: true,
 };
 
@@ -6328,7 +6328,9 @@ class HaMoonVehicleCard extends MoonCardBase {
     const charging = this._isCharging();
     const plugged = this._isPlugged();
     card.classList.toggle("charging", charging);
-    const cl = c.climate_entity && h.states[c.climate_entity];
+    // Innentemperatur-Ersatz: Klimaanlage (alte Option climate_entity oder in den Schnellaktionen)
+    const clId = c.climate_entity || this._buttonList.find((b) => b.entity?.startsWith("climate."))?.entity;
+    const cl = clId && h.states[clId];
 
     // Untertitel: Standort · Innentemperatur
     const parts = [];
@@ -6437,12 +6439,9 @@ class HaMoonVehicleCard extends MoonCardBase {
     this._renderActionGrid(root.querySelector(".footer"));
   }
 
-  /** Liste der Schnellaktionen inkl. Klima */
+  /** Liste der Schnellaktionen */
   get _actions() {
-    const c = this._config;
-    const list = [];
-    if (c.climate_entity) list.push({ entity: c.climate_entity, name: c.climate_name || this._t.climate, icon: c.climate_icon || "mdi:fan", climate: true });
-    return list.concat(this._buttonList);
+    return this._buttonList;
   }
 
   /** Kurzer Name: eigener Name, sonst Entitätsname ohne Gerätenamen */
@@ -6470,20 +6469,24 @@ class HaMoonVehicleCard extends MoonCardBase {
       const domain = b.entity.split(".")[0];
       // Offen/entriegelt bei Klappen und Schlössern als Warnung, sonst „an“ in der Kartenfarbe
       const warn = (domain === "cover" && s !== "closed") || (domain === "lock" && s !== "locked");
-      const on = !warn && (b.climate ? !["off", "unavailable", "unknown"].includes(s) : ON_STATES.has(s));
+      const isClimate = domain === "climate";
+      const on = !warn && (isClimate ? !["off", "unavailable", "unknown"].includes(s) : ON_STATES.has(s));
       // Wert wie in den anderen Zusammenfassungen: Zieltemperatur, Zustand oder „Auslösen“
       let small;
-      if (b.climate && on && st.attributes?.temperature != null) small = `${this._fmt(Number(st.attributes.temperature), 0)} °C`;
+      if (isClimate && on && st.attributes?.temperature != null) small = `${this._fmt(Number(st.attributes.temperature), 0)} °C`;
       else if (["button", "input_button", "script", "scene"].includes(domain)) small = t.run;
       else {
         small = this._stateText(b.entity);
         // Ohne Übersetzung von HA: gängige Zustände selbst übersetzen
         if (small === st.state) small = (RAW_TEXT[this._lang] || RAW_TEXT.en)[s] || small;
       }
-      items.push({ i, b, st, on, warn, small, name: b.climate ? b.name : this._shortName(b) });
+      items.push({ i, b, st, on, warn, small, name: this._shortName(b) });
     });
     footer.hidden = c.show_summary === false || !items.length;
-    footer.style.setProperty("--cols", String(Math.min(3, Math.max(1, items.length))));
+    const cols = Number(c.summary_columns) === 2 ? 2 : 3;
+    footer.style.setProperty("--cols", String(cols));
+    footer.dataset.cols = cols;
+    footer.classList.toggle("cols-2", cols === 2);
     const sig = JSON.stringify(items.map((it) => [it.i, it.b, it.on, it.warn, it.small, it.name, it.st.attributes?.icon]));
     if (footer.dataset.sig === sig) return;
     footer.dataset.sig = sig;
@@ -6545,11 +6548,7 @@ class HaMoonVehicleCard extends MoonCardBase {
       clearTimeout(timer);
       if (held) return void (held = false);
       const b = this._actions[Number(el.dataset.qa)];
-      if (b?.climate && !b.tap_action) {
-        this._hass?.callService("homeassistant", "toggle", { entity_id: b.entity });
-      } else {
-        this._quickAction(b);
-      }
+      this._quickAction(b);
     });
   }
 
@@ -6650,17 +6649,22 @@ const STYLE = `
   }
   .qa:nth-child(3n + 1) { border-left: none; padding-left: 0; }
   .qa:nth-child(3n), .qa:last-child { padding-right: 0; }
+  .cols-2 .qa:nth-child(n) { border-left: 1px solid var(--divider-color, rgba(0,0,0,.12)); padding: 2px 10px; }
+  .cols-2 .qa:nth-child(2n + 1) { border-left: none; padding-left: 0; }
+  .cols-2 .qa:nth-child(2n), .cols-2 .qa:last-child { padding-right: 0; }
   .qa-t { display: flex; flex-direction: column; min-width: 0; }
   .qa .stat-label, .qa .stat-value { display: block; }
   .qa .stat-value { font-size: var(--ha-font-size-m, 14px); }
   .qa .stat-icon { transition: background .2s, color .2s, transform .15s; }
   .qa:hover .stat-icon { filter: brightness(.97); }
   .qa:active .stat-icon { transform: scale(.94); }
-  .qa.on .stat-icon { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 22%, var(--card-background-color, #fff)); }
-  .qa.warn .stat-icon { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, var(--card-background-color, #fff)); }
+  /* Wie die anderen Zusammenfassungen: Icon in der Kartenfarbe, aus = grau, offen = orange */
+  .qa .stat-icon { color: var(--secondary-text-color); }
+  .qa.on .stat-icon { color: var(--moon-color); }
+  .qa.warn .stat-icon { color: var(--warning-color, #ffa600); }
   .qa .stat-icon ha-state-icon { --mdc-icon-size: 24px; display: flex; }
   ha-card.compact .qa { padding-left: 8px; }
-  ha-card.compact .qa:nth-child(3n + 1) { padding-left: 0; }
+  ha-card.compact .qa:nth-child(3n + 1), ha-card.compact .cols-2 .qa:nth-child(2n + 1) { padding-left: 0; }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -6725,12 +6729,10 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       plugged_entity: "Ladekabel angeschlossen",
       lock_entity: "Schloss (Taste oben rechts)",
       show_summary: "Schnellaktionen anzeigen",
-      climate_name: "Name der Klima-Taste",
-      climate_icon: "Icon der Klima-Taste",
+      summary_columns: "Schnellaktionen nebeneinander",
       location_entity: "Standort (Untertitel)",
       temperature_entity: "Innentemperatur (Untertitel)",
       odometer_entity: "Kilometerstand (unter Akku)",
-      climate_entity: "Klimaanlage",
       show_progress: "Ladestand-Balken anzeigen",
     };
   }
@@ -6741,9 +6743,9 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
         "Sensor mit Ladestatus (z.B. charging, complete, disconnected) oder binärer Sensor. Leer = Ladeleistung > 0.",
       plugged_entity: "Leer = aus dem Ladestatus (alles ausser „disconnected“ gilt als angeschlossen).",
       lock_entity: "Die Taste öffnet die Detailansicht – entriegelt wird dort bewusst.",
-      climate_entity: "Erste Schnellaktion: Tippen schaltet ein/aus, aktiv mit Zieltemperatur.",
+      summary_columns: "Weitere Schnellaktionen rutschen in die nächste Zeile.",
       show_summary: "Tippen = schalten bzw. drücken, Gedrückthalten = Detailansicht.",
-      temperature_entity: "Leer = aktuelle Temperatur der Klimaanlage.",
+      temperature_entity: "Leer = aktuelle Temperatur einer Klimaanlage in den Schnellaktionen.",
     };
   }
 
@@ -6812,14 +6814,9 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
         icon: "mdi:gesture-tap-button",
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
-          { name: "climate_entity", selector: ent(["climate", "switch", "input_boolean"]) },
           {
-            type: "grid",
-            name: "",
-            schema: [
-              { name: "climate_name", selector: { text: {} } },
-              { name: "climate_icon", selector: { icon: {} } },
-            ],
+            name: "summary_columns",
+            selector: { select: { mode: "dropdown", options: [{ value: "3", label: "3" }, { value: "2", label: "2" }] } },
           },
           ...summaryColorSchema(),
         ],
