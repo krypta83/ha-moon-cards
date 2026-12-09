@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Vehicle Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; }
+  .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+  .grid > * { width: 420px; display:block; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="grid">
+  <ha-moon-vehicle-card data-cfg='{"title":"ID.4","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"binary_sensor.car_charging","charging_power_entity":"sensor.car_power","charge_end_entity":"sensor.car_end","plugged_entity":"binary_sensor.car_plug","lock_entity":"lock.car","climate_entity":"climate.car","odometer_entity":"sensor.car_odo","location_entity":"device_tracker.car","entities":[{"entity":"binary_sensor.car_window","name":"Fenster offen"}]}'></ha-moon-vehicle-card>
+  <ha-moon-vehicle-card data-cfg='{"title":"Golf","vehicle_type":"combustion","color":"blue","battery_entity":"sensor.golf_tank","range_entity":"sensor.golf_range","lock_entity":"lock.golf","odometer_entity":"sensor.golf_odo","temperature_entity":"sensor.golf_temp"}'></ha-moon-vehicle-card>
+</div>
+<script type="module">
+  const st = (v, attrs = {}) => ({ state: String(v), attributes: attrs });
+  let soc = 62;
+  const states = () => ({
+    "sensor.car_soc": st(soc, { unit_of_measurement: "%" }),
+    "sensor.car_range": st(Math.round(soc * 4.1), { unit_of_measurement: "km" }),
+    "number.car_limit": st(80, { unit_of_measurement: "%" }),
+    "binary_sensor.car_charging": st("on"),
+    "sensor.car_power": st(11, { unit_of_measurement: "kW" }),
+    "sensor.car_end": st(95, { unit_of_measurement: "min" }),
+    "binary_sensor.car_plug": st("on"),
+    "lock.car": st("locked"),
+    "climate.car": st("heat_cool", { temperature: 21, current_temperature: 18.5 }),
+    "sensor.car_odo": st(23456, { unit_of_measurement: "km" }),
+    "device_tracker.car": st("Zuhause"),
+    "binary_sensor.car_window": st("on"),
+    "sensor.golf_tank": st(15, { unit_of_measurement: "%" }),
+    "sensor.golf_range": st(98, { unit_of_measurement: "km" }),
+    "lock.golf": st("unlocked"),
+    "sensor.golf_odo": st(128450, { unit_of_measurement: "km" }),
+    "sensor.golf_temp": st(22.4, { unit_of_measurement: "°C" }),
+  });
+  const mk = () => ({ locale: { language: "de-CH", number_format: "language" }, states: states(), callService: (...a) => console.log("svc", JSON.stringify(a)) });
+  const cards = document.querySelectorAll(".grid > *");
+  for (const c of cards) { c.setConfig(JSON.parse(c.dataset.cfg)); c.hass = mk(); }
+  setInterval(() => { soc = Math.min(80, soc + 1); const h = mk(); for (const c of cards) c.hass = h; }, 3000);
+</script>
+</body>
+</html>

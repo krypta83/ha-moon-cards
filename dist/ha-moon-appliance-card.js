@@ -21,7 +21,7 @@
 
 import {
   VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, statHtml,
-} from "./ha-moon-common.js?v=1.12.2";
+} from "./ha-moon-common.js?v=1.13.0";
 
 const DEFAULTS = {
   appliance_type: "washer",

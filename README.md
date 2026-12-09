@@ -259,6 +259,49 @@ entities:
 | `show_progress`, `show_finish_time` | `true` | Fortschrittsbalken und „Fertig um“                       |
 | `title`, `icon`, `color`, `animate`, Aktionen | | wie bei den anderen Karten                               |
 
+## HA Moon Vehicle Card
+
+`type: custom:ha-moon-vehicle-card`
+
+Fahrzeug (Elektro oder Verbrenner) im Stil der anderen Karten: Reichweite und Akku/Tank als Kennzahlen,
+Ladestand-Balken mit Ladeziel, Laden, Klima- und Schloss-Taste, Hinweise als Chips und eine Zusammenfassung.
+
+```yaml
+type: custom:ha-moon-vehicle-card
+vehicle_type: electric
+range_entity: sensor.auto_reichweite
+battery_entity: sensor.auto_ladestand
+charge_limit_entity: number.auto_ladeziel
+charging_entity: binary_sensor.auto_laedt
+charging_power_entity: sensor.auto_ladeleistung
+charge_end_entity: sensor.auto_ladeende
+plugged_entity: binary_sensor.auto_ladekabel
+lock_entity: lock.auto
+climate_entity: climate.auto
+odometer_entity: sensor.auto_kilometerstand
+location_entity: device_tracker.auto
+entities:
+  - entity: binary_sensor.auto_fenster
+    name: Fenster offen
+```
+
+| Option                  | Standard   | Beschreibung                                                     |
+|-------------------------|------------|------------------------------------------------------------------|
+| `vehicle_type`          | `electric` | `electric` (Akku) oder `combustion` (Tank)                       |
+| `range_entity`          | –          | Reichweite                                                       |
+| `battery_entity`        | –          | Ladestand bzw. Tankfüllung in % (Balken, ab ≤ 20 % rot)          |
+| `charge_limit_entity`   | –          | Ladeziel in % (Markierung im Balken)                             |
+| `charging_entity`       | –          | Ladezustand (binär oder z.B. `charging`); leer = Ladeleistung > 0 |
+| `charging_power_entity` | –          | Ladeleistung (im Untertitel)                                     |
+| `charge_end_entity`     | –          | Ladeende als Zeitstempel oder Restdauer („fertig um …“)          |
+| `plugged_entity`        | –          | Ladekabel angeschlossen (Chip)                                   |
+| `lock_entity`           | –          | Schloss: Taste im Kopf öffnet die Detailansicht, entriegelt = Chip |
+| `climate_entity`        | –          | Klimaanlage: Taste im Kopf schaltet ein/aus, aktiv = Chip mit Zieltemperatur |
+| `odometer_entity`, `temperature_entity`, `location_entity` | – | Zusammenfassung: Km-Stand, Innentemperatur (sonst von der Klimaanlage), Standort |
+| `entities`              | –          | Weitere Hinweise als Chips; binäre Sensoren nur wenn „an“        |
+| `show_progress`         | `true`     | Ladestand-Balken                                                 |
+| `title`, `icon`, `color`, `animate`, `show_summary`, `summary_color`, `summary_color_custom`, `summary_opacity`, Aktionen | | wie bei den anderen Karten |
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`
