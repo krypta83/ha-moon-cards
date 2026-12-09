@@ -30,7 +30,7 @@
   const states = () => {
     const w = Math.sin(tick / 2);
     return {
-      "sensor.dishwasher_power": st(Math.round(1900 + 300 * w), "W", "Spüler Leistung"),
+      "sensor.dishwasher_power": st(Math.round(1900 + 300 * w), "W", "Geschirrspüler Leistung"),
       "sensor.oven_power": st(0, "W", "Backofen Leistung"),
       "sensor.fridge_power": st(Math.round(85 + 20 * w), "W", "Kühlschrank Leistung"),
       "sensor.coffee_power": st(tick % 4 < 2 ? 1.2 : 0, "kW", "Kaffee Leistung"),
@@ -49,6 +49,7 @@
     entities: {
       "sensor.washer_power": { device_id: "d1", platform: "shelly" },
       "sensor.tv_power": { platform: "tplink" },
+      "sensor.fridge_power": { device_id: "d4", name: "HomeLab" },
       "sensor.heatpump_power": { device_id: "d2" },
       "sensor.dishwasher_power": { device_id: "d3" },
     },

@@ -20,7 +20,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, cssColor,
-} from "./ha-moon-common.js?v=1.11.1";
+} from "./ha-moon-common.js?v=1.11.2";
 
 const DEFAULTS = {
   icon: "",
@@ -81,6 +81,9 @@ function powerOf(st) {
   const f = POWER_UNITS[String(st.attributes?.unit_of_measurement || "W").toLowerCase()];
   return f ? v * f : null;
 }
+
+const GENERIC_NAME =
+  /^(leistung|aktuelle leistung|leistungsaufnahme|wirkleistung|verbrauch|power|current power|active power|consumption|load)$/i;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -220,7 +223,18 @@ class HaMoonDevicesCard extends MoonCardBase {
   /** Name: eigener Name, sonst Name der Entität (wie in HA hinterlegt) */
   _nameOf(d) {
     if (d.name) return d.name;
-    return this._hass.states[d.entity]?.attributes?.friendly_name || d.entity;
+    const h = this._hass;
+    const reg = h.entities?.[d.entity];
+    const fn = h.states[d.entity]?.attributes?.friendly_name || d.entity;
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    const devName = dev ? dev.name_by_user || dev.name : "";
+    // Name der Entität ohne vorangestellten Gerätenamen (z.B. „Smartplug 01 HomeLab“ → „HomeLab“)
+    let own = reg?.name || "";
+    if (!own && devName && fn.startsWith(devName + " ")) own = fn.slice(devName.length + 1);
+    if (!own) return fn;
+    // Allgemeine Namen wie „Leistung“ sagen nichts aus – dann den Gerätenamen verwenden
+    if (GENERIC_NAME.test(own.trim())) return devName || fn;
+    return own;
   }
 
   _areaOf(d) {
@@ -278,11 +292,12 @@ class HaMoonDevicesCard extends MoonCardBase {
     // Kopf: Anzahl aktiv, Badge mit Summe
     root.querySelector(".subtitle").textContent = `${active.length} ${t.active}`;
     const end = root.querySelector(".header-end");
-    const badge = c.show_badge !== false && active.length ? `<span class="badge">${this._fmtW(total)}</span>` : "";
-    if (end.innerHTML !== badge) end.innerHTML = badge;
-
     // Nicht erfasst: Hausverbrauch minus Summe der Geräte
     const home = c.home_entity ? powerOf(this._hass.states[c.home_entity]) : null;
+    // Chip: Hausverbrauch (falls angegeben), sonst Summe der Geräte
+    const head = home != null ? Math.max(0, home) : active.length ? total : null;
+    const badge = c.show_badge !== false && head != null ? `<span class="badge">${this._fmtW(head)}</span>` : "";
+    if (end.innerHTML !== badge) end.innerHTML = badge;
     const rest = home != null ? Math.max(0, home - total) : null;
     this._renderList(shown, hidden, peak, rest);
 
@@ -332,7 +347,11 @@ class HaMoonDevicesCard extends MoonCardBase {
       if (!row) {
         row = document.createElement("div");
         row.className = "row" + (first ? " enter" : "");
-        if (first) row.style.setProperty("--i", idx);
+        if (first) {
+          row.style.setProperty("--i", idx);
+          // Nach dem Einblenden entfernen – sonst startet die Animation bei jedem Umsortieren neu
+          row.addEventListener("animationend", () => row.classList.remove("enter"), { once: true });
+        }
         row.dataset.entity = d.entity;
         row.innerHTML = `
           <div class="ico"></div>
@@ -595,7 +614,7 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
       show_inactive: "Inaktive Geräte anzeigen",
       show_bars: "Balken anzeigen",
       show_area: "Bereich anzeigen",
-      show_badge: "Summe im Kopf anzeigen",
+      show_badge: "Leistung im Kopf anzeigen (Hausverbrauch bzw. Summe)",
       show_untracked: "„Nicht erfasst“ als Zeile anzeigen",
       exclude_integrations: "Integrationen ignorieren",
       home_entity: "Hausverbrauch (optional, für „Nicht erfasst“)",

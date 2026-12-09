@@ -210,13 +210,13 @@ entities:
 | `max_items`     | `8`        | Maximale Zeilen (0 = alle), der Rest wird als „+N weitere“ zusammengefasst |
 | `sort`          | `power`    | nur `manual`: `power` oder `config` (Reihenfolge der Liste)             |
 | `show_inactive` | `true`     | nur `manual`: inaktive Geräte abgedunkelt mit „Aus“ anzeigen            |
-| `show_bars`, `show_area`, `show_badge` | `true` | Balken, Bereich und Summe im Kopf                       |
+| `show_bars`, `show_area`, `show_badge` | `true` | Balken, Bereich und Chip im Kopf (Hausverbrauch, sonst Summe der Geräte) |
 | `home_entity`   | –          | Hausverbrauch (W); Liste und Zusammenfassung zeigen dann „Nicht erfasst“ |
 | `show_untracked` | `true`    | „Nicht erfasst“ als graue Zeile zuunterst in der Liste                  |
 | `title`, `icon`, `color`, `animate`, `show_summary`, `summary_color`, `summary_color_custom`, `summary_opacity`, Aktionen | | wie bei den anderen Karten |
 
 Im Automatikmodus werden Sensoren mit `device_class: power` (W/kW) verwendet – ohne ausgeblendete und
-Diagnose-Entitäten und ohne die Netz-/Solar-/Batterie-Sensoren aus dem Energie-Dashboard. Name und Icon kommen von der Entität.
+Diagnose-Entitäten und ohne die Netz-/Solar-/Batterie-Sensoren aus dem Energie-Dashboard. Name und Icon kommen von der Entität (ohne vorangestellten Gerätenamen; bei allgemeinen Namen wie „Leistung“ wird der Gerätename verwendet).
 Ein Klick auf eine Zeile öffnet die Detailansicht des Sensors.
 
 ## HA Moon Chart Card
