@@ -8,6 +8,7 @@
  * span: today            # today | today+tomorrow | yesterday+today | 24h | 48h
  * chart: classic         # classic (geglättet) | line | step
  * show_tooltip: true     # Tooltip beim Überfahren
+ * legend_position: top   # top | bottom
  * hover_readouts: true   # Legende zeigt beim Überfahren die Werte des Zeitpunkts
  * series:
  *   - entity: sensor.pv_power
@@ -21,13 +22,14 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.7.1";
+} from "./ha-moon-common.js?v=1.7.2";
 
 const DEFAULTS = {
   span: "today",
   chart: "classic",
   show_head: true,
   show_legend: true,
+  legend_position: "top",
   readouts: true,
   show_axis: true,
   chart_height: 140,
@@ -336,6 +338,13 @@ class HaMoonChartCard extends MoonCardBase {
       <div class="chart"><div class="plot"></div><div class="tooltip" hidden></div></div>`
     );
     const root = this.shadowRoot;
+    // Legende oberhalb oder unterhalb des Diagramms
+    const legend = root.querySelector(".legend");
+    const chartEl = root.querySelector(".chart");
+    const bottom = c.legend_position === "bottom";
+    if (bottom) chartEl.after(legend);
+    else chartEl.before(legend);
+    legend.classList.toggle("bottom", bottom);
     this._applyCommon();
     // Icon-Farbe: eigene Farbe oder die der ersten Serie
     if (!c.color) {
@@ -391,9 +400,17 @@ class HaMoonChartCard extends MoonCardBase {
     return this._config?.show_tooltip !== false || this._config?.hover_readouts !== false;
   }
 
+  /** Legende zeigt beim Überfahren die Werte des Zeitpunkts */
+  get _legendReadouts() {
+    const c = this._config;
+    return c.hover_readouts !== false && c.show_legend !== false && this._series.length > 0;
+  }
+
   _onHover(i) {
-    super._onHover(i);
-    if (this._config.hover_readouts !== false) this._renderLegend(i);
+    // Tooltip aus, Werte in der Legende: Tooltip zeigt nur die Uhrzeit
+    if (this._config.show_tooltip === false && this._legendReadouts) this._showTooltip(i, true);
+    else super._onHover(i);
+    if (this._legendReadouts) this._renderLegend(i);
   }
 
   _onHoverEnd() {
@@ -431,7 +448,7 @@ class HaMoonChartCard extends MoonCardBase {
     return s.unit || this._hass?.states[s.entity]?.attributes?.unit_of_measurement || "";
   }
 
-  _showTooltip(i) {
+  _showTooltip(i, timeOnly = false) {
     const b = this._bk;
     const geo = this._geo;
     if (!b || !geo) return this._hideTooltip();
@@ -443,7 +460,7 @@ class HaMoonChartCard extends MoonCardBase {
       minute: "2-digit",
     });
     let rows = "", topV = -Infinity;
-    this._series.forEach((s, k) => {
+    if (!timeOnly) this._series.forEach((s, k) => {
       const v = b.out[s.entity]?.vals[i];
       if (v == null) return;
       topV = Math.max(topV, v);
@@ -591,6 +608,7 @@ class HaMoonChartCard extends MoonCardBase {
 const STYLE = `
   .legend { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
   .legend[hidden] { display: none; }
+  .legend.bottom { margin-top: 12px; }
   .legend-row {
     display: flex; align-items: center; gap: 10px; min-width: 0;
     font-size: var(--ha-font-size-m, 14px); line-height: 1.4; color: var(--primary-text-color);
@@ -688,6 +706,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
       chart_height: "Diagrammhöhe (px)",
       show_head: "Kopfzeile anzeigen",
       show_legend: "Legende anzeigen",
+      legend_position: "Position der Legende",
       readouts: "Aktuelle Werte in der Legende",
       show_axis: "Zeitachse anzeigen",
       hover_readouts: "Werte beim Überfahren in der Legende",
@@ -754,6 +773,18 @@ class HaMoonChartCardEditor extends MoonEditorBase {
               { name: "show_head", selector: { boolean: {} } },
               { name: "show_legend", selector: { boolean: {} } },
               { name: "readouts", selector: { boolean: {} } },
+              {
+                name: "legend_position",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "top", label: "Oberhalb des Diagramms" },
+                      { value: "bottom", label: "Unterhalb des Diagramms" },
+                    ],
+                  },
+                },
+              },
               { name: "show_axis", selector: { boolean: {} } },
               { name: "animate", selector: { boolean: {} } },
               { name: "show_tooltip", selector: { boolean: {} } },

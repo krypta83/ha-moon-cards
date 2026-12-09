@@ -137,10 +137,11 @@ series:
 | `chart_height`  | `140`      | Höhe des Diagramms in px                                                 |
 | `show_head`     | `true`     | Kopfzeile anzeigen                                                       |
 | `show_legend`   | `true`     | Legende anzeigen                                                         |
+| `legend_position` | `top`    | Legende oberhalb (`top`) oder unterhalb (`bottom`) des Diagramms         |
 | `readouts`      | `true`     | Aktuelle Werte in der Legende                                            |
 | `show_axis`     | `true`     | Zeitachse anzeigen                                                       |
 | `show_tooltip`  | `true`     | Tooltip beim Überfahren                                                  |
-| `hover_readouts`| `true`     | Beim Überfahren die Werte des Zeitpunkts in der Legende anzeigen         |
+| `hover_readouts`| `true`     | Beim Überfahren die Werte des Zeitpunkts in der Legende anzeigen (bei `show_tooltip: false` zeigt der Tooltip dann nur die Uhrzeit) |
 | `decimals`      | HA-Format  | Nachkommastellen (leer = Anzeigeformat der Entität)                      |
 | `entity`        | 1. Serie   | Entität für Detailansicht/Aktionen                                       |
 
