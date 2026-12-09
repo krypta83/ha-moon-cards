@@ -20,7 +20,7 @@
 </head>
 <body>
 <div class="grid">
-  <ha-moon-vehicle-card data-cfg='{"title":"ID.4","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"sensor.car_status","buttons":[{"entity":"switch.car_sentry","icon":"mdi:cctv"},{"entity":"button.car_defrost","name":"Entfrosten","icon":"mdi:car-defrost-front"}],"charging_power_entity":"sensor.car_power","charge_end_entity":"sensor.car_end","lock_entity":"lock.car","climate_entity":"climate.car","odometer_entity":"sensor.car_odo","location_entity":"device_tracker.car","entities":[{"entity":"binary_sensor.car_window","name":"Fenster offen"}]}'></ha-moon-vehicle-card>
+  <ha-moon-vehicle-card data-cfg='{"title":"ID.4","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"sensor.car_status","buttons":[{"entity":"switch.car_cool","name":"Kühlen","icon":"mdi:snowflake"},{"entity":"button.car_defrost","name":"Entfrosten","icon":"mdi:car-defrost-front"},{"entity":"switch.car_sentry","name":"Wächter","icon":"mdi:cctv"},{"entity":"cover.car_trunk","name":"Kofferraum","icon":"mdi:car-back"},{"entity":"cover.car_frunk","name":"Frunk","icon":"mdi:car-door"},{"entity":"cover.car_port","name":"Ladeklappe","icon":"mdi:ev-plug-type2"},{"entity":"button.car_horn","name":"Hupen","icon":"mdi:bullhorn-outline"}],"charging_power_entity":"sensor.car_power","charge_end_entity":"sensor.car_end","lock_entity":"lock.car","climate_entity":"climate.car","odometer_entity":"sensor.car_odo","location_entity":"device_tracker.car","entities":[{"entity":"binary_sensor.car_window","name":"Fenster offen"}]}'></ha-moon-vehicle-card>
   <ha-moon-vehicle-card data-cfg='{"title":"Golf","vehicle_type":"combustion","color":"blue","battery_entity":"sensor.golf_tank","range_entity":"sensor.golf_range","lock_entity":"lock.golf","odometer_entity":"sensor.golf_odo","temperature_entity":"sensor.golf_temp"}'></ha-moon-vehicle-card>
 </div>
 <script type="module">
@@ -32,6 +32,11 @@
     "number.car_limit": st(80, { unit_of_measurement: "%" }),
     "sensor.car_status": st(soc < 66 ? "charging" : "complete", { device_class: "enum" }),
     "switch.car_sentry": st("on"),
+    "switch.car_cool": st("off"),
+    "cover.car_trunk": st("closed"),
+    "cover.car_frunk": st("closed"),
+    "cover.car_port": st("open"),
+    "button.car_horn": st("unknown"),
     "button.car_defrost": st("unknown"),
     "sensor.car_power": st(11, { unit_of_measurement: "kW" }),
     "sensor.car_end": st(95, { unit_of_measurement: "min" }),

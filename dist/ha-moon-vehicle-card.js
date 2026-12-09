@@ -28,8 +28,8 @@
  */
 
 import {
-  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, statHtml,
-} from "./ha-moon-common.js?v=1.13.1";
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema,
+} from "./ha-moon-common.js?v=1.14.0";
 
 const DEFAULTS = {
   vehicle_type: "electric",
@@ -60,6 +60,7 @@ const STRINGS = {
     climate: "Klima",
     odometer: "Km-Stand",
     inside: "Innen",
+    inside_short: "innen",
     location: "Standort",
     lock: "Schloss",
   },
@@ -78,6 +79,7 @@ const STRINGS = {
     climate: "Climate",
     odometer: "Odometer",
     inside: "Inside",
+    inside_short: "inside",
     location: "Location",
     lock: "Lock",
   },
@@ -92,6 +94,10 @@ const UNPLUGGED = new Set(["disconnected", "unplugged", "not_connected", "off", 
 const STATUS_TEXT = {
   de: { starting: "Startet", charging: "Lädt", stopped: "Gestoppt", complete: "Geladen", disconnected: "Nicht angeschlossen", no_power: "Kein Strom" },
   en: { starting: "Starting", charging: "Charging", stopped: "Stopped", complete: "Complete", disconnected: "Disconnected", no_power: "No power" },
+};
+const RAW_TEXT = {
+  de: { on: "An", off: "Aus", open: "Offen", opening: "Öffnet", closing: "Schliesst", closed: "Zu", unlocked: "Offen", locked: "Zu", heat: "Heizen", cool: "Kühlen", heat_cool: "Auto", auto: "Auto" },
+  en: { on: "On", off: "Off", open: "Open", opening: "Opening", closing: "Closing", closed: "Closed", unlocked: "Unlocked", locked: "Locked" },
 };
 // Zustände, in denen eine Schnelltaste als „an“ gilt
 const ON_STATES = new Set(["on", "open", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "active", "armed_away", "armed_home"]);
@@ -304,94 +310,58 @@ class HaMoonVehicleCard extends MoonCardBase {
     );
     const root = this.shadowRoot;
     if (created) {
-      // Tasten im Kopf: Klima schaltet, Schloss öffnet die Detailansicht (Entriegeln nur bewusst)
+      // Schloss im Kopf öffnet die Detailansicht (Entriegeln nur bewusst)
       root.querySelector(".header-end").addEventListener("click", (ev) => {
-        const btn = ev.composedPath().find((el) => el.dataset?.btn);
-        if (!btn) return;
+        if (!ev.composedPath().some((el) => el.dataset?.btn === "lock")) return;
         ev.stopPropagation();
-        const cfg = this._config;
-        if (btn.dataset.btn === "climate") {
-          this._hass?.callService("homeassistant", "toggle", { entity_id: cfg.climate_entity });
-        } else if (btn.dataset.btn === "lock") {
-          this._moreInfo(cfg.lock_entity);
-        } else {
-          this._quickAction(this._buttonList[Number(btn.dataset.btn.slice(1))]);
-        }
+        this._moreInfo(this._config.lock_entity);
       });
-      for (const sel of [".footer", ".chips"]) {
-        root.querySelector(sel).addEventListener("click", (ev) => {
-          const el = ev.composedPath().find((n) => n.dataset?.entity);
-          if (!el) return;
-          ev.stopPropagation();
-          this._moreInfo(el.dataset.entity);
-        });
-      }
+      root.querySelector(".chips").addEventListener("click", (ev) => {
+        const el = ev.composedPath().find((n) => n.dataset?.entity);
+        if (!el) return;
+        ev.stopPropagation();
+        this._moreInfo(el.dataset.entity);
+      });
+      this._attachActionGrid(root.querySelector(".footer"));
     }
     this._applyCommon();
     if (!this._hass) return;
     const h = this._hass;
     const card = root.querySelector("ha-card");
     const charging = this._isCharging();
-    card.classList.toggle("charging", charging);
-
-    // Untertitel: Laden bzw. Standort
-    const parts = [];
     const plugged = this._isPlugged();
-    if (charging) {
-      const p = c.charging_power_entity && h.states[c.charging_power_entity] ? this._stateText(c.charging_power_entity) : "";
-      parts.push(p ? `${t.charging} · ${p}` : t.charging);
-    } else if (plugged && this._chargeStatusText()) {
-      // z.B. „Geladen“ oder „Gestoppt“, solange das Kabel steckt
-      parts.push(this._chargeStatusText());
-    }
+    card.classList.toggle("charging", charging);
+    const cl = c.climate_entity && h.states[c.climate_entity];
+
+    // Untertitel: Standort · Innentemperatur
+    const parts = [];
     if (c.location_entity && h.states[c.location_entity]) parts.push(this._stateText(c.location_entity));
+    let inside = null;
+    if (c.temperature_entity && h.states[c.temperature_entity]) {
+      const v = num(h.states[c.temperature_entity]);
+      inside = v != null ? `${this._fmt(v, 1)} ${h.states[c.temperature_entity].attributes?.unit_of_measurement || "°C"}` : null;
+    } else if (cl && cl.attributes?.current_temperature != null) {
+      inside = `${this._fmt(Number(cl.attributes.current_temperature), 1)} °C`;
+    }
+    if (inside) parts.push(`${inside} ${t.inside_short}`);
     if (!parts.length) parts.push(t.parked);
     root.querySelector(".subtitle").textContent = parts.join(" · ");
 
-    // Tasten: Klima und Schloss
+    // Kopf: nur das Schloss
     const end = root.querySelector(".header-end");
-    const btns = [];
-    this._buttonList.forEach((b, i) => {
-      const st = h.states[b.entity];
-      if (!st) return;
-      const on = ON_STATES.has(String(st.state).toLowerCase());
-      const name = b.name || st.attributes?.friendly_name || b.entity;
-      btns.push(
-        `<button class="hbtn${on ? " on" : ""}" data-btn="q${i}" title="${esc(name)}" aria-label="${esc(name)}">${
-          b.icon || st.attributes?.icon ? `<ha-icon icon="${esc(b.icon || st.attributes.icon)}"></ha-icon>` : `<span class="state-ico"></span>`
-        }</button>`
-      );
-    });
-    if (c.climate_entity && h.states[c.climate_entity]) {
-      const on = !["off", "unavailable", "unknown"].includes(h.states[c.climate_entity].state);
-      btns.push(`<button class="hbtn${on ? " on" : ""}" data-btn="climate" title="${esc(t.climate)}"><ha-icon icon="mdi:fan"></ha-icon></button>`);
-    }
+    let btnHtml = "";
     if (c.lock_entity && h.states[c.lock_entity]) {
       const locked = h.states[c.lock_entity].state === "locked";
-      btns.push(
-        `<button class="hbtn${locked ? " on" : " warn"}" data-btn="lock" title="${esc(t.lock)}"><ha-icon icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"></ha-icon></button>`
-      );
+      btnHtml = `<button class="hbtn${locked ? " on" : " warn"}" data-btn="lock" title="${esc(t.lock)}"><ha-icon icon="${
+        locked ? "mdi:lock" : "mdi:lock-open-variant"
+      }"></ha-icon></button>`;
     }
-    const btnHtml = btns.join("");
     if (end.dataset.sig !== btnHtml) {
       end.dataset.sig = btnHtml;
       end.innerHTML = btnHtml;
-      // Ohne eigenes Icon: Icon der Entität
-      end.querySelectorAll(".state-ico").forEach((el) => {
-        const b = this._buttonList[Number(el.parentElement.dataset.btn.slice(1))];
-        const st = h.states[b.entity];
-        if (customElements.get("ha-state-icon")) {
-          const si = document.createElement("ha-state-icon");
-          si.hass = h;
-          si.stateObj = st;
-          el.replaceWith(si);
-        } else {
-          el.outerHTML = `<ha-icon icon="mdi:gesture-tap-button"></ha-icon>`;
-        }
-      });
     }
 
-    // Kennzahlen: Reichweite links, Akku/Tank rechts
+    // Kennzahlen: Reichweite (mit Laden) links, Akku/Tank (Ziel · Km-Stand) rechts
     const level = num(h.states[c.battery_entity]);
     const limit = num(h.states[c.charge_limit_entity]);
     const hasRange = !!(c.range_entity && h.states[c.range_entity]);
@@ -401,11 +371,25 @@ class HaMoonVehicleCard extends MoonCardBase {
     root.querySelector(".level-block").hidden = !hasLevel;
     root.querySelector(".range-label").textContent = t.range;
     if (hasRange) root.querySelector(".range").innerHTML = this._valueHtml(c.range_entity, 0);
-    const end2 = charging ? this._chargeEnd() : null;
-    root.querySelector(".range-sub").textContent = end2 ? `${t.charging}, ${t.done_at} ${this._fmtTime(end2)}` : "";
+    let rangeSub = "";
+    if (charging) {
+      const p = c.charging_power_entity && h.states[c.charging_power_entity] ? this._valueHtml(c.charging_power_entity) : "";
+      const fin = this._chargeEnd();
+      rangeSub = [p ? `${esc(t.charging)} <b>${p.replace(/<span class="unit">|<\/span>/g, "")}</b>` : esc(t.charging),
+        fin ? `${esc(t.done_at)} ${this._fmtTime(fin)}` : ""].filter(Boolean).join(" · ");
+    } else if (plugged && this._chargeStatusText()) {
+      rangeSub = esc(this._chargeStatusText());
+    }
+    root.querySelector(".range-sub").innerHTML = rangeSub;
     root.querySelector(".level-label").textContent = this._type === "electric" ? t.battery : t.tank;
     if (hasLevel) root.querySelector(".level").innerHTML = `${this._fmt(level, 0)} <span class="unit">%</span>`;
-    root.querySelector(".level-sub").textContent = limit != null ? `${t.target} ${this._fmt(limit, 0)} %` : "";
+    const levelSub = [];
+    if (limit != null) levelSub.push(`${t.target} ${this._fmt(limit, 0)} %`);
+    if (c.odometer_entity && h.states[c.odometer_entity]) {
+      const o = num(h.states[c.odometer_entity]);
+      if (o != null) levelSub.push(`${this._fmt(o, 0)} ${h.states[c.odometer_entity].attributes?.unit_of_measurement || "km"}`);
+    }
+    root.querySelector(".level-sub").textContent = levelSub.join(" · ");
 
     // Balken: Ladestand mit Markierung für das Ladeziel
     const prog = root.querySelector(".progress");
@@ -427,23 +411,10 @@ class HaMoonVehicleCard extends MoonCardBase {
     }
     this._animDone = true;
 
-    // Chips: angeschlossen, Schloss offen, Klima, eigene Hinweise
+    // Chips: angeschlossen und eigene Hinweise
     const chips = [];
     if (plugged) {
       chips.push({ entity: c.plugged_entity || c.charging_entity, icon: "mdi:power-plug", text: t.plugged, cls: "on" });
-    }
-    if (c.lock_entity && h.states[c.lock_entity] && h.states[c.lock_entity].state !== "locked") {
-      chips.push({ entity: c.lock_entity, icon: "mdi:lock-open-variant", text: (h.formatEntityState && this._stateText(c.lock_entity)) || t.unlocked, cls: "warn" });
-    }
-    const cl = c.climate_entity && h.states[c.climate_entity];
-    if (cl && !["off", "unavailable", "unknown"].includes(cl.state)) {
-      const target = cl.attributes?.temperature;
-      chips.push({
-        entity: c.climate_entity,
-        icon: "mdi:fan",
-        text: target != null ? `${t.climate} ${this._fmt(Number(target), 0)} °` : t.climate,
-        cls: "on",
-      });
     }
     for (const r of this._chipList) {
       const st = h.states[r.entity];
@@ -465,39 +436,120 @@ class HaMoonVehicleCard extends MoonCardBase {
       .join("");
     if (chipsEl.innerHTML !== chipHtml) chipsEl.innerHTML = chipHtml;
 
-    // Zusammenfassung: Kilometerstand, Innentemperatur, Standort
+    // Zusammenfassung: Schnellaktionen als Raster (Klima zuerst)
+    this._renderActionGrid(root.querySelector(".footer"));
+  }
+
+  /** Liste der Schnellaktionen inkl. Klima */
+  get _actions() {
+    const c = this._config;
+    const list = [];
+    if (c.climate_entity) list.push({ entity: c.climate_entity, name: c.climate_name || this._t.climate, icon: c.climate_icon || "mdi:fan", climate: true });
+    return list.concat(this._buttonList);
+  }
+
+  /** Kurzer Name: eigener Name, sonst Entitätsname ohne Gerätenamen */
+  _shortName(b) {
+    if (b.name) return b.name;
+    const h = this._hass;
+    const st = h.states[b.entity];
+    const fn = st?.attributes?.friendly_name || b.entity;
+    const reg = h.entities?.[b.entity];
+    if (reg?.name) return reg.name;
+    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
+    const dn = dev ? dev.name_by_user || dev.name : "";
+    return dn && fn.startsWith(dn + " ") ? fn.slice(dn.length + 1) : fn;
+  }
+
+  _renderActionGrid(footer) {
+    const c = this._config;
+    const h = this._hass;
+    const t = this._t;
     const items = [];
-    if (c.odometer_entity && h.states[c.odometer_entity]) {
-      items.push({ entity: c.odometer_entity, icon: "mdi:counter", label: t.odometer, value: this._valueHtml(c.odometer_entity, 0) });
-    }
-    if (c.temperature_entity && h.states[c.temperature_entity]) {
-      items.push({ entity: c.temperature_entity, icon: "mdi:thermometer", label: t.inside, value: this._valueHtml(c.temperature_entity, 1) });
-    } else if (cl && cl.attributes?.current_temperature != null) {
-      items.push({
-        entity: c.climate_entity,
-        icon: "mdi:thermometer",
-        label: t.inside,
-        value: `${this._fmt(Number(cl.attributes.current_temperature), 1)} <span class="unit">°C</span>`,
-      });
-    }
-    if (c.location_entity && h.states[c.location_entity]) {
-      items.push({ entity: c.location_entity, icon: "mdi:map-marker", label: t.location, value: esc(this._stateText(c.location_entity)) });
-    }
-    const footer = root.querySelector(".footer");
+    this._actions.forEach((b, i) => {
+      const st = h.states[b.entity];
+      if (!st) return;
+      const s = String(st.state).toLowerCase();
+      const domain = b.entity.split(".")[0];
+      // Offen/entriegelt bei Klappen und Schlössern als Warnung, sonst „an“ in der Kartenfarbe
+      const warn = (domain === "cover" && s !== "closed") || (domain === "lock" && s !== "locked");
+      const on = !warn && (b.climate ? !["off", "unavailable", "unknown"].includes(s) : ON_STATES.has(s));
+      let small = "";
+      if (b.climate && on && st.attributes?.temperature != null) small = `${this._fmt(Number(st.attributes.temperature), 0)} °`;
+      else if (on || warn) {
+        small = this._stateText(b.entity);
+        // Ohne Übersetzung von HA: gängige Zustände selbst übersetzen
+        if (small === st.state) small = (RAW_TEXT[this._lang] || RAW_TEXT.en)[s] || small;
+      }
+      items.push({ i, b, st, on, warn, small, name: b.climate ? b.name : this._shortName(b) });
+    });
     footer.hidden = c.show_summary === false || !items.length;
-    this._compactBelow = items.length >= 3 ? 400 : 0;
-    card.classList.toggle("compact", !!this._width && this._width < this._compactBelow);
-    const sig = JSON.stringify(items);
-    if (footer.dataset.sig !== sig) {
-      footer.dataset.sig = sig;
-      footer.innerHTML = items.map((it, i) => `${i ? '<div class="divider"></div>' : ""}${statHtml(`s${i}`)}`).join("");
-      items.forEach((it, i) => {
-        footer.querySelector(`.stat-s${i}`).dataset.entity = it.entity;
-        this._setIcon(footer.querySelector(`.s${i}-icon`), it.icon, "");
-        footer.querySelector(`.s${i}-label`).textContent = it.label;
-        footer.querySelector(`.s${i}-value`).innerHTML = it.value;
-      });
-    }
+    footer.style.setProperty("--cols", String(Math.min(4, Math.max(1, items.length))));
+    const sig = JSON.stringify(items.map((it) => [it.i, it.b, it.on, it.warn, it.small, it.name, it.st.attributes?.icon]));
+    if (footer.dataset.sig === sig) return;
+    footer.dataset.sig = sig;
+    footer.innerHTML = `<div class="qa-grid">${items
+      .map(
+        (it) => `
+        <button class="qa${it.on ? " on" : ""}${it.warn ? " warn" : ""}" data-qa="${it.i}" title="${esc(it.name)}">
+          <span class="qa-b">${
+            it.b.icon || it.st.attributes?.icon
+              ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
+              : `<span class="state-ico"></span>`
+          }</span>
+          <span class="qa-n">${esc(it.name)}</span>
+          <span class="qa-s">${esc(it.small)}</span>
+        </button>`
+      )
+      .join("")}</div>`;
+    // Ohne eigenes Icon: Icon der Entität
+    footer.querySelectorAll(".state-ico").forEach((el) => {
+      const b = this._actions[Number(el.closest("[data-qa]").dataset.qa)];
+      if (customElements.get("ha-state-icon")) {
+        const si = document.createElement("ha-state-icon");
+        si.hass = h;
+        si.stateObj = h.states[b.entity];
+        el.replaceWith(si);
+      } else {
+        el.outerHTML = `<ha-icon icon="mdi:gesture-tap-button"></ha-icon>`;
+      }
+    });
+  }
+
+  /** Tippen = Aktion, Gedrückthalten = Detailansicht */
+  _attachActionGrid(footer) {
+    let timer = null;
+    let held = false;
+    const target = (ev) => ev.composedPath().find((n) => n.dataset?.qa != null);
+    footer.addEventListener("pointerdown", (ev) => {
+      const el = target(ev);
+      if (!el) return;
+      ev.stopPropagation();
+      held = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        held = true;
+        this._moreInfo(this._actions[Number(el.dataset.qa)]?.entity);
+      }, 500);
+    });
+    const cancel = () => clearTimeout(timer);
+    footer.addEventListener("pointerup", cancel);
+    footer.addEventListener("pointerleave", cancel);
+    footer.addEventListener("pointercancel", cancel);
+    footer.addEventListener("contextmenu", (ev) => target(ev) && ev.preventDefault());
+    footer.addEventListener("click", (ev) => {
+      const el = target(ev);
+      if (!el) return;
+      ev.stopPropagation();
+      clearTimeout(timer);
+      if (held) return void (held = false);
+      const b = this._actions[Number(el.dataset.qa)];
+      if (b?.climate && !b.tap_action) {
+        this._hass?.callService("homeassistant", "toggle", { entity_id: b.entity });
+      } else {
+        this._quickAction(b);
+      }
+    });
   }
 
   /** Schnelltaste: eigene Aktion, sonst passend zur Domain drücken, starten oder schalten */
@@ -584,8 +636,31 @@ const STYLE = `
   .chip.on ha-icon { color: var(--moon-color); }
   .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
-  .footer .stat[data-entity] { cursor: pointer; }
-  .footer .stat-icon { color: var(--moon-color); }
+  .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
+  /* Schnellaktionen: Raster mit runden Tasten und Beschriftung */
+  .footer { display: block; padding: 12px 8px; }
+  .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 10px 4px; }
+  .qa {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
+    border: none; background: none; padding: 2px 0; cursor: pointer; font: inherit; color: inherit;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  .qa-b {
+    width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    --mdc-icon-size: 22px; color: var(--secondary-text-color); background: var(--card-background-color, #fff);
+    transition: background .2s, color .2s, transform .15s;
+  }
+  .qa:hover .qa-b { filter: brightness(.97); }
+  .qa:active .qa-b { transform: scale(.94); }
+  .qa.on .qa-b { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 22%, var(--card-background-color, #fff)); }
+  .qa.warn .qa-b { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, var(--card-background-color, #fff)); }
+  .qa-b ha-icon, .qa-b ha-state-icon { display: flex; }
+  .qa-n {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-xs, 11px); text-transform: uppercase; letter-spacing: .04em; color: var(--primary-text-color);
+  }
+  .qa-s { font-size: var(--ha-font-size-xs, 11px); color: var(--secondary-text-color); margin-top: -4px; min-height: 13px;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -594,13 +669,13 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
   get _lists() {
     return {
       buttons: {
-        title: "Schnelltasten",
-        subTitle: "Schnelltaste bearbeiten",
-        addLabel: "Schnelltaste hinzufügen (z.B. Wächter-Modus, Entfrosten)",
+        title: "Schnellaktionen",
+        subTitle: "Schnellaktion bearbeiten",
+        addLabel: "Schnellaktion hinzufügen (z.B. Wächter, Kofferraum, Entfrosten)",
         newItem: (entity) => ({ entity }),
         labels: {
           entity: "Entität",
-          name: "Name (Tooltip)",
+          name: "Name (leer = Name der Entität)",
           icon: "Icon (leer = Icon der Entität)",
           tap_action: "Aktion (leer = schalten bzw. drücken)",
         },
@@ -648,11 +723,14 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       charging_power_entity: "Ladeleistung",
       charge_end_entity: "Ladeende (Zeit oder Restdauer)",
       plugged_entity: "Ladekabel angeschlossen",
-      lock_entity: "Schloss",
+      lock_entity: "Schloss (Taste oben rechts)",
+      show_summary: "Schnellaktionen anzeigen",
+      climate_name: "Name der Klima-Taste",
+      climate_icon: "Icon der Klima-Taste",
+      location_entity: "Standort (Untertitel)",
+      temperature_entity: "Innentemperatur (Untertitel)",
+      odometer_entity: "Kilometerstand (unter Akku)",
       climate_entity: "Klimaanlage",
-      odometer_entity: "Kilometerstand",
-      temperature_entity: "Innentemperatur",
-      location_entity: "Standort",
       show_progress: "Ladestand-Balken anzeigen",
     };
   }
@@ -663,7 +741,8 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
         "Sensor mit Ladestatus (z.B. charging, complete, disconnected) oder binärer Sensor. Leer = Ladeleistung > 0.",
       plugged_entity: "Leer = aus dem Ladestatus (alles ausser „disconnected“ gilt als angeschlossen).",
       lock_entity: "Die Taste öffnet die Detailansicht – entriegelt wird dort bewusst.",
-      climate_entity: "Die Taste im Kopf schaltet die Klimaanlage ein/aus.",
+      climate_entity: "Erste Schnellaktion: Tippen schaltet ein/aus, aktiv mit Zieltemperatur.",
+      show_summary: "Tippen = schalten bzw. drücken, Gedrückthalten = Detailansicht.",
       temperature_entity: "Leer = aktuelle Temperatur der Klimaanlage.",
     };
   }
@@ -716,28 +795,36 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       {
         type: "expandable",
         name: "",
-        title: "Steuerung",
-        icon: "mdi:car-key",
+        title: "Weitere Werte",
+        icon: "mdi:car-info",
         schema: [
+          { name: "location_entity", selector: ent(["device_tracker", "sensor", "person"]) },
+          { name: "temperature_entity", selector: ent("sensor") },
+          { name: "odometer_entity", selector: ent("sensor") },
           { name: "lock_entity", selector: ent("lock") },
-          { name: "climate_entity", selector: ent(["climate", "switch", "input_boolean"]) },
         ],
       },
-      { type: "moon_list", name: "buttons" },
       { type: "moon_list", name: "entities" },
       {
         type: "expandable",
         name: "",
-        title: "Zusammenfassung",
-        icon: "mdi:sigma",
+        title: "Schnellaktionen",
+        icon: "mdi:gesture-tap-button",
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
-          { name: "odometer_entity", selector: ent("sensor") },
-          { name: "temperature_entity", selector: ent("sensor") },
-          { name: "location_entity", selector: ent(["device_tracker", "sensor", "person"]) },
+          { name: "climate_entity", selector: ent(["climate", "switch", "input_boolean"]) },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "climate_name", selector: { text: {} } },
+              { name: "climate_icon", selector: { icon: {} } },
+            ],
+          },
           ...summaryColorSchema(),
         ],
       },
+      { type: "moon_list", name: "buttons" },
       {
         type: "expandable",
         name: "",
