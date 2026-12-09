@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.19.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.19.2 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.19.1";
+const VERSION = "1.19.2";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
