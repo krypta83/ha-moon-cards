@@ -659,15 +659,27 @@ const STYLE = `
     width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
     --mdc-icon-size: 22px; color: var(--primary-text-color);
     background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
-    transition: background .2s, color .2s, transform .15s;
+    transition: background .2s, color .2s, transform .15s, box-shadow .2s;
   }
-  .qa:hover .qa-b { filter: brightness(.96); }
-  .qa:active .qa-b { transform: scale(.94); }
+  /* Hover (nur mit Maus): Kreis etwas kräftiger, leicht angehoben */
+  @media (hover: hover) {
+    .qa:hover .qa-b {
+      background: color-mix(in srgb, var(--primary-text-color) 11%, transparent);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 10px color-mix(in srgb, var(--primary-text-color) 12%, transparent);
+    }
+    .qa.on:hover .qa-b { background: color-mix(in srgb, var(--moon-color) 28%, transparent); }
+    .qa.warn:hover .qa-b { background: color-mix(in srgb, var(--warning-color, #ffa600) 28%, transparent); }
+    .qa:hover .qa-n { color: var(--primary-text-color); }
+  }
+  .qa:active .qa-b { transform: scale(.94); box-shadow: none; }
+  .qa:focus-visible { outline: none; }
+  .qa:focus-visible .qa-b { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .qa.on .qa-b { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 18%, transparent); }
   .qa.warn .qa-b { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .qa-b ha-icon, .qa-b ha-state-icon { display: flex; }
   .qa-n {
-    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .2s;
     font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
   }
 `;
