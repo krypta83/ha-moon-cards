@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.16.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.17.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6023,7 +6023,7 @@ const DEFAULTS = {
   color: "green",
   show_progress: true,
   show_summary: true,
-  summary_columns: "3",
+  summary_columns: "auto",
   animate: true,
 };
 
@@ -6103,7 +6103,6 @@ class HaMoonVehicleCard extends MoonCardBase {
   constructor() {
     super();
     this._sizeByContent = true;
-    this._compactBelow = 400;
   }
 
   static get defaults() {
@@ -6483,26 +6482,23 @@ class HaMoonVehicleCard extends MoonCardBase {
       items.push({ i, b, st, on, warn, small, name: this._shortName(b) });
     });
     footer.hidden = c.show_summary === false || !items.length;
-    const cols = Number(c.summary_columns) === 2 ? 2 : 3;
+    // Spalten: fest (2–5) oder automatisch alle in einer Zeile (max. 5)
+    const fixed = Math.round(Number(c.summary_columns));
+    const cols = fixed >= 2 && fixed <= 5 ? fixed : Math.min(5, Math.max(1, items.length));
     footer.style.setProperty("--cols", String(cols));
-    footer.dataset.cols = cols;
-    footer.classList.toggle("cols-2", cols === 2);
     const sig = JSON.stringify(items.map((it) => [it.i, it.b, it.on, it.warn, it.small, it.name, it.st.attributes?.icon]));
     if (footer.dataset.sig === sig) return;
     footer.dataset.sig = sig;
     footer.innerHTML = `<div class="qa-grid">${items
       .map(
         (it) => `
-        <button class="qa stat${it.on ? " on" : ""}${it.warn ? " warn" : ""}" data-qa="${it.i}" title="${esc(it.name)}">
-          <span class="stat-icon">${
+        <button class="qa${it.on ? " on" : ""}${it.warn ? " warn" : ""}" data-qa="${it.i}" title="${esc(it.name)}">
+          <span class="qa-b">${
             it.b.icon || it.st.attributes?.icon
               ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
               : `<span class="state-ico"></span>`
           }</span>
-          <span class="qa-t">
-            <span class="stat-label">${esc(it.name)}</span>
-            <span class="stat-value">${esc(it.small)}</span>
-          </span>
+          <span class="qa-n">${esc(it.b.entity.startsWith("climate.") ? it.small : it.name)}</span>
         </button>`
       )
       .join("")}</div>`;
@@ -6639,32 +6635,29 @@ const STYLE = `
   /* Ist die Karte höher als der Inhalt (Raster), steht die Zusammenfassung unten */
   .spacer { flex: 1 0 0; }
   .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
-  /* Schnellaktionen: Zusammenfassung wie Haushaltsgerät, 3 nebeneinander, dann nächste Zeile */
-  .footer { display: block; padding: 12px 10px; }
-  .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); row-gap: 12px; }
+  /* Schnellaktionen: runde Tasten ohne Hintergrund, Name darunter (Klima: Aus bzw. Zieltemperatur) */
+  .footer { display: block; padding: 4px 0 0; background: none !important; }
+  .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 12px 4px; }
   .qa {
-    border: none; background: none; padding: 2px 10px; margin: 0; cursor: pointer; font: inherit; color: inherit;
-    text-align: left; -webkit-tap-highlight-color: transparent; user-select: none;
-    border-left: 1px solid var(--divider-color, rgba(0,0,0,.12));
+    display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
+    border: none; background: none; padding: 0; margin: 0; cursor: pointer; font: inherit; color: inherit;
+    -webkit-tap-highlight-color: transparent; user-select: none;
   }
-  .qa:nth-child(3n + 1) { border-left: none; padding-left: 0; }
-  .qa:nth-child(3n), .qa:last-child { padding-right: 0; }
-  .cols-2 .qa:nth-child(n) { border-left: 1px solid var(--divider-color, rgba(0,0,0,.12)); padding: 2px 10px; }
-  .cols-2 .qa:nth-child(2n + 1) { border-left: none; padding-left: 0; }
-  .cols-2 .qa:nth-child(2n), .cols-2 .qa:last-child { padding-right: 0; }
-  .qa-t { display: flex; flex-direction: column; min-width: 0; }
-  .qa .stat-label, .qa .stat-value { display: block; }
-  .qa .stat-value { font-size: var(--ha-font-size-m, 14px); }
-  .qa .stat-icon { transition: background .2s, color .2s, transform .15s; }
-  .qa:hover .stat-icon { filter: brightness(.97); }
-  .qa:active .stat-icon { transform: scale(.94); }
-  /* Wie die anderen Zusammenfassungen: Icon in der Kartenfarbe, aus = grau, offen = orange */
-  .qa .stat-icon { color: var(--secondary-text-color); }
-  .qa.on .stat-icon { color: var(--moon-color); }
-  .qa.warn .stat-icon { color: var(--warning-color, #ffa600); }
-  .qa .stat-icon ha-state-icon { --mdc-icon-size: 24px; display: flex; }
-  ha-card.compact .qa { padding-left: 8px; }
-  ha-card.compact .qa:nth-child(3n + 1), ha-card.compact .cols-2 .qa:nth-child(2n + 1) { padding-left: 0; }
+  .qa-b {
+    width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    --mdc-icon-size: 22px; color: var(--primary-text-color);
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    transition: background .2s, color .2s, transform .15s;
+  }
+  .qa:hover .qa-b { filter: brightness(.96); }
+  .qa:active .qa-b { transform: scale(.94); }
+  .qa.on .qa-b { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 18%, transparent); }
+  .qa.warn .qa-b { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
+  .qa-b ha-icon, .qa-b ha-state-icon { display: flex; }
+  .qa-n {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
+  }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -6816,9 +6809,16 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
           { name: "show_summary", selector: { boolean: {} } },
           {
             name: "summary_columns",
-            selector: { select: { mode: "dropdown", options: [{ value: "3", label: "3" }, { value: "2", label: "2" }] } },
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "auto", label: "Automatisch (alle in einer Zeile, max. 5)" },
+                  ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
+                ],
+              },
+            },
           },
-          ...summaryColorSchema(),
         ],
       },
       { type: "moon_list", name: "buttons" },

@@ -296,7 +296,7 @@ charge_end_entity: sensor.auto_ladeende
 lock_entity: lock.auto
 odometer_entity: sensor.auto_kilometerstand
 location_entity: device_tracker.auto
-summary_columns: 3
+summary_columns: auto
 buttons:
   - entity: climate.auto
     name: Klima
@@ -324,9 +324,9 @@ entities:
 | `charging_power_entity` | –          | Ladeleistung (im Untertitel)                                     |
 | `charge_end_entity`     | –          | Ladeende als Zeitstempel oder Restdauer („fertig um …“)          |
 | `plugged_entity`        | –          | Ladekabel angeschlossen (Chip); leer = aus dem Ladestatus (alles ausser `disconnected`) |
-| `buttons`               | –          | Schnellaktionen (`entity`, `name`, `icon`, `tap_action`), Darstellung wie die Zusammenfassung der anderen Karten. Tippen: Schalter/Klappe/Klimaanlage umschalten, Taste drücken, Skript/Szene starten oder eigene Aktion; Gedrückthalten: Detailansicht. Aktiv in der Kartenfarbe, offene Klappen/Schlösser orange, Klimaanlage mit Zieltemperatur |
-| `summary_columns`       | `3`        | Schnellaktionen nebeneinander: `2` oder `3`, weitere in der nächsten Zeile |
-| `show_summary`          | `true`     | Schnellaktionen anzeigen (Farbe/Deckkraft wie Zusammenfassung)   |
+| `buttons`               | –          | Schnellaktionen (`entity`, `name`, `icon`, `tap_action`), Runde Tasten mit Namen darunter (Klimaanlage: „Aus“ bzw. Zieltemperatur). Tippen: Schalter/Klappe/Klimaanlage umschalten, Taste drücken, Skript/Szene starten oder eigene Aktion; Gedrückthalten: Detailansicht. Aktiv in der Kartenfarbe, offene Klappen/Schlösser orange, Klimaanlage mit Zieltemperatur |
+| `summary_columns`       | `auto`     | Schnellaktionen nebeneinander: `auto` (alle in einer Zeile, max. 5) oder `2`–`5`, weitere in der nächsten Zeile |
+| `show_summary`          | `true`     | Schnellaktionen anzeigen                                         |
 | `lock_entity`           | –          | Schloss: Taste im Kopf (orange wenn entriegelt) öffnet die Detailansicht |
 | `location_entity`, `temperature_entity` | – | Untertitel: Standort · Innentemperatur (sonst von einer Klimaanlage in `buttons`) |
 | `odometer_entity`       | –          | Km-Stand unter Akku/Tank                                         |
