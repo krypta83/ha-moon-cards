@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.8.0";
+export const VERSION = "1.9.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -94,6 +94,9 @@ export const ICONS = {
   sun: svg(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`),
   clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
   peak: svg(`<path d="M3 20h18"/><path d="M5 16l4-6 3 3 5-8 2 3"/>`),
+  solar: svg(`<path d="M4.5 13h15l2 7h-19l2-7z"/><path d="M12 13v7M3.5 16.5h17"/><path d="M12 3v2.5M5.6 5.6l1.6 1.6M18.4 5.6l-1.6 1.6M8.5 10a3.5 3.5 0 0 1 7 0"/>`),
+  tower: svg(`<path d="M8 21 12 3l4 18"/><path d="M5 8h14M6.5 13h11M9.5 13 12 8l2.5 5M7.5 21l4.5-8 4.5 8"/>`),
+  battery: svg(`<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M10 3h4M10 11l-1.5 3h7L14 17"/>`),
   home: svg(`<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>`),
 };
 

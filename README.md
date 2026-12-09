@@ -129,6 +129,45 @@ type: custom:ha-moon-consumption-card
 | `hover_readouts`    | `true`                  | Beim Überfahren zeigen die Kennzahlen die Werte der Stunde |
 | `tap_action`, `icon_tap_action`, `hold_action`, `double_tap_action` | wie History Card | Interaktionen |
 
+## HA Moon Flow Card
+
+`type: custom:ha-moon-flow-card`
+
+Aktueller Energiefluss: Solar oben (eine Zeile pro Anlage, z.B. zwei Dachflächen), Netz links, Haus rechts,
+Batterie unten. Alle Flüsse laufen über einen Knotenpunkt in der Mitte; animierte Punkte zeigen Richtung und
+Stärke (je mehr Leistung, desto schneller). Netz: blau bei Bezug, violett bei Einspeisung – Batterie: türkis beim
+Entladen, pink beim Laden. Das Badge zeigt die aktuelle Autarkie, die Zusammenfassung die Tageswerte aus dem
+Energie-Dashboard. Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
+
+```yaml
+type: custom:ha-moon-flow-card
+solar:
+  - entity: sensor.pv_dach_sued_power
+    name: Dach Süd
+  - entity: sensor.pv_dach_west_power
+    name: Dach West
+grid_entity: sensor.grid_power
+battery_entity: sensor.battery_power
+battery_soc_entity: sensor.battery_soc
+```
+
+| Option               | Standard          | Beschreibung                                                   |
+|----------------------|-------------------|----------------------------------------------------------------|
+| `solar`              | Energie-Dashboard | Leistungssensoren (W/kW) der Solaranlagen, mit optionalem `name` |
+| `grid_entity`        | Energie-Dashboard | Netzleistung, positiv = Bezug, negativ = Einspeisung           |
+| `grid_invert`        | `false`           | Vorzeichen der Netzleistung umkehren                           |
+| `grid_export_entity` | –                 | Separater Einspeisesensor (dann: Netz = `grid_entity` − Einspeisung) |
+| `battery_entity`     | Energie-Dashboard | Batterieleistung, positiv = Entladen, negativ = Laden          |
+| `battery_invert`     | `false`           | Vorzeichen der Batterieleistung umkehren                       |
+| `battery_soc_entity` | –                 | Ladezustand in %                                               |
+| `home_entity`        | berechnet         | Hausverbrauch; leer = Solar + Netz + Batterie                  |
+| `flow_animation`     | `true`            | Fluss animieren                                                |
+| `show_badge`         | `true`            | Autarkie anzeigen                                              |
+| `show_summary`       | `true`            | Tageswerte: Produktion, Bezug, Einspeisung                     |
+| `title`, `icon`, `color`, `summary_color`, `summary_color_custom`, Aktionen | | wie bei den anderen Karten |
+
+Ohne Angaben verwendet die Karte die Leistungssensoren aus dem Energie-Dashboard, sofern dort welche hinterlegt sind.
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`
