@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.13.0";
+export const VERSION = "1.13.1";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -829,49 +829,61 @@ export class MoonEditorBase extends HTMLElement {
   /* ---------- Hauptansicht ---------- */
 
   _renderMain() {
-    if (this._mode !== "main") {
+    // Schema in Abschnitte teilen: Formulare und Listen (moon_list) im Wechsel
+    const schema = this._schema(this._config);
+    const parts = [[]];
+    const keys = [];
+    for (const s of schema) {
+      if (s.type === "moon_list") {
+        keys.push(s.name);
+        parts.push([]);
+      } else {
+        parts[parts.length - 1].push(s);
+      }
+    }
+    const layout = keys.join("|");
+    if (this._mode !== "main" || this._layout !== layout) {
       this._mode = "main";
+      this._layout = layout;
       this.innerHTML = `<style>${EDITOR_STYLE}</style>`;
       const onMain = (config) => this._commit(config);
-      this._formBefore = this._makeForm(onMain);
-      this._listEl = document.createElement("div");
-      this._listEl.className = "moon-ed-section";
-      this._formAfter = this._makeForm(onMain);
-      this.append(this._formBefore, this._listEl, this._formAfter);
-      this._listKeyRendered = null;
+      this._forms = parts.map(() => this._makeForm(onMain));
+      this._listEls = keys.map(() => {
+        const el = document.createElement("div");
+        el.className = "moon-ed-section";
+        return el;
+      });
+      this._forms.forEach((f, i) => {
+        this.append(f);
+        if (this._listEls[i]) this.append(this._listEls[i]);
+      });
     }
-    const schema = this._schema(this._config);
-    const idx = schema.findIndex((s) => s.type === "moon_list");
     const data = { ...this._defaults, ...this._config };
     for (const k of HEX_KEYS) if (typeof data[k] === "string") data[k] = hexToRgb(data[k]);
-    for (const [form, part] of [
-      [this._formBefore, idx < 0 ? schema : schema.slice(0, idx)],
-      [this._formAfter, idx < 0 ? [] : schema.slice(idx + 1)],
-    ]) {
-      form.hidden = !part.length;
+    this._forms.forEach((form, i) => {
+      form.hidden = !parts[i].length;
       form.hass = this._hass;
-      form.schema = part;
+      form.schema = parts[i];
       form.data = data;
-    }
-    this._listEl.hidden = idx < 0;
-    if (idx >= 0) this._renderList(schema[idx].name);
+    });
+    keys.forEach((k, i) => this._renderList(k, this._listEls[i]));
   }
 
-  _renderList(key) {
+  _renderList(key, el) {
     const def = this._lists[key];
     const items = this._items(key);
     // Zeilen nur neu aufbauen, wenn sich die Liste geändert hat (Fokus bleibt erhalten)
     const sig = key + JSON.stringify(items);
-    if (this._listKeyRendered === sig) {
-      this._listEl.querySelectorAll("ha-form").forEach((f) => (f.hass = this._hass));
+    if (el._sig === sig) {
+      el.querySelectorAll("ha-form").forEach((f) => (f.hass = this._hass));
       return;
     }
-    this._listKeyRendered = sig;
-    this._listEl.innerHTML = "";
+    el._sig = sig;
+    el.innerHTML = "";
     const title = document.createElement("div");
     title.className = "moon-ed-section-title";
     title.textContent = def.title || this._label(key);
-    this._listEl.append(title);
+    el.append(title);
 
     const setItems = (next) => this._commit({ ...this._config, [key]: next });
     const entitySchema = [
@@ -941,7 +953,7 @@ export class MoonEditorBase extends HTMLElement {
         this._dragFrom = null;
         setItems(next);
       });
-      this._listEl.append(row);
+      el.append(row);
     });
 
     // Neue Zeile hinzufügen
@@ -952,7 +964,7 @@ export class MoonEditorBase extends HTMLElement {
     add.hass = this._hass;
     add.schema = entitySchema;
     add.data = {};
-    this._listEl.append(add);
+    el.append(add);
   }
 
   /** „Bereich ▸ Gerät“ wie in der HA-Entitätsauswahl */

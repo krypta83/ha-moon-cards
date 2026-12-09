@@ -20,7 +20,7 @@
 </head>
 <body>
 <div class="grid">
-  <ha-moon-vehicle-card data-cfg='{"title":"ID.4","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"binary_sensor.car_charging","charging_power_entity":"sensor.car_power","charge_end_entity":"sensor.car_end","plugged_entity":"binary_sensor.car_plug","lock_entity":"lock.car","climate_entity":"climate.car","odometer_entity":"sensor.car_odo","location_entity":"device_tracker.car","entities":[{"entity":"binary_sensor.car_window","name":"Fenster offen"}]}'></ha-moon-vehicle-card>
+  <ha-moon-vehicle-card data-cfg='{"title":"ID.4","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"sensor.car_status","buttons":[{"entity":"switch.car_sentry","icon":"mdi:cctv"},{"entity":"button.car_defrost","name":"Entfrosten","icon":"mdi:car-defrost-front"}],"charging_power_entity":"sensor.car_power","charge_end_entity":"sensor.car_end","lock_entity":"lock.car","climate_entity":"climate.car","odometer_entity":"sensor.car_odo","location_entity":"device_tracker.car","entities":[{"entity":"binary_sensor.car_window","name":"Fenster offen"}]}'></ha-moon-vehicle-card>
   <ha-moon-vehicle-card data-cfg='{"title":"Golf","vehicle_type":"combustion","color":"blue","battery_entity":"sensor.golf_tank","range_entity":"sensor.golf_range","lock_entity":"lock.golf","odometer_entity":"sensor.golf_odo","temperature_entity":"sensor.golf_temp"}'></ha-moon-vehicle-card>
 </div>
 <script type="module">
@@ -30,7 +30,9 @@
     "sensor.car_soc": st(soc, { unit_of_measurement: "%" }),
     "sensor.car_range": st(Math.round(soc * 4.1), { unit_of_measurement: "km" }),
     "number.car_limit": st(80, { unit_of_measurement: "%" }),
-    "binary_sensor.car_charging": st("on"),
+    "sensor.car_status": st(soc < 66 ? "charging" : "complete", { device_class: "enum" }),
+    "switch.car_sentry": st("on"),
+    "button.car_defrost": st("unknown"),
     "sensor.car_power": st(11, { unit_of_measurement: "kW" }),
     "sensor.car_end": st(95, { unit_of_measurement: "min" }),
     "binary_sensor.car_plug": st("on"),

@@ -272,14 +272,18 @@ vehicle_type: electric
 range_entity: sensor.auto_reichweite
 battery_entity: sensor.auto_ladestand
 charge_limit_entity: number.auto_ladeziel
-charging_entity: binary_sensor.auto_laedt
+charging_entity: sensor.auto_ladestatus     # charging, complete, disconnected …
 charging_power_entity: sensor.auto_ladeleistung
 charge_end_entity: sensor.auto_ladeende
-plugged_entity: binary_sensor.auto_ladekabel
 lock_entity: lock.auto
 climate_entity: climate.auto
 odometer_entity: sensor.auto_kilometerstand
 location_entity: device_tracker.auto
+buttons:
+  - entity: switch.auto_waechter_modus
+    icon: mdi:cctv
+  - entity: button.auto_entfrosten
+    icon: mdi:car-defrost-front
 entities:
   - entity: binary_sensor.auto_fenster
     name: Fenster offen
@@ -291,10 +295,11 @@ entities:
 | `range_entity`          | –          | Reichweite                                                       |
 | `battery_entity`        | –          | Ladestand bzw. Tankfüllung in % (Balken, ab ≤ 20 % rot)          |
 | `charge_limit_entity`   | –          | Ladeziel in % (Markierung im Balken)                             |
-| `charging_entity`       | –          | Ladezustand (binär oder z.B. `charging`); leer = Ladeleistung > 0 |
+| `charging_entity`       | –          | Ladestatus-Sensor (`starting`/`charging` = lädt, `complete`, `stopped` …) oder binär; leer = Ladeleistung > 0 |
 | `charging_power_entity` | –          | Ladeleistung (im Untertitel)                                     |
 | `charge_end_entity`     | –          | Ladeende als Zeitstempel oder Restdauer („fertig um …“)          |
-| `plugged_entity`        | –          | Ladekabel angeschlossen (Chip)                                   |
+| `plugged_entity`        | –          | Ladekabel angeschlossen (Chip); leer = aus dem Ladestatus (alles ausser `disconnected`) |
+| `buttons`               | –          | Schnelltasten im Kopf (`entity`, `name`, `icon`, `tap_action`); ohne Aktion: Schalter umschalten, Taste drücken, Skript/Szene starten |
 | `lock_entity`           | –          | Schloss: Taste im Kopf öffnet die Detailansicht, entriegelt = Chip |
 | `climate_entity`        | –          | Klimaanlage: Taste im Kopf schaltet ein/aus, aktiv = Chip mit Zieltemperatur |
 | `odometer_entity`, `temperature_entity`, `location_entity` | – | Zusammenfassung: Km-Stand, Innentemperatur (sonst von der Klimaanlage), Standort |

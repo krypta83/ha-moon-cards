@@ -8,7 +8,7 @@
  * battery_entity: sensor.auto_akku          # Ladestand bzw. Tankfüllung in %
  * range_entity: sensor.auto_reichweite
  * charge_limit_entity: number.auto_ladeziel
- * charging_entity: binary_sensor.auto_laedt # oder Sensor mit Ladezustand
+ * charging_entity: sensor.auto_ladestatus  # Sensor (charging, complete, disconnected …) oder binär
  * charging_power_entity: sensor.auto_ladeleistung
  * charge_end_entity: sensor.auto_ladeende   # Zeitstempel oder Restdauer
  * plugged_entity: binary_sensor.auto_kabel
@@ -17,6 +17,11 @@
  * odometer_entity: sensor.auto_kilometerstand
  * temperature_entity: sensor.auto_innentemperatur
  * location_entity: device_tracker.auto
+ * buttons:                                  # Schnelltasten im Kopf (Standard: schalten bzw. drücken)
+ *   - entity: switch.auto_waechter_modus
+ *     icon: mdi:cctv
+ *   - entity: button.auto_entfrosten
+ *     icon: mdi:car-defrost-front
  * entities:                                 # weitere Hinweise (binäre Sensoren nur wenn „an“)
  *   - entity: binary_sensor.auto_fenster
  *     name: Fenster offen
@@ -24,7 +29,7 @@
 
 import {
   VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, statHtml,
-} from "./ha-moon-common.js?v=1.13.0";
+} from "./ha-moon-common.js?v=1.13.1";
 
 const DEFAULTS = {
   vehicle_type: "electric",
@@ -78,7 +83,18 @@ const STRINGS = {
   },
 };
 
-const CHARGING_STATES = new Set(["charging", "on", "true", "laden", "lädt", "ladend", "charge", "fast_charging", "fastcharging"]);
+const CHARGING_STATES = new Set([
+  "charging", "starting", "on", "true", "laden", "lädt", "ladend", "charge", "fast_charging", "fastcharging",
+]);
+// Ladestatus ohne Kabel
+const UNPLUGGED = new Set(["disconnected", "unplugged", "not_connected", "off", "false", "unknown", "unavailable", ""]);
+// Eingebaute Texte, falls die Integration keine Übersetzung liefert
+const STATUS_TEXT = {
+  de: { starting: "Startet", charging: "Lädt", stopped: "Gestoppt", complete: "Geladen", disconnected: "Nicht angeschlossen", no_power: "Kein Strom" },
+  en: { starting: "Starting", charging: "Charging", stopped: "Stopped", complete: "Complete", disconnected: "Disconnected", no_power: "No power" },
+};
+// Zustände, in denen eine Schnelltaste als „an“ gilt
+const ON_STATES = new Set(["on", "open", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "active", "armed_away", "armed_home"]);
 const TICK_MS = 60 * 1000;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -145,6 +161,10 @@ class HaMoonVehicleCard extends MoonCardBase {
     return { columns: 6, rows: "auto", min_columns: 4, min_rows: 3 };
   }
 
+  get _buttonList() {
+    return (this._config?.buttons || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
+  }
+
   get _chipList() {
     return (this._config?.entities || []).map((e) => (typeof e === "string" ? { entity: e } : e)).filter((e) => e?.entity);
   }
@@ -155,6 +175,7 @@ class HaMoonVehicleCard extends MoonCardBase {
       c.battery_entity, c.range_entity, c.charge_limit_entity, c.charging_entity, c.charging_power_entity,
       c.charge_end_entity, c.plugged_entity, c.lock_entity, c.climate_entity, c.odometer_entity,
       c.temperature_entity, c.location_entity, ...this._chipList.map((r) => r.entity),
+      ...this._buttonList.map((b) => b.entity),
     ].filter(Boolean);
   }
 
@@ -199,6 +220,26 @@ class HaMoonVehicleCard extends MoonCardBase {
     if (v == null) return esc(this._stateText(entity) || "–");
     const dec = decimals ?? (String(st.state).includes(".") ? Math.min(1, String(st.state).split(".")[1].length) : 0);
     return `${this._fmt(v, dec)}${u ? ` <span class="unit">${esc(u)}</span>` : ""}`;
+  }
+
+  /** Ladestatus als Text (Übersetzung von HA, sonst eingebaut) */
+  _chargeStatusText() {
+    const st = this._hass.states[this._config.charging_entity];
+    if (!st || this._config.charging_entity.startsWith("binary_sensor.")) return "";
+    const raw = String(st.state);
+    const own = (STATUS_TEXT[this._lang] || STATUS_TEXT.en)[raw.toLowerCase()];
+    const ha = this._stateText(this._config.charging_entity);
+    return ha && ha !== raw ? ha : own || ha;
+  }
+
+  /** Kabel angeschlossen: eigener Sensor, sonst aus dem Ladestatus */
+  _isPlugged() {
+    const c = this._config;
+    const h = this._hass;
+    if (c.plugged_entity && h.states[c.plugged_entity]) return h.states[c.plugged_entity].state === "on";
+    const st = c.charging_entity && h.states[c.charging_entity];
+    if (!st || c.charging_entity.startsWith("binary_sensor.")) return false;
+    return !UNPLUGGED.has(String(st.state).toLowerCase());
   }
 
   _isCharging() {
@@ -271,8 +312,10 @@ class HaMoonVehicleCard extends MoonCardBase {
         const cfg = this._config;
         if (btn.dataset.btn === "climate") {
           this._hass?.callService("homeassistant", "toggle", { entity_id: cfg.climate_entity });
-        } else {
+        } else if (btn.dataset.btn === "lock") {
           this._moreInfo(cfg.lock_entity);
+        } else {
+          this._quickAction(this._buttonList[Number(btn.dataset.btn.slice(1))]);
         }
       });
       for (const sel of [".footer", ".chips"]) {
@@ -293,9 +336,13 @@ class HaMoonVehicleCard extends MoonCardBase {
 
     // Untertitel: Laden bzw. Standort
     const parts = [];
+    const plugged = this._isPlugged();
     if (charging) {
       const p = c.charging_power_entity && h.states[c.charging_power_entity] ? this._stateText(c.charging_power_entity) : "";
       parts.push(p ? `${t.charging} · ${p}` : t.charging);
+    } else if (plugged && this._chargeStatusText()) {
+      // z.B. „Geladen“ oder „Gestoppt“, solange das Kabel steckt
+      parts.push(this._chargeStatusText());
     }
     if (c.location_entity && h.states[c.location_entity]) parts.push(this._stateText(c.location_entity));
     if (!parts.length) parts.push(t.parked);
@@ -304,6 +351,17 @@ class HaMoonVehicleCard extends MoonCardBase {
     // Tasten: Klima und Schloss
     const end = root.querySelector(".header-end");
     const btns = [];
+    this._buttonList.forEach((b, i) => {
+      const st = h.states[b.entity];
+      if (!st) return;
+      const on = ON_STATES.has(String(st.state).toLowerCase());
+      const name = b.name || st.attributes?.friendly_name || b.entity;
+      btns.push(
+        `<button class="hbtn${on ? " on" : ""}" data-btn="q${i}" title="${esc(name)}" aria-label="${esc(name)}">${
+          b.icon || st.attributes?.icon ? `<ha-icon icon="${esc(b.icon || st.attributes.icon)}"></ha-icon>` : `<span class="state-ico"></span>`
+        }</button>`
+      );
+    });
     if (c.climate_entity && h.states[c.climate_entity]) {
       const on = !["off", "unavailable", "unknown"].includes(h.states[c.climate_entity].state);
       btns.push(`<button class="hbtn${on ? " on" : ""}" data-btn="climate" title="${esc(t.climate)}"><ha-icon icon="mdi:fan"></ha-icon></button>`);
@@ -318,6 +376,19 @@ class HaMoonVehicleCard extends MoonCardBase {
     if (end.dataset.sig !== btnHtml) {
       end.dataset.sig = btnHtml;
       end.innerHTML = btnHtml;
+      // Ohne eigenes Icon: Icon der Entität
+      end.querySelectorAll(".state-ico").forEach((el) => {
+        const b = this._buttonList[Number(el.parentElement.dataset.btn.slice(1))];
+        const st = h.states[b.entity];
+        if (customElements.get("ha-state-icon")) {
+          const si = document.createElement("ha-state-icon");
+          si.hass = h;
+          si.stateObj = st;
+          el.replaceWith(si);
+        } else {
+          el.outerHTML = `<ha-icon icon="mdi:gesture-tap-button"></ha-icon>`;
+        }
+      });
     }
 
     // Kennzahlen: Reichweite links, Akku/Tank rechts
@@ -358,8 +429,8 @@ class HaMoonVehicleCard extends MoonCardBase {
 
     // Chips: angeschlossen, Schloss offen, Klima, eigene Hinweise
     const chips = [];
-    if (c.plugged_entity && h.states[c.plugged_entity]?.state === "on") {
-      chips.push({ entity: c.plugged_entity, icon: "mdi:power-plug", text: t.plugged, cls: "on" });
+    if (plugged) {
+      chips.push({ entity: c.plugged_entity || c.charging_entity, icon: "mdi:power-plug", text: t.plugged, cls: "on" });
     }
     if (c.lock_entity && h.states[c.lock_entity] && h.states[c.lock_entity].state !== "locked") {
       chips.push({ entity: c.lock_entity, icon: "mdi:lock-open-variant", text: (h.formatEntityState && this._stateText(c.lock_entity)) || t.unlocked, cls: "warn" });
@@ -429,6 +500,27 @@ class HaMoonVehicleCard extends MoonCardBase {
     }
   }
 
+  /** Schnelltaste: eigene Aktion, sonst passend zur Domain drücken, starten oder schalten */
+  _quickAction(b) {
+    if (!b || !this._hass) return;
+    if (b.tap_action && b.tap_action.action) {
+      this.dispatchEvent(
+        new CustomEvent("hass-action", {
+          bubbles: true,
+          composed: true,
+          detail: { config: { entity: b.entity, tap_action: b.tap_action }, action: "tap" },
+        })
+      );
+      return;
+    }
+    const domain = b.entity.split(".")[0];
+    const id = { entity_id: b.entity };
+    if (domain === "button" || domain === "input_button") this._hass.callService(domain, "press", id);
+    else if (domain === "script" || domain === "scene") this._hass.callService(domain, "turn_on", id);
+    else if (domain === "lock" || domain === "sensor" || domain === "binary_sensor") this._moreInfo(b.entity);
+    else this._hass.callService("homeassistant", "toggle", id);
+  }
+
   _moreInfo(entityId) {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
@@ -447,7 +539,8 @@ const STYLE = `
   }
   .hbtn.on { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 20%, transparent); }
   .hbtn.warn { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
-  .hbtn ha-icon { display: flex; }
+  .hbtn ha-icon, .hbtn ha-state-icon { display: flex; }
+  .header-end { flex: none; }
   .values[hidden], .val-block[hidden], .progress[hidden], .chips[hidden], .limit[hidden] { display: none; }
   .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
   .val-block { min-width: 0; }
@@ -500,6 +593,30 @@ const STYLE = `
 class HaMoonVehicleCardEditor extends MoonEditorBase {
   get _lists() {
     return {
+      buttons: {
+        title: "Schnelltasten",
+        subTitle: "Schnelltaste bearbeiten",
+        addLabel: "Schnelltaste hinzufügen (z.B. Wächter-Modus, Entfrosten)",
+        newItem: (entity) => ({ entity }),
+        labels: {
+          entity: "Entität",
+          name: "Name (Tooltip)",
+          icon: "Icon (leer = Icon der Entität)",
+          tap_action: "Aktion (leer = schalten bzw. drücken)",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "name", selector: { text: {} } },
+              { name: "icon", selector: { icon: {} } },
+            ],
+          },
+          { name: "tap_action", selector: { ui_action: { default_action: "toggle" } } },
+        ],
+      },
       entities: {
         title: "Hinweise",
         subTitle: "Hinweis bearbeiten",
@@ -542,7 +659,9 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
 
   get _helpers() {
     return {
-      charging_entity: "Binärer Sensor oder Sensor mit Zustand „charging“. Leer = Ladeleistung > 0.",
+      charging_entity:
+        "Sensor mit Ladestatus (z.B. charging, complete, disconnected) oder binärer Sensor. Leer = Ladeleistung > 0.",
+      plugged_entity: "Leer = aus dem Ladestatus (alles ausser „disconnected“ gilt als angeschlossen).",
       lock_entity: "Die Taste öffnet die Detailansicht – entriegelt wird dort bewusst.",
       climate_entity: "Die Taste im Kopf schaltet die Klimaanlage ein/aus.",
       temperature_entity: "Leer = aktuelle Temperatur der Klimaanlage.",
@@ -588,7 +707,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
         title: "Laden",
         icon: "mdi:ev-station",
         schema: [
-          { name: "charging_entity", selector: ent(["binary_sensor", "sensor", "switch"]) },
+          { name: "charging_entity", selector: ent(["sensor", "binary_sensor", "switch"]) },
           { name: "charging_power_entity", selector: ent("sensor") },
           { name: "charge_end_entity", selector: ent("sensor") },
           { name: "plugged_entity", selector: ent("binary_sensor") },
@@ -604,6 +723,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
           { name: "climate_entity", selector: ent(["climate", "switch", "input_boolean"]) },
         ],
       },
+      { type: "moon_list", name: "buttons" },
       { type: "moon_list", name: "entities" },
       {
         type: "expandable",
