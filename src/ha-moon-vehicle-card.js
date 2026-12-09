@@ -656,8 +656,8 @@ const STYLE = `
     -webkit-tap-highlight-color: transparent; user-select: none;
   }
   .qa-b {
-    width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    --mdc-icon-size: 22px; color: var(--primary-text-color);
+    width: 36px; height: 36px; border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px)); display: flex; align-items: center; justify-content: center;
+    --mdc-icon-size: 24px; color: var(--primary-text-color);
     background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     transition: background .2s, color .2s, transform .15s;
   }
