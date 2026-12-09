@@ -141,7 +141,7 @@ series:
 | `readouts`      | `true`     | Aktuelle Werte in der Legende                                            |
 | `show_axis`     | `true`     | Zeitachse anzeigen                                                       |
 | `show_tooltip`  | `true`     | Tooltip beim Überfahren                                                  |
-| `hover_readouts`| `true`     | Beim Überfahren die Werte des Zeitpunkts in der Legende anzeigen (bei `show_tooltip: false` zeigt der Tooltip dann nur die Uhrzeit) |
+| `hover_readouts`| `true`     | Beim Überfahren die Werte des Zeitpunkts in der Legende anzeigen (bei `show_tooltip: false` erscheint die Uhrzeit auf der X-Achse, deren Beschriftung beim Hovern ausgeblendet wird) |
 | `decimals`      | HA-Format  | Nachkommastellen (leer = Anzeigeformat der Entität)                      |
 | `entity`        | 1. Serie   | Entität für Detailansicht/Aktionen                                       |
 

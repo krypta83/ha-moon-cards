@@ -22,7 +22,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
-} from "./ha-moon-common.js?v=1.7.2";
+} from "./ha-moon-common.js?v=1.7.3";
 
 const DEFAULTS = {
   span: "today",
@@ -469,6 +469,22 @@ class HaMoonChartCard extends MoonCardBase {
     });
     // Ohne Werte (Zukunft): nur Uhrzeit und gestrichelte Linie
     this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), rows ? geo.y(topV) : geo.top);
+    // Nur Uhrzeit: auf der X-Achse statt über der Linie, Achsenbeschriftung ausblenden
+    const root = this.shadowRoot;
+    const tt = root.querySelector(".tooltip");
+    const svgEl = root.querySelector(".plot svg");
+    tt.classList.toggle("axis", timeOnly);
+    svgEl?.classList.toggle("axis-hover", timeOnly);
+    if (timeOnly && svgEl) {
+      const cr = root.querySelector(".chart").getBoundingClientRect();
+      const sr = svgEl.getBoundingClientRect();
+      tt.style.top = `${sr.top - cr.top + geo.axisY}px`;
+    }
+  }
+
+  _hideTooltip() {
+    super._hideTooltip();
+    this.shadowRoot.querySelector(".plot svg")?.classList.remove("axis-hover");
   }
 
   _renderChart() {
@@ -500,7 +516,7 @@ class HaMoonChartCard extends MoonCardBase {
     const yb = padT + plotH;
     const y = (v) => yb - ((v - yMin) / (yMax - yMin)) * plotH;
     const cx = (i) => padL + (i + 0.5) * (plotW / count);
-    this._geo = { cx, y, top: padT };
+    this._geo = { cx, y, top: padT, axisY: showAxis ? H - 10 : padT + plotH };
     const y0 = y(Math.max(yMin, 0));
     const anim = this._animClass();
 
@@ -609,6 +625,13 @@ const STYLE = `
   .legend { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
   .legend[hidden] { display: none; }
   .legend.bottom { margin-top: 12px; }
+  .xtick { transition: opacity .15s; }
+  svg.axis-hover .xtick { opacity: 0; }
+  .tooltip.axis {
+    transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 10px;
+    font-size: 11px; line-height: 1.4; box-shadow: none;
+  }
+  .tooltip.axis .tt-date { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
   .legend-row {
     display: flex; align-items: center; gap: 10px; min-width: 0;
     font-size: var(--ha-font-size-m, 14px); line-height: 1.4; color: var(--primary-text-color);
