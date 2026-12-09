@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.18.1";
+export const VERSION = "1.18.2";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -351,8 +351,9 @@ export class MoonCardBase extends HTMLElement {
     card.style.minHeight = minH;
     if (fit) card.classList.add("fit");
     if (!h) return;
-    // Rahmen und Rundung (wenige Pixel) nicht als eigene Zeile zählen
-    const rows = Math.max(1, Math.ceil((h - 4 + gap) / (rh + gap)));
+    // Wenige Pixel Überhang (Rahmen, grössere Theme-Schrift) nicht als eigene Zeile zählen:
+    // sie gehen höchstens vom unteren Innenabstand (12px) ab
+    const rows = Math.max(1, Math.ceil((h - 10 + gap) / (rh + gap)));
     this._naturalRows = rows;
     // Automatische Höhe im Raster: auf ganze Zeilen aufrunden
     const snap = this._inGrid && !this._fit;

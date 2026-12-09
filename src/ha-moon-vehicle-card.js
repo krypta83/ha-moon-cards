@@ -564,7 +564,7 @@ const STYLE = `
   .hbtn ha-icon, .hbtn ha-state-icon { display: flex; }
   .header-end { flex: none; }
   .values[hidden], .val-block[hidden], .progress[hidden], .limit[hidden] { display: none; }
-  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 12px; }
   .val-block { min-width: 0; }
   .val-block.right { text-align: right; margin-left: auto; }
   .kpi-value {
@@ -574,7 +574,7 @@ const STYLE = `
   .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
   .sub { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); margin-top: 2px; min-height: 1.2em; }
   .progress {
-    position: relative; height: 8px; margin-top: 14px; border-radius: var(--ha-border-radius-pill, 9999px);
+    position: relative; height: 8px; margin-top: 12px; border-radius: var(--ha-border-radius-pill, 9999px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
   .fill {

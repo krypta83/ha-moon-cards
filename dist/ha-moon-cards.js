@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.18.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.18.2 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.18.1";
+const VERSION = "1.18.2";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -352,8 +352,9 @@ class MoonCardBase extends HTMLElement {
     card.style.minHeight = minH;
     if (fit) card.classList.add("fit");
     if (!h) return;
-    // Rahmen und Rundung (wenige Pixel) nicht als eigene Zeile zählen
-    const rows = Math.max(1, Math.ceil((h - 4 + gap) / (rh + gap)));
+    // Wenige Pixel Überhang (Rahmen, grössere Theme-Schrift) nicht als eigene Zeile zählen:
+    // sie gehen höchstens vom unteren Innenabstand (12px) ab
+    const rows = Math.max(1, Math.ceil((h - 10 + gap) / (rh + gap)));
     this._naturalRows = rows;
     // Automatische Höhe im Raster: auf ganze Zeilen aufrunden
     const snap = this._inGrid && !this._fit;
@@ -6552,7 +6553,7 @@ const STYLE = `
   .hbtn ha-icon, .hbtn ha-state-icon { display: flex; }
   .header-end { flex: none; }
   .values[hidden], .val-block[hidden], .progress[hidden], .limit[hidden] { display: none; }
-  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 12px; }
   .val-block { min-width: 0; }
   .val-block.right { text-align: right; margin-left: auto; }
   .kpi-value {
@@ -6562,7 +6563,7 @@ const STYLE = `
   .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
   .sub { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); margin-top: 2px; min-height: 1.2em; }
   .progress {
-    position: relative; height: 8px; margin-top: 14px; border-radius: var(--ha-border-radius-pill, 9999px);
+    position: relative; height: 8px; margin-top: 12px; border-radius: var(--ha-border-radius-pill, 9999px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
   .fill {
