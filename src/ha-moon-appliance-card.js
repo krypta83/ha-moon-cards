@@ -507,8 +507,8 @@ const STYLE = `
   .power ha-icon { display: flex; }
   .body[hidden], .values[hidden], .progress[hidden], .chips[hidden], .fin[hidden] { display: none; }
   .body { display: flex; flex-direction: column; animation: moon-body-in .35s ease-out both; }
-  /* Feste Rasterhöhe: Zusammenfassung unten */
-  ha-card.fit .body { flex: 1 0 auto; }
+  /* Ist die Karte höher als der Inhalt (Raster), steht die Zusammenfassung unten */
+  .body { flex: 1 0 auto; }
   @keyframes moon-body-in { from { opacity: 0; } to { opacity: 1; } }
   .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
   .val-block { min-width: 0; }

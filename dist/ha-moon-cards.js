@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.15.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.15.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.15.0";
+const VERSION = "1.15.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -5785,8 +5785,8 @@ const STYLE = `
   .power ha-icon { display: flex; }
   .body[hidden], .values[hidden], .progress[hidden], .chips[hidden], .fin[hidden] { display: none; }
   .body { display: flex; flex-direction: column; animation: moon-body-in .35s ease-out both; }
-  /* Feste Rasterhöhe: Zusammenfassung unten */
-  ha-card.fit .body { flex: 1 0 auto; }
+  /* Ist die Karte höher als der Inhalt (Raster), steht die Zusammenfassung unten */
+  .body { flex: 1 0 auto; }
   @keyframes moon-body-in { from { opacity: 0; } to { opacity: 1; } }
   .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
   .val-block { min-width: 0; }
@@ -6045,6 +6045,7 @@ const STRINGS = {
     plugged: "Angeschlossen",
     locked: "Verriegelt",
     unlocked: "Entriegelt",
+    run: "Auslösen",
     climate: "Klima",
     odometer: "Km-Stand",
     inside: "Innen",
@@ -6064,6 +6065,7 @@ const STRINGS = {
     plugged: "Plugged in",
     locked: "Locked",
     unlocked: "Unlocked",
+    run: "Run",
     climate: "Climate",
     odometer: "Odometer",
     inside: "Inside",
@@ -6101,6 +6103,7 @@ class HaMoonVehicleCard extends MoonCardBase {
   constructor() {
     super();
     this._sizeByContent = true;
+    this._compactBelow = 400;
   }
 
   static get defaults() {
@@ -6468,9 +6471,11 @@ class HaMoonVehicleCard extends MoonCardBase {
       // Offen/entriegelt bei Klappen und Schlössern als Warnung, sonst „an“ in der Kartenfarbe
       const warn = (domain === "cover" && s !== "closed") || (domain === "lock" && s !== "locked");
       const on = !warn && (b.climate ? !["off", "unavailable", "unknown"].includes(s) : ON_STATES.has(s));
-      let small = "";
-      if (b.climate && on && st.attributes?.temperature != null) small = `${this._fmt(Number(st.attributes.temperature), 0)} °`;
-      else if (on || warn) {
+      // Wert wie in den anderen Zusammenfassungen: Zieltemperatur, Zustand oder „Auslösen“
+      let small;
+      if (b.climate && on && st.attributes?.temperature != null) small = `${this._fmt(Number(st.attributes.temperature), 0)} °C`;
+      else if (["button", "input_button", "script", "scene"].includes(domain)) small = t.run;
+      else {
         small = this._stateText(b.entity);
         // Ohne Übersetzung von HA: gängige Zustände selbst übersetzen
         if (small === st.state) small = (RAW_TEXT[this._lang] || RAW_TEXT.en)[s] || small;
@@ -6478,21 +6483,23 @@ class HaMoonVehicleCard extends MoonCardBase {
       items.push({ i, b, st, on, warn, small, name: b.climate ? b.name : this._shortName(b) });
     });
     footer.hidden = c.show_summary === false || !items.length;
-    footer.style.setProperty("--cols", String(Math.min(4, Math.max(1, items.length))));
+    footer.style.setProperty("--cols", String(Math.min(3, Math.max(1, items.length))));
     const sig = JSON.stringify(items.map((it) => [it.i, it.b, it.on, it.warn, it.small, it.name, it.st.attributes?.icon]));
     if (footer.dataset.sig === sig) return;
     footer.dataset.sig = sig;
     footer.innerHTML = `<div class="qa-grid">${items
       .map(
         (it) => `
-        <button class="qa${it.on ? " on" : ""}${it.warn ? " warn" : ""}" data-qa="${it.i}" title="${esc(it.name)}">
-          <span class="qa-b">${
+        <button class="qa stat${it.on ? " on" : ""}${it.warn ? " warn" : ""}" data-qa="${it.i}" title="${esc(it.name)}">
+          <span class="stat-icon">${
             it.b.icon || it.st.attributes?.icon
               ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
               : `<span class="state-ico"></span>`
           }</span>
-          <span class="qa-n">${esc(it.name)}</span>
-          <span class="qa-s">${esc(it.small)}</span>
+          <span class="qa-t">
+            <span class="stat-label">${esc(it.name)}</span>
+            <span class="stat-value">${esc(it.small)}</span>
+          </span>
         </button>`
       )
       .join("")}</div>`;
@@ -6630,33 +6637,30 @@ const STYLE = `
   .chip.on ha-icon { color: var(--moon-color); }
   .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
-  /* Feste Rasterhöhe: Schnellaktionen unten */
-  ha-card.fit .spacer { flex: 1 0 0; }
+  /* Ist die Karte höher als der Inhalt (Raster), steht die Zusammenfassung unten */
+  .spacer { flex: 1 0 0; }
   .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
-  /* Schnellaktionen: Raster mit runden Tasten und Beschriftung */
-  .footer { display: block; padding: 12px 8px; }
-  .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 10px 4px; }
+  /* Schnellaktionen: Zusammenfassung wie Haushaltsgerät, 3 nebeneinander, dann nächste Zeile */
+  .footer { display: block; padding: 12px 10px; }
+  .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); row-gap: 12px; }
   .qa {
-    display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
-    border: none; background: none; padding: 2px 0; cursor: pointer; font: inherit; color: inherit;
-    -webkit-tap-highlight-color: transparent; user-select: none;
+    border: none; background: none; padding: 2px 10px; margin: 0; cursor: pointer; font: inherit; color: inherit;
+    text-align: left; -webkit-tap-highlight-color: transparent; user-select: none;
+    border-left: 1px solid var(--divider-color, rgba(0,0,0,.12));
   }
-  .qa-b {
-    width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    --mdc-icon-size: 22px; color: var(--secondary-text-color); background: var(--card-background-color, #fff);
-    transition: background .2s, color .2s, transform .15s;
-  }
-  .qa:hover .qa-b { filter: brightness(.97); }
-  .qa:active .qa-b { transform: scale(.94); }
-  .qa.on .qa-b { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 22%, var(--card-background-color, #fff)); }
-  .qa.warn .qa-b { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, var(--card-background-color, #fff)); }
-  .qa-b ha-icon, .qa-b ha-state-icon { display: flex; }
-  .qa-n {
-    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: var(--ha-font-size-xs, 11px); text-transform: uppercase; letter-spacing: .04em; color: var(--primary-text-color);
-  }
-  .qa-s { font-size: var(--ha-font-size-xs, 11px); color: var(--secondary-text-color); margin-top: -4px; min-height: 13px;
-    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qa:nth-child(3n + 1) { border-left: none; padding-left: 0; }
+  .qa:nth-child(3n), .qa:last-child { padding-right: 0; }
+  .qa-t { display: flex; flex-direction: column; min-width: 0; }
+  .qa .stat-label, .qa .stat-value { display: block; }
+  .qa .stat-value { font-size: var(--ha-font-size-m, 14px); }
+  .qa .stat-icon { transition: background .2s, color .2s, transform .15s; }
+  .qa:hover .stat-icon { filter: brightness(.97); }
+  .qa:active .stat-icon { transform: scale(.94); }
+  .qa.on .stat-icon { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 22%, var(--card-background-color, #fff)); }
+  .qa.warn .stat-icon { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, var(--card-background-color, #fff)); }
+  .qa .stat-icon ha-state-icon { --mdc-icon-size: 24px; display: flex; }
+  ha-card.compact .qa { padding-left: 8px; }
+  ha-card.compact .qa:nth-child(3n + 1) { padding-left: 0; }
 `;
 
 /* ---------------- Editor ---------------- */
