@@ -7,6 +7,8 @@
  * source: power         # nur auto: power = alle Leistungssensoren, energy = Geräte aus dem Energie-Dashboard
  * exclude:              # nur auto: ignorierte Entitäten
  *   - sensor.wechselrichter_leistung
+ * exclude_integrations: # nur auto: alle Entitäten dieser Integrationen ignorieren
+ *   - solaredge
  * entities:             # nur manual
  *   - entity: sensor.waschmaschine_leistung
  *     name: Waschmaschine
@@ -18,7 +20,7 @@
 import {
   VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
   statHtml, interactionsSchema, summaryColorSchema, cssColor,
-} from "./ha-moon-common.js?v=1.11.0";
+} from "./ha-moon-common.js?v=1.11.1";
 
 const DEFAULTS = {
   icon: "",
@@ -31,6 +33,7 @@ const DEFAULTS = {
   show_inactive: true,
   show_bars: true,
   show_area: true,
+  show_untracked: true,
   show_badge: true,
   show_summary: true,
   animate: true,
@@ -176,10 +179,13 @@ class HaMoonDevicesCard extends MoonCardBase {
       (c.exclude || []).map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean)
     );
     if (c.home_entity) exclude.add(c.home_entity);
+    const skipInt = new Set(c.exclude_integrations || []);
     for (const e of this._sourceRates || []) exclude.add(e);
     let list;
     if (c.source === "energy") {
-      list = (this._energyDevices || []).filter((d) => !exclude.has(d.entity));
+      list = (this._energyDevices || []).filter(
+        (d) => !exclude.has(d.entity) && !skipInt.has(h.entities?.[d.entity]?.platform)
+      );
     } else {
       list = [];
       for (const [id, st] of Object.entries(h.states)) {
@@ -187,7 +193,7 @@ class HaMoonDevicesCard extends MoonCardBase {
         if (st.attributes?.device_class !== "power") continue;
         if (!POWER_UNITS[String(st.attributes.unit_of_measurement || "").toLowerCase()]) continue;
         const reg = h.entities?.[id];
-        if (reg && (reg.hidden || reg.entity_category)) continue;
+        if (reg && (reg.hidden || reg.entity_category || skipInt.has(reg.platform))) continue;
         list.push({ entity: id });
       }
     }
@@ -211,14 +217,10 @@ class HaMoonDevicesCard extends MoonCardBase {
     return ids;
   }
 
-  /** Name: eigener Name, sonst Gerätename, sonst Anzeigename der Entität */
+  /** Name: eigener Name, sonst Name der Entität (wie in HA hinterlegt) */
   _nameOf(d) {
     if (d.name) return d.name;
-    const h = this._hass;
-    const reg = h.entities?.[d.entity];
-    const dev = reg?.device_id ? h.devices?.[reg.device_id] : null;
-    if (dev) return dev.name_by_user || dev.name;
-    return h.states[d.entity]?.attributes?.friendly_name || d.entity;
+    return this._hass.states[d.entity]?.attributes?.friendly_name || d.entity;
   }
 
   _areaOf(d) {
@@ -279,16 +281,18 @@ class HaMoonDevicesCard extends MoonCardBase {
     const badge = c.show_badge !== false && active.length ? `<span class="badge">${this._fmtW(total)}</span>` : "";
     if (end.innerHTML !== badge) end.innerHTML = badge;
 
-    this._renderList(shown, hidden, peak);
+    // Nicht erfasst: Hausverbrauch minus Summe der Geräte
+    const home = c.home_entity ? powerOf(this._hass.states[c.home_entity]) : null;
+    const rest = home != null ? Math.max(0, home - total) : null;
+    this._renderList(shown, hidden, peak, rest);
 
     // Zusammenfassung: Gesamt, Anzahl aktiv, nicht erfasst (mit Hausverbrauch) bzw. grösster Verbraucher
     const footer = root.querySelector(".footer");
     footer.hidden = c.show_summary === false;
-    const home = c.home_entity ? powerOf(this._hass.states[c.home_entity]) : null;
     const slots = [
       [t.total, this._fmtW(total)],
       [t.count, `${active.length} <span class="unit">${t.of} ${all.length}</span>`],
-      home != null ? [t.rest, this._fmtW(Math.max(0, home - total))] : [t.peak, active.length ? this._fmtW(peak) : "–"],
+      rest != null ? [t.rest, this._fmtW(rest)] : [t.peak, active.length ? this._fmtW(peak) : "–"],
     ];
     slots.forEach(([label, html], i) => {
       root.querySelector(`.s${i + 1}-label`).textContent = label;
@@ -298,11 +302,14 @@ class HaMoonDevicesCard extends MoonCardBase {
   }
 
   /** Zeilen werden wiederverwendet (sanfte Übergänge der Balken) */
-  _renderList(shown, hidden, peak) {
+  _renderList(shown, hidden, peak, rest = null) {
     const c = this._config;
     const t = this._t;
     const el = this.shadowRoot.querySelector(".list");
-    if (!this._list.length || !shown.length) {
+    const showRest = rest != null && c.show_untracked !== false && rest >= Number(c.min_power ?? DEFAULTS.min_power);
+    // Balken relativ zum grössten Wert (inkl. „Nicht erfasst“)
+    const scale = Math.max(peak, showRest ? rest : 0);
+    if (!this._list.length || (!shown.length && !showRest)) {
       const msg = !this._list.length && c.mode === "manual" ? t.no_entities : t.none;
       if (el.dataset.msg !== msg) {
         el.innerHTML = `<div class="empty">${esc(msg)}</div>`;
@@ -354,7 +361,7 @@ class HaMoonDevicesCard extends MoonCardBase {
       row.querySelector(".area").textContent = area;
       row.querySelector(".line2").hidden = !area;
       row.querySelector(".track").hidden = c.show_bars === false;
-      const pct = on && peak > 0 ? Math.max(2, (d.w / peak) * 100) : 0;
+      const pct = on && scale > 0 ? Math.max(2, (d.w / scale) * 100) : 0;
       const fill = row.querySelector(".fill");
       if (first && !row.isConnected) {
         fill.style.width = "0%";
@@ -371,6 +378,36 @@ class HaMoonDevicesCard extends MoonCardBase {
         this._rows.delete(key);
       }
     }
+    // Zeile „Nicht erfasst“ (grau) immer zuunterst
+    let restRow = el.querySelector(".row.rest");
+    if (showRest) {
+      if (!restRow) {
+        restRow = document.createElement("div");
+        restRow.className = "row rest";
+        restRow.innerHTML = `
+          <div class="ico">${ICONS.home}</div>
+          <div class="main">
+            <div class="line1"><span class="name"></span><span class="val"></span></div>
+            <div class="track"><div class="fill"></div></div>
+          </div>`;
+        restRow.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: c.home_entity } })
+          );
+        });
+      }
+      restRow.querySelector(".name").textContent = t.rest;
+      const rv = this._fmtW(rest);
+      const rEl = restRow.querySelector(".val");
+      if (rEl.innerHTML !== rv) rEl.innerHTML = rv;
+      restRow.querySelector(".track").hidden = c.show_bars === false;
+      restRow.querySelector(".fill").style.width = `${scale > 0 ? Math.max(2, (rest / scale) * 100).toFixed(1) : 0}%`;
+    } else if (restRow) {
+      restRow.remove();
+      restRow = null;
+    }
+
     let more = el.querySelector(".more");
     if (hidden.length) {
       if (!more) {
@@ -383,6 +420,7 @@ class HaMoonDevicesCard extends MoonCardBase {
     } else if (more) {
       more.remove();
     }
+    if (restRow) el.append(restRow);
   }
 
   /** Icon: eigenes Icon, sonst Icon der Entität (ha-state-icon), sonst Stecker */
@@ -391,7 +429,10 @@ class HaMoonDevicesCard extends MoonCardBase {
     const key = `${d.icon || ""}|${st ? "s" : ""}`;
     if (el.dataset.k === key && el.firstChild) {
       const si = el.querySelector("ha-state-icon");
-      if (si) si.stateObj = st;
+      if (si) {
+        si.hass = this._hass;
+        si.stateObj = st;
+      }
       return;
     }
     el.dataset.k = key;
@@ -462,6 +503,10 @@ const STYLE = `
     height: 100%; border-radius: 2px; background: var(--c);
     transition: width .7s cubic-bezier(.2, .8, .2, 1);
   }
+  .row.rest { --c: var(--secondary-text-color); }
+  .row.rest .ico { background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
+  .row.rest .name, .row.rest .val { color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
+  .row.rest .fill { opacity: .45; }
   .more { padding: 6px 0 0 48px; font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); }
   .more .unit { color: inherit; }
   .empty { padding: 20px 0; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
@@ -551,6 +596,8 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
       show_bars: "Balken anzeigen",
       show_area: "Bereich anzeigen",
       show_badge: "Summe im Kopf anzeigen",
+      show_untracked: "„Nicht erfasst“ als Zeile anzeigen",
+      exclude_integrations: "Integrationen ignorieren",
       home_entity: "Hausverbrauch (optional, für „Nicht erfasst“)",
     };
   }
@@ -561,7 +608,24 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
       min_power: "Geräte darunter gelten als aus (z.B. Standby).",
       max_items: "0 = alle. Weitere Geräte werden zusammengefasst.",
       home_entity: "Ohne Angabe zeigt die Zusammenfassung den grössten Verbraucher.",
+      exclude_integrations: "Alle Leistungssensoren dieser Integrationen werden ausgeblendet.",
     };
+  }
+
+  /** Integrationen, die Leistungssensoren liefern (Name übersetzt, sonst Domain) */
+  _integrationOptions(config) {
+    const h = this._hass;
+    const found = new Set(config.exclude_integrations || []);
+    for (const [id, st] of Object.entries(h?.states || {})) {
+      if (!id.startsWith("sensor.") || st.attributes?.device_class !== "power") continue;
+      const p = h.entities?.[id]?.platform;
+      if (p) found.add(p);
+    }
+    const label = (d) => {
+      const n = h?.localize?.(`component.${d}.title`);
+      return n || d.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
+    };
+    return [...found].map((d) => ({ value: d, label: label(d) })).sort((a, b) => a.label.localeCompare(b.label));
   }
 
   _schema(config) {
@@ -595,6 +659,14 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
                   ],
                 },
               },
+            },
+          ]),
+      ...(manual
+        ? []
+        : [
+            {
+              name: "exclude_integrations",
+              selector: { select: { multiple: true, mode: "dropdown", options: this._integrationOptions(config) } },
             },
           ]),
       { type: "moon_list", name: manual ? "entities" : "exclude" },
@@ -645,7 +717,11 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
           ...(summary
-            ? [{ name: "home_entity", selector: { entity: { filter: POWER_FILTER } } }, ...summaryColorSchema()]
+            ? [
+                { name: "home_entity", selector: { entity: { filter: POWER_FILTER } } },
+                ...(config.home_entity ? [{ name: "show_untracked", selector: { boolean: {} } }] : []),
+                ...summaryColorSchema(),
+              ]
             : []),
         ],
       },

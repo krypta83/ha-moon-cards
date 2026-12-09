@@ -20,7 +20,7 @@
 </head>
 <body>
 <div class="grid">
-  <ha-moon-devices-card data-cfg='{"exclude":["sensor.inverter_power"],"home_entity":"sensor.house_power"}'></ha-moon-devices-card>
+  <ha-moon-devices-card data-cfg='{"exclude":["sensor.inverter_power"],"exclude_integrations":["tplink"],"home_entity":"sensor.house_power"}'></ha-moon-devices-card>
   <ha-moon-devices-card data-cfg='{"title":"Küche","mode":"manual","sort":"config","entities":[{"entity":"sensor.dishwasher_power","name":"Geschirrspüler","color":"blue"},{"entity":"sensor.oven_power","icon":"mdi:stove","color":"red"},{"entity":"sensor.fridge_power"},{"entity":"sensor.coffee_power","name":"Kaffeemaschine"}]}'></ha-moon-devices-card>
   <ha-moon-devices-card data-cfg='{"title":"Energie-Dashboard","source":"energy","max_items":2,"show_summary":false}'></ha-moon-devices-card>
 </div>
@@ -39,7 +39,7 @@
       "sensor.heatpump_power": st(2.35, "kW", "Wärmepumpe Leistung"),
       "sensor.inverter_power": st(4200, "W", "Wechselrichter"),
       "sensor.grid_rate": st(-900, "W", "Netz"),
-      "sensor.house_power": st(5200, "W", "Haus"),
+      "sensor.house_power": st(Math.round(8200 + 400 * w), "W", "Haus"),
       "sensor.temp": st(21, "°C", "Temp", "temperature"),
     };
   };
@@ -47,7 +47,8 @@
     locale: { language: "de-CH", number_format: "language" },
     states: states(),
     entities: {
-      "sensor.washer_power": { device_id: "d1" },
+      "sensor.washer_power": { device_id: "d1", platform: "shelly" },
+      "sensor.tv_power": { platform: "tplink" },
       "sensor.heatpump_power": { device_id: "d2" },
       "sensor.dishwasher_power": { device_id: "d3" },
     },

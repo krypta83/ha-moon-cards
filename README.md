@@ -204,17 +204,19 @@ entities:
 | `mode`          | `auto`     | `auto` = automatisch erkennen, `manual` = eigene Liste (`entities`)     |
 | `source`        | `power`    | nur `auto`: `power` = alle Leistungssensoren, `energy` = Geräte aus dem Energie-Dashboard (mit Leistungssensor) |
 | `exclude`       | –          | nur `auto`: ignorierte Entitäten                                        |
+| `exclude_integrations` | –   | nur `auto`: alle Entitäten dieser Integrationen ignorieren (z.B. `solaredge`) |
 | `entities`      | –          | nur `manual`: Liste mit `entity`, optional `name`, `icon`, `color`      |
 | `min_power`     | `5`        | Ab dieser Leistung (W) gilt ein Gerät als aktiv                         |
 | `max_items`     | `8`        | Maximale Zeilen (0 = alle), der Rest wird als „+N weitere“ zusammengefasst |
 | `sort`          | `power`    | nur `manual`: `power` oder `config` (Reihenfolge der Liste)             |
 | `show_inactive` | `true`     | nur `manual`: inaktive Geräte abgedunkelt mit „Aus“ anzeigen            |
 | `show_bars`, `show_area`, `show_badge` | `true` | Balken, Bereich und Summe im Kopf                       |
-| `home_entity`   | –          | Hausverbrauch (W); die Zusammenfassung zeigt dann „Nicht erfasst“       |
+| `home_entity`   | –          | Hausverbrauch (W); Liste und Zusammenfassung zeigen dann „Nicht erfasst“ |
+| `show_untracked` | `true`    | „Nicht erfasst“ als graue Zeile zuunterst in der Liste                  |
 | `title`, `icon`, `color`, `animate`, `show_summary`, `summary_color`, `summary_color_custom`, `summary_opacity`, Aktionen | | wie bei den anderen Karten |
 
 Im Automatikmodus werden Sensoren mit `device_class: power` (W/kW) verwendet – ohne ausgeblendete und
-Diagnose-Entitäten und ohne die Netz-/Solar-/Batterie-Sensoren aus dem Energie-Dashboard. Als Name dient der Gerätename.
+Diagnose-Entitäten und ohne die Netz-/Solar-/Batterie-Sensoren aus dem Energie-Dashboard. Name und Icon kommen von der Entität.
 Ein Klick auf eine Zeile öffnet die Detailansicht des Sensors.
 
 ## HA Moon Chart Card
