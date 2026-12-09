@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.18.2 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.19.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.18.2";
+const VERSION = "1.19.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -115,6 +115,9 @@ const BASE_STYLE = `
   :host([fit]) { height: 100%; }
   ha-card.fit { overflow: hidden; }
   ha-card.fit .chart { flex: 1 1 0; min-height: 0; }
+  /* Zusammenfassung immer unten: freier Platz kommt darüber, nicht darunter */
+  ha-card > .footer { margin-top: auto; }
+  ha-card > :has(+ .footer) { margin-bottom: 16px; }
   /* Innenabstand wie HA-Karten: 12px links, rechts, unten */
   ha-card {
     padding: 0 12px 12px;
@@ -347,14 +350,18 @@ class MoonCardBase extends HTMLElement {
     card.classList.remove("fit");
     card.style.height = "auto";
     card.style.minHeight = "0";
+    const restore = this._measureNatural?.();
     const h = card.getBoundingClientRect().height;
+    restore?.();
     card.style.height = "";
     card.style.minHeight = minH;
     if (fit) card.classList.add("fit");
     if (!h) return;
     // Wenige Pixel Überhang (Rahmen, grössere Theme-Schrift) nicht als eigene Zeile zählen:
     // sie gehen höchstens vom unteren Innenabstand (12px) ab
-    const rows = Math.max(1, Math.ceil((h - 10 + gap) / (rh + gap)));
+    // Karten mit schrumpfbarer Grafik runden kaufmännisch (die Grafik passt sich an)
+    const exact = (h + gap) / (rh + gap);
+    const rows = Math.max(1, this._canShrink ? Math.round(exact) : Math.ceil((h - 10 + gap) / (rh + gap)));
     this._naturalRows = rows;
     // Automatische Höhe im Raster: auf ganze Zeilen aufrunden
     const snap = this._inGrid && !this._fit;
@@ -3803,6 +3810,8 @@ function flowDuration(w) {
 class HaMoonFlowCard extends MoonCardBase {
   constructor() {
     super();
+    this._sizeByContent = true;
+    this._canShrink = true;
     this._segKeys = {};
     this._totals = null;
     this._lastFetch = 0;
@@ -3894,7 +3903,16 @@ class HaMoonFlowCard extends MoonCardBase {
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this._config?.show_summary === false ? 6 : 7, min_columns: 4, min_rows: 5 };
+    return { columns: 6, rows: this._gridRows(this._config?.show_summary === false ? 6 : 7), min_columns: 4, min_rows: 4 };
+  }
+
+  /** Natürliche Höhe: Grafik in voller Breite (Einpassen kurz aufheben) */
+  _measureNatural() {
+    const el = this.shadowRoot.querySelector(".flow");
+    if (!el) return null;
+    const mw = el.style.maxWidth;
+    el.style.maxWidth = "";
+    return () => (el.style.maxWidth = mw);
   }
 
   /* ---------------- Daten ---------------- */
@@ -6587,6 +6605,7 @@ const STYLE = `
   /* Schnellaktionen: runde Tasten ohne Hintergrund, Name darunter (Klima: Aus bzw. Zieltemperatur) */
   /* Ist die Karte höher als der Inhalt, bleiben die Schnellaktionen unten */
   .spacer { flex: 1 0 0; }
+  ha-card > .spacer:has(+ .footer) { margin-bottom: 12px; }
   .footer { display: block; margin-top: 12px; padding: 0; background: none !important; }
   .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 12px 4px; }
   .qa {

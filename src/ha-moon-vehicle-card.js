@@ -598,6 +598,7 @@ const STYLE = `
   /* Schnellaktionen: runde Tasten ohne Hintergrund, Name darunter (Klima: Aus bzw. Zieltemperatur) */
   /* Ist die Karte höher als der Inhalt, bleiben die Schnellaktionen unten */
   .spacer { flex: 1 0 0; }
+  ha-card > .spacer:has(+ .footer) { margin-bottom: 12px; }
   .footer { display: block; margin-top: 12px; padding: 0; background: none !important; }
   .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 12px 4px; }
   .qa {

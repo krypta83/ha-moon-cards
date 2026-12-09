@@ -118,6 +118,8 @@ function flowDuration(w) {
 class HaMoonFlowCard extends MoonCardBase {
   constructor() {
     super();
+    this._sizeByContent = true;
+    this._canShrink = true;
     this._segKeys = {};
     this._totals = null;
     this._lastFetch = 0;
@@ -209,7 +211,16 @@ class HaMoonFlowCard extends MoonCardBase {
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this._config?.show_summary === false ? 6 : 7, min_columns: 4, min_rows: 5 };
+    return { columns: 6, rows: this._gridRows(this._config?.show_summary === false ? 6 : 7), min_columns: 4, min_rows: 4 };
+  }
+
+  /** Natürliche Höhe: Grafik in voller Breite (Einpassen kurz aufheben) */
+  _measureNatural() {
+    const el = this.shadowRoot.querySelector(".flow");
+    if (!el) return null;
+    const mw = el.style.maxWidth;
+    el.style.maxWidth = "";
+    return () => (el.style.maxWidth = mw);
   }
 
   /* ---------------- Daten ---------------- */

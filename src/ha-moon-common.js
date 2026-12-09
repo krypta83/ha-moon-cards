@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.18.2";
+export const VERSION = "1.19.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -114,6 +114,9 @@ export const BASE_STYLE = `
   :host([fit]) { height: 100%; }
   ha-card.fit { overflow: hidden; }
   ha-card.fit .chart { flex: 1 1 0; min-height: 0; }
+  /* Zusammenfassung immer unten: freier Platz kommt darüber, nicht darunter */
+  ha-card > .footer { margin-top: auto; }
+  ha-card > :has(+ .footer) { margin-bottom: 16px; }
   /* Innenabstand wie HA-Karten: 12px links, rechts, unten */
   ha-card {
     padding: 0 12px 12px;
@@ -346,14 +349,18 @@ export class MoonCardBase extends HTMLElement {
     card.classList.remove("fit");
     card.style.height = "auto";
     card.style.minHeight = "0";
+    const restore = this._measureNatural?.();
     const h = card.getBoundingClientRect().height;
+    restore?.();
     card.style.height = "";
     card.style.minHeight = minH;
     if (fit) card.classList.add("fit");
     if (!h) return;
     // Wenige Pixel Überhang (Rahmen, grössere Theme-Schrift) nicht als eigene Zeile zählen:
     // sie gehen höchstens vom unteren Innenabstand (12px) ab
-    const rows = Math.max(1, Math.ceil((h - 10 + gap) / (rh + gap)));
+    // Karten mit schrumpfbarer Grafik runden kaufmännisch (die Grafik passt sich an)
+    const exact = (h + gap) / (rh + gap);
+    const rows = Math.max(1, this._canShrink ? Math.round(exact) : Math.ceil((h - 10 + gap) / (rh + gap)));
     this._naturalRows = rows;
     // Automatische Höhe im Raster: auf ganze Zeilen aufrunden
     const snap = this._inGrid && !this._fit;
