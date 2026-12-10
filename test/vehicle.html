@@ -53,6 +53,12 @@
     "sensor.golf_temp": st(22.4, { unit_of_measurement: "°C" }),
   });
   const mk = () => ({ locale: { language: "de-CH", number_format: "language" }, states: states(), callService: (...a) => console.log("svc", JSON.stringify(a)) });
+  // Jede Karte zusätzlich im Stil „Kompakt“
+  for (const c of [...document.querySelectorAll(".grid > *")]) {
+    const k = c.cloneNode();
+    k.dataset.cfg = JSON.stringify({ ...JSON.parse(c.dataset.cfg), style: "compact" });
+    c.parentElement.append(k);
+  }
   const cards = document.querySelectorAll(".grid > *");
   for (const c of cards) { c.setConfig(JSON.parse(c.dataset.cfg)); c.hass = mk(); }
   setInterval(() => { soc = Math.min(80, soc + 1); const h = mk(); for (const c of cards) c.hass = h; }, 3000);

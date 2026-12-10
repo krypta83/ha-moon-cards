@@ -1,9 +1,10 @@
 /**
  * HA Moon Vehicle Card
- * Fahrzeug (Elektro oder Verbrenner): Reichweite, Akku/Tank mit Ladeziel, Laden, Klima, Schloss,
- * und Schnellaktionen (Kilometerstand, Innentemperatur, Standort).
+ * Fahrzeug (Elektro oder Verbrenner): Reichweite, Akku/Tank mit Ladeziel, Laden, Schloss und Schnellaktionen.
+ * Zwei Stile: full (Vollständig, 3 Zeilen) und compact (Kompakt, 2 Zeilen).
  *
  * type: custom:ha-moon-vehicle-card
+ * style: full                               # full | compact
  * vehicle_type: electric                    # electric | combustion
  * battery_entity: sensor.auto_akku          # Ladestand bzw. Tankfüllung in %
  * range_entity: sensor.auto_reichweite
@@ -28,6 +29,7 @@ import {
 } from "./ha-moon-common.js";
 
 const DEFAULTS = {
+  style: "full",
   vehicle_type: "electric",
   color: "green",
   show_progress: true,
@@ -59,6 +61,7 @@ const STRINGS = {
     odometer: "Km-Stand",
     inside: "Innen",
     inside_short: "innen",
+    until: "bis",
     location: "Standort",
     lock: "Schloss",
   },
@@ -79,6 +82,7 @@ const STRINGS = {
     odometer: "Odometer",
     inside: "Inside",
     inside_short: "inside",
+    until: "until",
     location: "Location",
     lock: "Lock",
   },
@@ -163,12 +167,16 @@ class HaMoonVehicleCard extends MoonCardBase {
     clearInterval(this._timer);
   }
 
+  get _style() {
+    return this._config?.style === "compact" ? "compact" : "full";
+  }
+
   getCardSize() {
-    return 5;
+    return this._style === "compact" ? 2 : 3;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this._gridRows(6), min_columns: 4, min_rows: 2 };
+    return { columns: 6, rows: this._gridRows(this._style === "compact" ? 2 : 3), min_columns: 4, min_rows: 2 };
   }
 
   get _buttonList() {
@@ -292,21 +300,10 @@ class HaMoonVehicleCard extends MoonCardBase {
     const created = this._ensureCard(
       STYLE,
       `${HEADER_HTML}
-      <div class="values">
-        <div class="val-block range-block">
-          <div class="stat-label range-label"></div>
-          <div class="kpi-value range"></div>
-          <div class="sub range-sub"></div>
-        </div>
-        <div class="val-block right level-block">
-          <div class="stat-label level-label"></div>
-          <div class="kpi-value level"></div>
-          <div class="sub level-sub"></div>
-        </div>
-      </div>
+      <div class="main"><div class="range"></div><div class="meta"></div></div>
       <div class="progress"><div class="fill"></div><div class="limit"></div></div>
       <div class="spacer"></div>
-      <div class="footer"></div>`
+      <div class="footer"><div class="c-val"></div><div class="acts"></div></div>`
     );
     const root = this.shadowRoot;
     if (created) {
@@ -319,36 +316,56 @@ class HaMoonVehicleCard extends MoonCardBase {
       this._attachActionGrid(root.querySelector(".footer"));
     }
     this._applyCommon();
+    const card = root.querySelector("ha-card");
+    const compact = this._style === "compact";
+    card.classList.toggle("st-compact", compact);
+    card.classList.toggle("st-full", !compact);
     if (!this._hass) return;
     const h = this._hass;
-    const card = root.querySelector("ha-card");
     const charging = this._isCharging();
     const plugged = this._isPlugged();
     card.classList.toggle("charging", charging);
-    // Innentemperatur-Ersatz: Klimaanlage (alte Option climate_entity oder in den Schnellaktionen)
+
+    // Werte
+    const level = num(h.states[c.battery_entity]);
+    const limit = num(h.states[c.charge_limit_entity]);
+    const hasRange = !!(c.range_entity && h.states[c.range_entity]);
+    const hasLevel = level != null;
+    const loc = c.location_entity && h.states[c.location_entity] ? this._stateText(c.location_entity) : "";
+    // Innentemperatur: eigener Sensor, sonst Klimaanlage (alte Option climate_entity oder in den Schnellaktionen)
     const clId = c.climate_entity || this._buttonList.find((b) => b.entity?.startsWith("climate."))?.entity;
     const cl = clId && h.states[clId];
-
-    // Untertitel: Standort · Innentemperatur
-    const parts = [];
-    if (c.location_entity && h.states[c.location_entity]) parts.push(this._stateText(c.location_entity));
-    let inside = null;
+    let inside = "";
     if (c.temperature_entity && h.states[c.temperature_entity]) {
       const v = num(h.states[c.temperature_entity]);
-      inside = v != null ? `${this._fmt(v, 1)} ${h.states[c.temperature_entity].attributes?.unit_of_measurement || "°C"}` : null;
+      if (v != null) inside = `${this._fmt(v, 1)} ${h.states[c.temperature_entity].attributes?.unit_of_measurement || "°C"}`;
     } else if (cl && cl.attributes?.current_temperature != null) {
       inside = `${this._fmt(Number(cl.attributes.current_temperature), 1)} °C`;
     }
-    if (inside) parts.push(`${inside} ${t.inside_short}`);
-    if (!parts.length) parts.push(t.parked);
-    root.querySelector(".subtitle").textContent = parts.join(" · ");
+    const insideTxt = inside ? `${inside} ${t.inside_short}` : "";
+    const odo = num(h.states[c.odometer_entity]);
+    const odoTxt = odo != null ? `${this._fmt(odo, 0)} ${h.states[c.odometer_entity].attributes?.unit_of_measurement || "km"}` : "";
+    const levelHtml = hasLevel ? `<b>${this._fmt(level, 0)} %</b>` : "";
+    // Laden: „Lädt 11 kW · bis 15:40“, angeschlossen: Ladestatus
+    let chargeHtml = "";
+    if (charging) {
+      const p = c.charging_power_entity && h.states[c.charging_power_entity] ? this._stateText(c.charging_power_entity) : "";
+      const fin = this._chargeEnd();
+      chargeHtml = [p ? `${esc(t.charging)} <b>${esc(p)}</b>` : esc(t.charging),
+        fin ? `${esc(t.until)} ${this._fmtTime(fin)}` : ""].filter(Boolean).join(" · ");
+    } else if (plugged) {
+      chargeHtml = esc(this._chargeStatusText() || t.plugged);
+    }
 
-    // Kopf: nur das Schloss
+    // Kopf: Untertitel und Schloss
+    const rangeTxt = hasRange ? this._stateText(c.range_entity) : "";
+    const subParts = compact ? [rangeTxt, loc || insideTxt] : [loc, insideTxt];
+    root.querySelector(".subtitle").textContent = subParts.filter(Boolean).join(" · ") || t.parked;
     const end = root.querySelector(".header-end");
     let btnHtml = "";
     if (c.lock_entity && h.states[c.lock_entity]) {
       const locked = h.states[c.lock_entity].state === "locked";
-      btnHtml = `<button class="hbtn${locked ? " on" : " warn"}" data-btn="lock" title="${esc(t.lock)}"><ha-icon icon="${
+      btnHtml = `<button class="hbtn${locked ? "" : " warn"}" data-btn="lock" title="${esc(locked ? t.locked : t.unlocked)}"><ha-icon icon="${
         locked ? "mdi:lock" : "mdi:lock-open-variant"
       }"></ha-icon></button>`;
     }
@@ -357,36 +374,19 @@ class HaMoonVehicleCard extends MoonCardBase {
       end.innerHTML = btnHtml;
     }
 
-    // Kennzahlen: Reichweite (mit Laden) links, Akku/Tank (Ziel · Km-Stand) rechts
-    const level = num(h.states[c.battery_entity]);
-    const limit = num(h.states[c.charge_limit_entity]);
-    const hasRange = !!(c.range_entity && h.states[c.range_entity]);
-    const hasLevel = level != null;
-    root.querySelector(".values").hidden = !hasRange && !hasLevel;
-    root.querySelector(".range-block").hidden = !hasRange;
-    root.querySelector(".level-block").hidden = !hasLevel;
-    root.querySelector(".range-label").textContent = t.range;
-    if (hasRange) root.querySelector(".range").innerHTML = this._valueHtml(c.range_entity, 0);
-    let rangeSub = "";
-    if (charging) {
-      const p = c.charging_power_entity && h.states[c.charging_power_entity] ? this._valueHtml(c.charging_power_entity) : "";
-      const fin = this._chargeEnd();
-      rangeSub = [p ? `${esc(t.charging)} <b>${p.replace(/<span class="unit">|<\/span>/g, "")}</b>` : esc(t.charging),
-        fin ? `${esc(t.done_at)} ${this._fmtTime(fin)}` : ""].filter(Boolean).join(" · ");
-    } else if (plugged) {
-      // Angeschlossen: Ladestatus (z.B. Geladen), sonst „Angeschlossen“
-      rangeSub = esc(this._chargeStatusText() || t.plugged);
+    // Vollständig: Reichweite gross links, Ladeinfo und Akku rechts
+    const main = root.querySelector(".main");
+    main.hidden = compact || (!hasRange && !hasLevel);
+    if (!compact) {
+      root.querySelector(".range").innerHTML = hasRange ? this._valueHtml(c.range_entity, 0) : "";
+      const meta = chargeHtml ? [chargeHtml] : [odoTxt, limit != null ? `${t.target} ${this._fmt(limit, 0)} %` : ""].filter(Boolean).map(esc);
+      if (levelHtml) meta.push(levelHtml);
+      root.querySelector(".meta").innerHTML = meta.join(" · ");
     }
-    root.querySelector(".range-sub").innerHTML = rangeSub;
-    root.querySelector(".level-label").textContent = this._type === "electric" ? t.battery : t.tank;
-    if (hasLevel) root.querySelector(".level").innerHTML = `${this._fmt(level, 0)} <span class="unit">%</span>`;
-    const levelSub = [];
-    if (limit != null) levelSub.push(`${t.target} ${this._fmt(limit, 0)} %`);
-    if (c.odometer_entity && h.states[c.odometer_entity]) {
-      const o = num(h.states[c.odometer_entity]);
-      if (o != null) levelSub.push(`${this._fmt(o, 0)} ${h.states[c.odometer_entity].attributes?.unit_of_measurement || "km"}`);
-    }
-    root.querySelector(".level-sub").textContent = levelSub.join(" · ");
+    // Kompakt: Akku und Ladeinfo bzw. Innentemperatur links neben den Tasten
+    const cval = root.querySelector(".c-val");
+    cval.hidden = !compact;
+    if (compact) cval.innerHTML = [levelHtml, chargeHtml || esc(insideTxt) || esc(odoTxt)].filter(Boolean).join(" · ");
 
     // Balken: Ladestand mit Markierung für das Ladeziel
     const prog = root.querySelector(".progress");
@@ -408,8 +408,7 @@ class HaMoonVehicleCard extends MoonCardBase {
     }
     this._animDone = true;
 
-    // Zusammenfassung: Schnellaktionen als Raster (Klima zuerst)
-    this._renderActionGrid(root.querySelector(".footer"));
+    this._renderActionGrid(root.querySelector(".footer"), compact);
   }
 
   /** Liste der Schnellaktionen */
@@ -430,54 +429,51 @@ class HaMoonVehicleCard extends MoonCardBase {
     return dn && fn.startsWith(dn + " ") ? fn.slice(dn.length + 1) : fn;
   }
 
-  _renderActionGrid(footer) {
+  _renderActionGrid(footer, compact) {
     const c = this._config;
     const h = this._hass;
     const t = this._t;
     const items = [];
-    this._actions.forEach((b, i) => {
-      const st = h.states[b.entity];
-      if (!st) return;
-      const s = String(st.state).toLowerCase();
-      const domain = b.entity.split(".")[0];
-      // Offen/entriegelt bei Klappen und Schlössern als Warnung, sonst „an“ in der Kartenfarbe
-      const warn = (domain === "cover" && s !== "closed") || (domain === "lock" && s !== "locked");
-      const isClimate = domain === "climate";
-      const on = !warn && (isClimate ? !["off", "unavailable", "unknown"].includes(s) : ON_STATES.has(s));
-      // Wert wie in den anderen Zusammenfassungen: Zieltemperatur, Zustand oder „Auslösen“
-      let small;
-      if (isClimate && on && st.attributes?.temperature != null) small = `${this._fmt(Number(st.attributes.temperature), 0)} °C`;
-      else if (["button", "input_button", "script", "scene"].includes(domain)) small = t.run;
-      else {
-        small = this._stateText(b.entity);
-        // Ohne Übersetzung von HA: gängige Zustände selbst übersetzen
-        if (small === st.state) small = (RAW_TEXT[this._lang] || RAW_TEXT.en)[s] || small;
-      }
-      items.push({ i, b, st, on, warn, small, name: this._shortName(b) });
-    });
-    footer.hidden = c.show_summary === false || !items.length;
-    // Spalten: fest (2–5) oder automatisch alle in einer Zeile (max. 5)
+    if (c.show_summary !== false) {
+      this._actions.forEach((b, i) => {
+        const st = h.states[b.entity];
+        if (!st) return;
+        const s = String(st.state).toLowerCase();
+        const domain = b.entity.split(".")[0];
+        // Offen/entriegelt bei Klappen und Schlössern als Warnung, sonst „an“ in der Kartenfarbe
+        const warn = (domain === "cover" && s !== "closed") || (domain === "lock" && s !== "locked");
+        const isClimate = domain === "climate";
+        const on = !warn && (isClimate ? !["off", "unavailable", "unknown"].includes(s) : ON_STATES.has(s));
+        // Klimaanlage: Zieltemperatur statt Name, wenn eingeschaltet
+        const name = this._shortName(b);
+        const label = isClimate && on && st.attributes?.temperature != null
+          ? `${this._fmt(Number(st.attributes.temperature), 0)} °C` : name;
+        items.push({ i, b, st, on, warn, name, label });
+      });
+    }
+    const acts = footer.querySelector(".acts");
+    acts.hidden = !items.length;
+    footer.hidden = compact ? !items.length && !footer.querySelector(".c-val").innerHTML : !items.length;
+    // Vollständig: Spalten fest (2–5) oder automatisch (max. 3), weitere in der nächsten Zeile
     const fixed = Math.round(Number(c.summary_columns));
-    const cols = fixed >= 2 && fixed <= 5 ? fixed : Math.min(5, Math.max(1, items.length));
-    footer.style.setProperty("--cols", String(cols));
-    const sig = JSON.stringify(items.map((it) => [it.i, it.b, it.on, it.warn, it.small, it.name, it.st.attributes?.icon]));
-    if (footer.dataset.sig === sig) return;
-    footer.dataset.sig = sig;
-    footer.innerHTML = `<div class="qa-grid">${items
-      .map(
-        (it) => `
-        <button class="qa${it.on ? " on" : ""}${it.warn ? " warn" : ""}" data-qa="${it.i}" title="${esc(it.name)}">
-          <span class="qa-b">${
-            it.b.icon || it.st.attributes?.icon
-              ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
-              : `<span class="state-ico"></span>`
-          }</span>
-          <span class="qa-n">${esc(it.b.entity.startsWith("climate.") ? it.small : it.name)}</span>
-        </button>`
-      )
-      .join("")}</div>`;
+    const cols = fixed >= 2 && fixed <= 5 ? fixed : Math.min(3, Math.max(1, items.length));
+    acts.style.setProperty("--cols", String(cols));
+    const sig = JSON.stringify([compact, items.map((it) => [it.i, it.b, it.on, it.warn, it.label, it.st.attributes?.icon])]);
+    if (acts.dataset.sig === sig) return;
+    acts.dataset.sig = sig;
+    acts.innerHTML = items
+      .map((it) => {
+        const icon = it.b.icon || it.st.attributes?.icon
+          ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
+          : `<span class="state-ico"></span>`;
+        const cls = `${it.on ? " on" : ""}${it.warn ? " warn" : ""}`;
+        return compact
+          ? `<button class="qa${cls}" data-qa="${it.i}" title="${esc(it.label)}">${icon}</button>`
+          : `<button class="feat${cls}" data-qa="${it.i}" title="${esc(it.name)}">${icon}<span>${esc(it.label)}</span></button>`;
+      })
+      .join("");
     // Ohne eigenes Icon: Icon der Entität
-    footer.querySelectorAll(".state-ico").forEach((el) => {
+    acts.querySelectorAll(".state-ico").forEach((el) => {
       const b = this._actions[Number(el.closest("[data-qa]").dataset.qa)];
       if (customElements.get("ha-state-icon")) {
         const si = document.createElement("ha-state-icon");
@@ -550,33 +546,40 @@ class HaMoonVehicleCard extends MoonCardBase {
 }
 
 const STYLE = `
-  .header-end { display: flex; align-items: center; gap: 8px; }
+  .header-end { display: flex; align-items: center; gap: 8px; flex: none; }
   .header-end:empty { display: none; }
   .hbtn {
     width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; padding: 0;
     display: flex; align-items: center; justify-content: center; --mdc-icon-size: 20px;
     color: var(--secondary-text-color);
-    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     transition: background .2s, color .2s;
   }
-  .hbtn.on { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 20%, transparent); }
   .hbtn.warn { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .hbtn ha-icon, .hbtn ha-state-icon { display: flex; }
-  .header-end { flex: none; }
-  .values[hidden], .val-block[hidden], .progress[hidden], .limit[hidden] { display: none; }
-  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 12px; }
-  .val-block { min-width: 0; }
-  .val-block.right { text-align: right; margin-left: auto; }
-  .kpi-value {
-    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-medium, 500);
-    line-height: 1.2; color: var(--primary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums;
+  @media (hover: hover) { .hbtn:hover { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); } }
+  [hidden] { display: none !important; }
+  b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
+
+  /* Vollständig: Reichweite links, Ladeinfo · Akku rechts */
+  .main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 4px; min-width: 0; }
+  .range {
+    font-size: var(--ha-font-size-xl, 22px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.25;
+    color: var(--primary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums;
   }
-  .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
-  .sub { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); margin-top: 2px; min-height: 1.2em; }
+  .range .unit { font-size: var(--ha-font-size-s, 13px); }
+  .meta {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
+  }
+  .meta b:last-child { font-size: var(--ha-font-size-m, 15px); }
+
+  /* Balken (dünn) mit Ladeziel */
   .progress {
-    position: relative; height: 8px; margin-top: 12px; border-radius: var(--ha-border-radius-pill, 9999px);
-    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    position: relative; height: 6px; margin-top: 8px; border-radius: var(--ha-border-radius-pill, 9999px);
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); flex: none;
   }
+  ha-card.st-compact .progress { margin-top: 0; }
   .fill {
     height: 100%; width: 0; border-radius: inherit; position: relative; overflow: hidden;
     background: var(--moon-color); transition: width .9s cubic-bezier(.2, .8, .2, 1);
@@ -594,40 +597,58 @@ const STYLE = `
     position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px;
     background: var(--primary-text-color); opacity: .45;
   }
-  .sub b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
-  /* Schnellaktionen: runde Tasten ohne Hintergrund, Name darunter (Klima: Aus bzw. Zieltemperatur) */
+
   /* Ist die Karte höher als der Inhalt, bleiben die Schnellaktionen unten */
   .spacer { flex: 1 0 0; }
   ha-card > .spacer:has(+ .footer) { margin-bottom: 12px; }
-  .footer { display: block; margin-top: 12px; padding: 0; background: none !important; }
-  .qa-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 12px 4px; }
-  .qa {
-    display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;
-    border: none; background: none; padding: 0; margin: 0; cursor: pointer; font: inherit; color: inherit;
+  ha-card.st-compact > .spacer:has(+ .footer) { margin-bottom: 10px; }
+  .footer { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0; background: none !important; border-radius: 0; }
+
+  /* Vollständig: flache Tasten wie die Kachel-Features in HA */
+  ha-card.st-full .acts { flex: 1; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; }
+  .feat {
+    height: 40px; min-width: 0; border: none; margin: 0; padding: 0 8px; cursor: pointer; font: inherit;
+    border-radius: var(--feature-border-radius, 12px);
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: var(--ha-font-size-s, 12px); color: var(--primary-text-color); --mdc-icon-size: 20px;
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    transition: background .2s, color .2s;
     -webkit-tap-highlight-color: transparent; user-select: none;
   }
-  .qa-b {
-    width: 36px; height: 36px; border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px)); display: flex; align-items: center; justify-content: center;
-    --mdc-icon-size: 24px; color: var(--primary-text-color);
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+  .feat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .feat ha-icon, .feat ha-state-icon { display: flex; flex: none; }
+
+  /* Kompakt: Akku/Ladeinfo links, runde Icon-Tasten rechts */
+  .c-val {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-s, 13px); color: var(--secondary-text-color);
+  }
+  .c-val b:first-child { font-size: var(--ha-font-size-l, 16px); }
+  /* Nur ganze Tasten: was nicht in die Zeile passt, rutscht in eine unsichtbare zweite Zeile */
+  ha-card.st-compact .acts {
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto;
+    height: 36px; overflow: hidden; max-width: 65%;
+  }
+  .qa {
+    width: 36px; height: 36px; flex: none; border: none; margin: 0; padding: 0; cursor: pointer;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    display: flex; align-items: center; justify-content: center; --mdc-icon-size: 22px;
+    color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     transition: background .2s, color .2s, transform .15s;
+    -webkit-tap-highlight-color: transparent; user-select: none;
   }
-  /* Hover wie in HA (Ripple-Overlay): Kreis nur etwas kräftiger */
+  .qa ha-icon, .qa ha-state-icon { display: flex; }
+
+  /* Zustände und Hover wie in HA */
+  .feat.on, .qa.on { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 18%, transparent); }
+  .feat.warn, .qa.warn { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   @media (hover: hover) {
-    .qa:hover .qa-b { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); }
-    .qa.on:hover .qa-b { background: color-mix(in srgb, var(--moon-color) 28%, transparent); }
-    .qa.warn:hover .qa-b { background: color-mix(in srgb, var(--warning-color, #ffa600) 28%, transparent); }
+    .feat:hover, .qa:hover { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); }
+    .feat.on:hover, .qa.on:hover { background: color-mix(in srgb, var(--moon-color) 28%, transparent); }
+    .feat.warn:hover, .qa.warn:hover { background: color-mix(in srgb, var(--warning-color, #ffa600) 28%, transparent); }
   }
-  .qa:active .qa-b { transform: scale(.94); }
-  .qa:focus-visible { outline: none; }
-  .qa:focus-visible .qa-b { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  .qa.on .qa-b { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 18%, transparent); }
-  .qa.warn .qa-b { color: var(--warning-color, #ffa600); background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
-  .qa-b ha-icon, .qa-b ha-state-icon { display: flex; }
-  .qa-n {
-    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .2s;
-    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
-  }
+  .feat:active, .qa:active { transform: scale(.96); }
+  .feat:focus-visible, .qa:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -678,12 +699,13 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       charging_power_entity: "Ladeleistung",
       charge_end_entity: "Ladeende (Zeit oder Restdauer)",
       plugged_entity: "Ladekabel angeschlossen",
+      style: "Stil",
       lock_entity: "Schloss (Taste oben rechts)",
       show_summary: "Schnellaktionen anzeigen",
       summary_columns: "Schnellaktionen nebeneinander",
       location_entity: "Standort (Untertitel)",
       temperature_entity: "Innentemperatur (Untertitel)",
-      odometer_entity: "Kilometerstand (unter Akku)",
+      odometer_entity: "Kilometerstand",
       show_progress: "Ladestand-Balken anzeigen",
     };
   }
@@ -694,7 +716,8 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
         "Sensor mit Ladestatus (z.B. charging, complete, disconnected) oder binärer Sensor. Leer = Ladeleistung > 0.",
       plugged_entity: "Leer = aus dem Ladestatus (alles ausser „disconnected“ gilt als angeschlossen).",
       lock_entity: "Die Taste öffnet die Detailansicht – entriegelt wird dort bewusst.",
-      summary_columns: "Weitere Schnellaktionen rutschen in die nächste Zeile.",
+      summary_columns: "Nur Stil „Vollständig“. Weitere Schnellaktionen rutschen in die nächste Zeile.",
+      style: "Vollständig: Reichweite gross, Tasten mit Namen (3 Zeilen). Kompakt: alles in 2 Zeilen, Tasten nur mit Icon.",
       show_summary: "Tippen = schalten bzw. drücken, Gedrückthalten = Detailansicht.",
       temperature_entity: "Leer = aktuelle Temperatur einer Klimaanlage in den Schnellaktionen.",
     };
@@ -721,6 +744,18 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
             },
           },
         ],
+      },
+      {
+        name: "style",
+        selector: {
+          select: {
+            mode: "box",
+            options: [
+              { value: "full", label: "Vollständig" },
+              { value: "compact", label: "Kompakt" },
+            ],
+          },
+        },
       },
       {
         type: "expandable",
@@ -770,7 +805,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
               select: {
                 mode: "dropdown",
                 options: [
-                  { value: "auto", label: "Automatisch (alle in einer Zeile, max. 5)" },
+                  { value: "auto", label: "Automatisch (bis 3 in einer Zeile)" },
                   ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
                 ],
               },
