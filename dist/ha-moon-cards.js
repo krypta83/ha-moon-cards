@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.21.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.21.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.21.0";
+const VERSION = "1.21.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6596,7 +6596,7 @@ const STYLE = `
   /* Vollständig: flache Tasten wie die Kachel-Features in HA */
   ha-card.st-full .acts { flex: 1; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; }
   .feat {
-    height: 40px; min-width: 0; border: none; margin: 0; padding: 0 8px; cursor: pointer; font: inherit;
+    height: 42px; min-width: 0; border: none; margin: 0; padding: 0 8px; cursor: pointer; font: inherit; line-height: 1;
     border-radius: var(--feature-border-radius, 12px);
     display: flex; align-items: center; justify-content: center; gap: 6px;
     font-size: var(--ha-font-size-s, 12px); color: var(--primary-text-color); --mdc-icon-size: 20px;
@@ -6605,7 +6605,14 @@ const STYLE = `
     -webkit-tap-highlight-color: transparent; user-select: none;
   }
   .feat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .feat ha-icon, .feat ha-state-icon { display: flex; flex: none; }
+  /* Icon exakt mittig (ha-icon hat sonst eine Grundlinie und sitzt zu hoch) */
+  .feat ha-icon, .feat ha-state-icon {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
+  }
+  .qa ha-icon, .qa ha-state-icon, .hbtn ha-icon {
+    display: flex; align-items: center; justify-content: center; line-height: 0;
+  }
 
   /* Kompakt: Akku/Ladeinfo links, runde Icon-Tasten rechts */
   .c-val {
