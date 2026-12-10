@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Weather Card – Test</title>
+<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --primary-color:#03a9f4; }
+  .container { display: grid; grid-template-columns: repeat(12, 36px); gap: 8px; width: 880px;
+    background-image: repeating-linear-gradient(to bottom, transparent 0 56px, rgba(255,0,0,.12) 56px 64px); }
+  .card { grid-column: span 6; grid-row: span var(--row-size, 1); }
+  .container { grid-template-columns: repeat(12, minmax(0,1fr)); }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes(){ return ["icon"]; }
+    attributeChangedCallback(){ const i=this.getAttribute("icon"); this.innerHTML=`<iconify-icon icon="${i}" width="${getComputedStyle(this).getPropertyValue("--mdc-icon-size")||24}"></iconify-icon>`; }
+  });
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="container" id="g"></div>
+<script type="module">
+  const H = 3600e3, D = 24 * H;
+  const base = new Date(); base.setMinutes(0, 0, 0);
+  const conds = ["clear-night", "clear-night", "cloudy", "cloudy", "rainy", "rainy", "cloudy", "partlycloudy"];
+  const hourly = conds.map((c, i) => ({ datetime: new Date(+base + i * H).toISOString(), condition: c, temperature: 18 - i * 0.8, precipitation_probability: i * 10 }));
+  const day0 = new Date(); day0.setHours(12, 0, 0, 0);
+  const daily = [["sunny", 23, 12, 0], ["cloudy", 20, 13, 10], ["rainy", 17, 11, 60], ["partlycloudy", 19, 10, 5]]
+    .map(([c, hi, lo, pp], i) => ({ datetime: new Date(+day0 + i * D).toISOString(), condition: c, temperature: hi, templow: lo, precipitation_probability: pp }));
+  const subs = [];
+  const hass = {
+    locale: { language: "de-CH", number_format: "language" }, language: "de",
+    states: {
+      "weather.home": { state: "clear-night", attributes: { friendly_name: "Aussen", temperature: 18, temperature_unit: "°C",
+        apparent_temperature: 16, wind_speed: 12, wind_speed_unit: "km/h", wind_bearing: 315, humidity: 64, pressure: 1016,
+        pressure_unit: "hPa", uv_index: 0, supported_features: 3 } },
+      "sun.sun": { state: "below_horizon", attributes: { next_rising: new Date(+base + 9 * H).toISOString().replace(/T\d\d/, "T05"), next_setting: new Date().toISOString().replace(/T\d\d:\d\d/, "T19:30") } },
+    },
+    connection: { subscribeMessage: (cb, msg) => { setTimeout(() => cb({ forecast: msg.forecast_type === "hourly" ? hourly : daily }), 50); return Promise.resolve(() => {}); } },
+  };
+  const g = document.getElementById("g");
+  const cfgs = [
+    { entity: "weather.home" },
+    { entity: "weather.home", title: "Zürich", header_values: ["humidity", "pressure", "wind_bearing"], hourly_count: 8, daily_count: 4, color: "blue" },
+  ];
+  const els = cfgs.map((cfg) => {
+    const cell = document.createElement("div"); cell.className = "card";
+    const el = document.createElement("ha-moon-weather-card");
+    el.setConfig(cfg); el.layout = "grid"; cell.append(el); g.append(cell); el.hass = hass; return [cell, el];
+  });
+  setInterval(() => els.forEach(([cell, el]) => cell.style.setProperty("--row-size", el.getGridOptions().rows)), 300);
+</script>
+</body>
+</html>

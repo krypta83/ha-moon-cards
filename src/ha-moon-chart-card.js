@@ -10,6 +10,7 @@
  * show_tooltip: true     # Tooltip beim Überfahren
  * legend_position: top   # top | bottom
  * hover_readouts: true   # Legende zeigt beim Überfahren die Werte des Zeitpunkts
+ * stat_type: mean        # Statistik: mean (Durchschnitt) | min | max – auch pro Serie
  * series:
  *   - entity: sensor.pv_power
  *     color: solar
@@ -35,7 +36,9 @@ const DEFAULTS = {
   chart_height: 140,
   show_tooltip: true,
   hover_readouts: true,
+  stat_type: "mean",
 };
+const STAT_TYPES = ["mean", "min", "max"];
 
 // Bedeutungsfarben wie im Energie-Dashboard, sonst HA-Farben oder eigene CSS-Farben
 const SEMANTIC_COLORS = {
@@ -178,7 +181,9 @@ class HaMoonChartCard extends MoonCardBase {
     const prev = this._config;
     this._config = { ...DEFAULTS, ...config };
     if (!SPANS.includes(this._config.span)) this._config.span = DEFAULTS.span;
-    const key = (c) => JSON.stringify([c?.span, (c?.series || []).map((s) => s?.entity ?? s)]);
+    if (!STAT_TYPES.includes(this._config.stat_type)) this._config.stat_type = DEFAULTS.stat_type;
+    const key = (c) =>
+      JSON.stringify([c?.span, c?.stat_type, (c?.series || []).map((s) => [s?.entity ?? s, s?.stat_type])]);
     if (!prev || key(prev) !== key(this._config)) {
       this._raw = null;
       this._lastFetch = 0;
@@ -247,9 +252,10 @@ class HaMoonChartCard extends MoonCardBase {
     this._lastFetch = Date.now();
     const { start } = this._range;
     const until = new Date(Math.min(Date.now(), this._range.end.getTime()));
+    const typeOf = (id) => this._statType(this._series.find((s) => s.entity === id));
     try {
       const raw = {};
-      // 1. Kurzzeit-Statistik (5-Minuten-Mittelwerte) – schnell und schon geglättet
+      // 1. Kurzzeit-Statistik (5-Minuten-Werte: Durchschnitt, Min oder Max) – schnell und schon geglättet
       try {
         const stats = await this._hass.callWS({
           type: "recorder/statistics_during_period",
@@ -257,11 +263,12 @@ class HaMoonChartCard extends MoonCardBase {
           end_time: until.toISOString(),
           statistic_ids: ids,
           period: "5minute",
-          types: ["mean"],
+          types: [...new Set(ids.map(typeOf))],
         });
         for (const id of ids) {
-          const rows = (stats?.[id] || []).filter((r) => r.mean != null);
-          if (rows.length) raw[id] = rows.map((r) => ({ t: toMs(r.start) + 150e3, v: r.mean }));
+          const k = typeOf(id);
+          const rows = (stats?.[id] || []).filter((r) => r[k] != null);
+          if (rows.length) raw[id] = rows.map((r) => ({ t: toMs(r.start) + 150e3, v: r[k] }));
         }
       } catch (e) {
         /* Statistik nicht verfügbar – Verlauf verwenden */
@@ -294,7 +301,13 @@ class HaMoonChartCard extends MoonCardBase {
     }
   }
 
-  /** Werte auf ein gemeinsames Zeitraster bringen (Mittelwert pro Abschnitt) */
+  /** Statistik-Art einer Serie: eigene Angabe, sonst die der Karte */
+  _statType(s) {
+    const v = s?.stat_type || this._config.stat_type;
+    return STAT_TYPES.includes(v) ? v : "mean";
+  }
+
+  /** Werte auf ein gemeinsames Zeitraster bringen (Durchschnitt, Min oder Max pro Abschnitt) */
   _buckets(count) {
     const { start, end } = this._range;
     const t0 = start.getTime(), t1 = end.getTime();
@@ -305,17 +318,21 @@ class HaMoonChartCard extends MoonCardBase {
     for (const s of this._series) {
       const pts = (this._raw?.[s.entity] || []).slice().sort((a, b) => a.t - b.t);
       const vals = new Array(count).fill(null);
+      const type = this._statType(s);
       let j = 0, carry = null;
       while (j < pts.length && pts[j].t < t0) carry = pts[j++].v;
       for (let i = 0; i < last; i++) {
         const be = t0 + (i + 1) * bw;
-        let sum = 0, n = 0;
+        let sum = 0, n = 0, lo = Infinity, hi = -Infinity;
         while (j < pts.length && pts[j].t < be) {
-          sum += pts[j].v;
+          const v = pts[j].v;
+          sum += v;
           n++;
+          if (v < lo) lo = v;
+          if (v > hi) hi = v;
           carry = pts[j++].v;
         }
-        vals[i] = n ? sum / n : carry;
+        vals[i] = !n ? carry : type === "min" ? lo : type === "max" ? hi : sum / n;
       }
       // Aktueller Zustand als letzter Punkt
       const st = parseFloat(this._hass?.states[s.entity]?.state);
@@ -693,6 +710,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
           stroke_width: "Linienstärke (px)",
           unit: "Einheit (optional)",
           decimals: "Nachkommastellen (leer = HA-Format)",
+          stat_type: "Statistik (leer = wie Karte)",
         },
         itemSchema: () => [
           { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
@@ -706,6 +724,19 @@ class HaMoonChartCardEditor extends MoonEditorBase {
             ],
           },
           { name: "stroke_width", selector: { number: { min: 0.5, max: 8, step: 0.5, mode: "slider", unit_of_measurement: "px" } } },
+          {
+            name: "stat_type",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "mean", label: "Durchschnitt" },
+                  { value: "min", label: "Minimum" },
+                  { value: "max", label: "Maximum" },
+                ],
+              },
+            },
+          },
           {
             type: "grid",
             name: "",
@@ -735,6 +766,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
       readouts: "Aktuelle Werte in der Legende",
       show_axis: "Zeitachse anzeigen",
       hover_readouts: "Werte beim Überfahren in der Legende",
+      stat_type: "Statistik",
       entity: "Entität für Detailansicht (optional)",
     };
   }
@@ -742,6 +774,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
   get _helpers() {
     return {
       decimals: "Leer = Format der Entität aus Home Assistant",
+      stat_type: "Welcher Wert pro Zeitabschnitt gezeichnet wird",
     };
   }
 
@@ -777,6 +810,19 @@ class HaMoonChartCardEditor extends MoonEditorBase {
                   { value: "classic", label: "Geglättet" },
                   { value: "line", label: "Linie" },
                   { value: "step", label: "Stufen" },
+                ],
+              },
+            },
+          },
+          {
+            name: "stat_type",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "mean", label: "Durchschnitt" },
+                  { value: "min", label: "Minimum" },
+                  { value: "max", label: "Maximum" },
                 ],
               },
             },

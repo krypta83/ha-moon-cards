@@ -373,6 +373,44 @@ Pro Zeile: `entity`, `name`, `icon`, `color`, `secondary_info` (zusätzlich `ent
 (Wert aus Attribut statt Zustand), `value2_entity`, `value2_attribute`, `value2_icon`, `show_toggle`,
 `tap_action` (Standard Detailansicht), `hold_action`.
 
+## HA Moon Weather Card
+
+`type: custom:ha-moon-weather-card`
+
+Wetter im Moon-Stil: oben Name · Wetterlage, die grosse Temperatur und 2–3 frei wählbare Werte, rechts das Icon
+der Wetterlage (Farbe automatisch nach Wetterlage). Darunter eine Stundenleiste („Jetzt“ und die nächsten Stunden)
+und die Tagesvorhersage mit Höchst- und Tiefstwert sowie Regenwahrscheinlichkeit. Die Vorhersage kommt live von
+Home Assistant (`weather/subscribe_forecast`, täglich, zweimal täglich oder stündlich). Die Karte richtet ihre
+Höhe nach dem Inhalt am Raster aus; übriger Platz verteilt sich auf die Tage.
+
+```yaml
+type: custom:ha-moon-weather-card
+entity: weather.home
+title: Aussen
+header_values: [apparent_temperature, wind]
+temperature_entity: sensor.aussen_temperatur   # optional
+hourly_count: 6
+daily_count: 3
+```
+
+| Option               | Standard                        | Beschreibung                                               |
+|----------------------|---------------------------------|------------------------------------------------------------|
+| `entity`             | –                               | Wetter-Entität (`weather.*`)                               |
+| `title`              | Name der Entität                | Name vor der Wetterlage                                    |
+| `header_values`      | `[apparent_temperature, wind]`  | Bis zu 3 Werte im Kopf (siehe unten)                       |
+| `temperature_entity` | –                               | Eigener Temperatursensor statt der Temperatur des Dienstes |
+| `show_hourly`        | `true`                          | Stundenleiste anzeigen                                     |
+| `hourly_count`       | `6`                             | Anzahl Stunden inkl. „Jetzt“ (2–12)                        |
+| `show_daily`         | `true`                          | Tagesvorhersage anzeigen                                   |
+| `daily_count`        | `3`                             | Anzahl Tage (1–10)                                         |
+| `show_precipitation` | `true`                          | Regenwahrscheinlichkeit bei den Tagen (ab 20 %)            |
+| `color`              | `auto`                          | Farbe des Icons, `auto` = nach Wetterlage                  |
+| `icon`, `decimals`   | –                               | Eigenes Icon, Nachkommastellen der Temperatur              |
+
+Werte für `header_values`: `apparent_temperature` (Gefühlt), `wind` (Stärke und Richtung), `wind_speed`,
+`wind_bearing`, `wind_gust_speed`, `humidity`, `pressure`, `dew_point`, `uv_index`, `cloud_coverage`,
+`visibility`, `precipitation_probability`, `precipitation`.
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`
@@ -408,6 +446,7 @@ series:
 | `color`         | 1. Serie   | Farbe des Icons im Header                                                |
 | `span`          | `today`    | `today`, `today+tomorrow`, `yesterday+today`, `24h`, `48h`               |
 | `chart`         | `classic`  | `classic` (geglättet), `line`, `step`                                    |
+| `stat_type`     | `mean`     | Statistik pro Zeitabschnitt: `mean` (Durchschnitt), `min`, `max`         |
 | `chart_height`  | `140`      | Höhe des Diagramms in px                                                 |
 | `show_head`     | `true`     | Kopfzeile anzeigen                                                       |
 | `show_legend`   | `true`     | Legende anzeigen                                                         |
@@ -420,7 +459,8 @@ series:
 | `entity`        | 1. Serie   | Entität für Detailansicht/Aktionen                                       |
 
 Serien: `entity` (Pflicht), `name`, `color`, `fill` (`gradient`, `solid`, `none`), `stroke_width`
-(Linienstärke in px, Standard `2`), `unit`, `decimals`.
+(Linienstärke in px, Standard `2`), `unit`, `decimals`, `stat_type` (leer = wie Karte, z.B. eine Serie mit
+Maximum und eine mit Minimum).
 
 Im Editor werden Serien wie bei den HA-Karten bearbeitet: jede Zeile zeigt Icon, Name und
 „Bereich ▸ Gerät“, lässt sich per Drag & Drop verschieben, der Stift (oder ein Klick auf die Zeile) öffnet
