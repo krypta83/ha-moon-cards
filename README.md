@@ -279,13 +279,17 @@ entities:
 
 `type: custom:ha-moon-vehicle-card`
 
-Fahrzeug (Elektro oder Verbrenner) im Stil der anderen Karten: Untertitel mit Standort und Innentemperatur,
-Reichweite (beim Laden „Lädt 11 kW · fertig um …“) und Akku/Tank (Ladeziel · Km-Stand), Ladestand-Balken,
-Schloss-Taste und darunter Schnellaktionen (Klima, Wächter, Kofferraum, …). Mit einer Zeile Schnellaktionen passt
-die Karte in 4 Rasterzeilen.
+Fahrzeug (Elektro oder Verbrenner) im Stil der anderen Karten, in zwei Stilen:
+
+- **Vollständig** (`style: full`, Standard, 3 Zeilen): Untertitel mit Standort und Innentemperatur, Reichweite gross,
+  rechts daneben Ladeinfo („Lädt 11 kW · bis 15:40“) bzw. Km-Stand · Ladeziel und der Akku, dünner Balken,
+  darunter flache Tasten mit Namen wie die Kachel-Features in HA (bis 3 pro Zeile).
+- **Kompakt** (`style: compact`, 2 Zeilen): Reichweite und Standort im Untertitel, Balken direkt darunter,
+  eine Zeile mit Akku/Ladeinfo links und runden Icon-Tasten rechts (was keinen Platz hat, wird ausgeblendet).
 
 ```yaml
 type: custom:ha-moon-vehicle-card
+style: full
 vehicle_type: electric
 range_entity: sensor.auto_reichweite
 battery_entity: sensor.auto_ladestand
@@ -313,22 +317,23 @@ buttons:
 
 | Option                  | Standard   | Beschreibung                                                     |
 |-------------------------|------------|------------------------------------------------------------------|
+| `style`                 | `full`     | `full` (Vollständig) oder `compact` (Kompakt)                    |
 | `vehicle_type`          | `electric` | `electric` (Akku) oder `combustion` (Tank)                       |
 | `range_entity`          | –          | Reichweite                                                       |
 | `battery_entity`        | –          | Ladestand bzw. Tankfüllung in % (Balken, ab ≤ 20 % rot)          |
 | `charge_limit_entity`   | –          | Ladeziel in % (Markierung im Balken)                             |
 | `charging_entity`       | –          | Ladestatus-Sensor (`starting`/`charging` = lädt, `complete`, `stopped` …) oder binär; leer = Ladeleistung > 0 |
-| `charging_power_entity` | –          | Ladeleistung (im Untertitel)                                     |
-| `charge_end_entity`     | –          | Ladeende als Zeitstempel oder Restdauer („fertig um …“)          |
-| `plugged_entity`        | –          | Ladekabel angeschlossen („Angeschlossen“ unter der Reichweite); leer = aus dem Ladestatus (alles ausser `disconnected`) |
-| `buttons`               | –          | Schnellaktionen (`entity`, `name`, `icon`, `tap_action`), Runde Tasten mit Namen darunter (Klimaanlage: „Aus“ bzw. Zieltemperatur). Tippen: Schalter/Klappe/Klimaanlage umschalten, Taste drücken, Skript/Szene starten oder eigene Aktion; Gedrückthalten: Detailansicht. Aktiv in der Kartenfarbe, offene Klappen/Schlösser orange, Klimaanlage mit Zieltemperatur |
-| `summary_columns`       | `auto`     | Schnellaktionen nebeneinander: `auto` (alle in einer Zeile, max. 5) oder `2`–`5`, weitere in der nächsten Zeile |
+| `charging_power_entity` | –          | Ladeleistung („Lädt 11 kW“)                                      |
+| `charge_end_entity`     | –          | Ladeende als Zeitstempel oder Restdauer („bis …“)                |
+| `plugged_entity`        | –          | Ladekabel angeschlossen („Angeschlossen“ bzw. Ladestatus statt Ladeinfo); leer = aus dem Ladestatus (alles ausser `disconnected`) |
+| `buttons`               | –          | Schnellaktionen (`entity`, `name`, `icon`, `tap_action`), Vollständig: flache Tasten mit Namen, Kompakt: runde Icon-Tasten. Tippen: Schalter/Klappe/Klimaanlage umschalten, Taste drücken, Skript/Szene starten oder eigene Aktion; Gedrückthalten: Detailansicht. Aktiv in der Kartenfarbe, offene Klappen/Schlösser orange, Klimaanlage mit Zieltemperatur |
+| `summary_columns`       | `auto`     | Nur Vollständig: Tasten nebeneinander, `auto` (bis 3) oder `2`–`5`, weitere in der nächsten Zeile |
 | `show_summary`          | `true`     | Schnellaktionen anzeigen                                         |
 | `lock_entity`           | –          | Schloss: Taste im Kopf (orange wenn entriegelt) öffnet die Detailansicht |
 | `location_entity`, `temperature_entity` | – | Untertitel: Standort · Innentemperatur (sonst von einer Klimaanlage in `buttons`) |
-| `odometer_entity`       | –          | Km-Stand unter Akku/Tank                                         |
+| `odometer_entity`       | –          | Km-Stand (neben dem Akku, wenn nicht geladen wird)               |
 | `show_progress`         | `true`     | Ladestand-Balken                                                 |
-| `title`, `icon`, `color`, `animate`, `show_summary`, `summary_color`, `summary_color_custom`, `summary_opacity`, Aktionen | | wie bei den anderen Karten |
+| `title`, `icon`, `color`, `animate`, Aktionen | | wie bei den anderen Karten |
 
 ## HA Moon Chart Card
 
