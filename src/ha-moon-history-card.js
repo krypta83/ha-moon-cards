@@ -184,7 +184,7 @@ class HaMoonHistoryCard extends MoonCardBase {
       STYLE,
       `${HEADER_HTML}
       <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
-      <div class="footer">${statHtml("total", false)}<div class="divider"></div>${statHtml("avg", false)}</div>`
+      <div class="footer stacked">${statHtml("total", false)}<div class="divider"></div>${statHtml("avg", false)}</div>`
     );
     const root = this.shadowRoot;
     root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));

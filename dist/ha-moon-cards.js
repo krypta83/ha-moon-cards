@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.19.2 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.19.3 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.19.2";
+const VERSION = "1.19.3";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -205,6 +205,12 @@ const BASE_STYLE = `
   .stat-icon svg { width: 24px; height: 24px; }
   .stat-icon ha-icon { --mdc-icon-size: 24px; display: flex; }
   ha-card.compact .footer .stat-icon { display: none; }
+  /* Zusammenfassung ohne Icons: Label und Wert zentriert untereinander */
+  .footer.stacked { align-items: stretch; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
+  .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
 
   /* Diagramm & Tooltip */
   .chart { position: relative; flex: 1; margin-top: 8px; display: flex; align-items: center; justify-content: center; }
@@ -1304,7 +1310,7 @@ class HaMoonHistoryCard extends MoonCardBase {
       STYLE,
       `${HEADER_HTML}
       <div class="chart bars"><div class="plot"></div><div class="tooltip" hidden></div></div>
-      <div class="footer">${statHtml("total", false)}<div class="divider"></div>${statHtml("avg", false)}</div>`
+      <div class="footer stacked">${statHtml("total", false)}<div class="divider"></div>${statHtml("avg", false)}</div>`
     );
     const root = this.shadowRoot;
     root.querySelector("ha-card").style.setProperty("--moon-opacity", String(c.bar_opacity ?? DEFAULTS.bar_opacity));
@@ -2024,11 +2030,6 @@ const STYLE = `
   .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
   .chart { min-height: 120px; margin-top: 16px; }
   /* Drei Kennzahlen: Icon über dem Text, zentriert */
-  .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
-  .footer.stacked .stat > div:last-child { width: 100%; }
-  .footer.stacked .divider { margin: 0 4px; }
-  .footer.stacked .stat-label { letter-spacing: 0.02em; }
   .ghost { fill: var(--moon-color); fill-opacity: .22; }
   .bar { fill: var(--moon-color); fill-opacity: var(--moon-opacity, .85); transition: fill-opacity .15s; }
   .bar.now { fill-opacity: calc(var(--moon-opacity, .85) * .7); }
@@ -3563,11 +3564,6 @@ const STYLE = `
   }
   .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
   .chart { min-height: 120px; margin-top: 16px; }
-  .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
-  .footer.stacked .stat > div:last-child { width: 100%; }
-  .footer.stacked .divider { margin: 0 4px; }
-  .footer.stacked .stat-label { letter-spacing: 0.02em; }
   .ghost { fill: var(--secondary-text-color); fill-opacity: .16; }
   .bar { fill: var(--moon-color); fill-opacity: var(--moon-opacity, .85); }
   .bar.now { fill-opacity: calc(var(--moon-opacity, .85) * .7); }
@@ -4329,11 +4325,6 @@ const STYLE = `
   .state { font-size: clamp(9px, 2.9cqw, 11px); color: var(--secondary-text-color); }
   .state:empty { display: none; }
   .msg { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); font-size: 13px; }
-  .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
-  .footer.stacked .stat > div:last-child { width: 100%; }
-  .footer.stacked .divider { margin: 0 4px; }
-  .footer.stacked .stat-label { letter-spacing: 0.02em; }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -5063,11 +5054,6 @@ const STYLE = `
   .row.enter.off { animation-name: moon-row-in-off; }
   @keyframes moon-row-in-off { from { opacity: 0; transform: translateY(6px); } to { opacity: .45; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .row.enter { animation: none; } .fill { transition: none; } }
-  .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
-  .footer.stacked .stat > div:last-child { width: 100%; }
-  .footer.stacked .divider { margin: 0 4px; }
-  .footer.stacked .stat-label { letter-spacing: 0.02em; }
 `;
 
 /* ---------------- Editor ---------------- */

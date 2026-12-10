@@ -565,11 +565,6 @@ const STYLE = `
   }
   .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
   .chart { min-height: 120px; margin-top: 16px; }
-  .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
-  .footer.stacked .stat > div:last-child { width: 100%; }
-  .footer.stacked .divider { margin: 0 4px; }
-  .footer.stacked .stat-label { letter-spacing: 0.02em; }
   .ghost { fill: var(--secondary-text-color); fill-opacity: .16; }
   .bar { fill: var(--moon-color); fill-opacity: var(--moon-opacity, .85); }
   .bar.now { fill-opacity: calc(var(--moon-opacity, .85) * .7); }

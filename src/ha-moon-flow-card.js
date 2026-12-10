@@ -643,11 +643,6 @@ const STYLE = `
   .state { font-size: clamp(9px, 2.9cqw, 11px); color: var(--secondary-text-color); }
   .state:empty { display: none; }
   .msg { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); font-size: 13px; }
-  .footer.stacked { align-items: stretch; }
-  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
-  .footer.stacked .stat > div:last-child { width: 100%; }
-  .footer.stacked .divider { margin: 0 4px; }
-  .footer.stacked .stat-label { letter-spacing: 0.02em; }
 `;
 
 /* ---------------- Editor ---------------- */

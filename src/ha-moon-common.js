@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.19.2";
+export const VERSION = "1.19.3";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -204,6 +204,12 @@ export const BASE_STYLE = `
   .stat-icon svg { width: 24px; height: 24px; }
   .stat-icon ha-icon { --mdc-icon-size: 24px; display: flex; }
   ha-card.compact .footer .stat-icon { display: none; }
+  /* Zusammenfassung ohne Icons: Label und Wert zentriert untereinander */
+  .footer.stacked { align-items: stretch; }
+  .footer.stacked .stat { flex-direction: column; justify-content: center; gap: 0; text-align: center; }
+  .footer.stacked .stat > div:last-child { width: 100%; }
+  .footer.stacked .divider { margin: 0 4px; }
+  .footer.stacked .stat-label { letter-spacing: 0.02em; }
 
   /* Diagramm & Tooltip */
   .chart { position: relative; flex: 1; margin-top: 8px; display: flex; align-items: center; justify-content: center; }
