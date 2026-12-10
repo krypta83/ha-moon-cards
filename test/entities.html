@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Entities Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --primary-color:#03a9f4; }
+  .section { --row-gap: 8px; --row-height: 56px; width: 880px; margin-bottom: 24px; }
+  .container { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); row-gap: 8px; column-gap: 8px;
+    background-image: repeating-linear-gradient(to bottom, transparent 0 56px, rgba(255,0,0,.12) 56px 64px); }
+  .card { grid-row: span var(--row-size, 1); grid-column: span 6; }
+  .card.fit-rows { height: calc(var(--row-size) * 64px - 8px); }
+  .tile { height: 56px; box-sizing: border-box; background:#fff; border-radius:12px; border:1px solid #e4ded3;
+    display:flex; align-items:center; gap:10px; padding: 0 10px; font-size: 14px; }
+  .tile i { width:36px; height:36px; border-radius:50%; background:#e8f5e9; }
+  .stack { grid-column: span 6; display: flex; flex-direction: column; gap: 8px; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="section"><div class="container" id="g"></div></div>
+<script type="module">
+  const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const st = (state, attrs = {}, min = 120) => ({ state: String(state), attributes: attrs, last_changed: ago(min), last_updated: ago(min) });
+  let lightOn = true;
+  const hass = () => ({
+    locale: { language: "de-CH", number_format: "language" },
+    states: {
+      "light.kitchen": st(lightOn ? "on" : "off", { friendly_name: "Küchenlicht" }),
+      "switch.washer": st("off", { friendly_name: "Waschmaschine" }),
+      "binary_sensor.kitchen_window": st("on", { friendly_name: "Küchenfenster", device_class: "window" }),
+      "binary_sensor.hall_motion": st("off", { friendly_name: "Bewegung Flur", device_class: "motion" }, 5),
+      "sensor.hall_temp": st("21.6", { friendly_name: "Flur", unit_of_measurement: "°C", device_class: "temperature" }),
+      "sensor.hall_hum": st("54", { friendly_name: "Flur Feuchtigkeit", unit_of_measurement: "%", device_class: "humidity" }),
+      "lock.front": st("locked", { friendly_name: "Haustür" }),
+      "climate.living": st("heat", { friendly_name: "Wohnzimmer", current_temperature: 21.4, current_humidity: 48 }, 30),
+      "switch.pump": st("unavailable", { friendly_name: "Gartenpumpe" }),
+    },
+    callService: (d, s, data) => { if (data.entity_id === "light.kitchen") { lightOn = !lightOn; render(); } console.log("svc", d, s, data); },
+  });
+  const cards = [
+    { title: "", entities: ["light.kitchen", "switch.washer", "binary_sensor.kitchen_window", "binary_sensor.hall_motion",
+      { entity: "sensor.hall_temp", name: "Flur", value2_entity: "sensor.hall_hum", value2_icon: "mdi:water-percent" },
+      "lock.front", "switch.pump"] },
+    { title: "Wohnzimmer", subtitle: "2 Geräte", color: "blue", entities: [
+      { entity: "climate.living", attribute: "current_temperature", value2_attribute: "current_humidity", secondary_info: "state" },
+      { entity: "sensor.hall_temp", name: "Flur", value2_entity: "sensor.hall_hum" }] },
+  ];
+  const g = document.getElementById("g");
+  const els = [];
+  for (const cfg of cards) {
+    const cell = document.createElement("div");
+    cell.className = "card fit-rows";
+    const el = document.createElement("ha-moon-entities-card");
+    el.setConfig(cfg);
+    el.layout = "grid";
+    cell.append(el);
+    g.append(cell);
+    els.push([cell, el]);
+    const stack = document.createElement("div");
+    stack.className = "stack";
+    stack.innerHTML = Array.from({ length: el.getGridOptions().rows }, (_, i) => `<div class="tile"><i></i>Kachel ${i + 1}</div>`).join("");
+    g.append(stack);
+  }
+  function render() {
+    const h = hass();
+    for (const [cell, el] of els) {
+      el.hass = h;
+      cell.style.setProperty("--row-size", el.getGridOptions().rows);
+    }
+  }
+  render();
+</script>
+</body>
+</html>

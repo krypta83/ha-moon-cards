@@ -335,6 +335,44 @@ buttons:
 | `show_progress`         | `true`     | Ladestand-Balken                                                 |
 | `title`, `icon`, `color`, `animate`, Aktionen | | wie bei den anderen Karten |
 
+## HA Moon Entities Card
+
+`type: custom:ha-moon-entities-card`
+
+Entitäten-Liste wie die HA-Entitätenkarte im Moon-Stil: Icon (aktiv in der Kartenfarbe), Name, darunter die
+letzte Änderung („vor 2 Std.“), rechts ein Schalter (Licht, Schalter, …) oder der Wert. Pro Zeile ist ein
+**zweiter Wert** möglich, z.B. Temperatur und Feuchtigkeit – aus einer anderen Entität oder aus Attributen.
+Nicht verfügbare Entitäten werden abgeblendet. Jede Zeile ist genau eine Rasterzeile hoch: die Karte fluchtet
+mit Kacheln (7 Zeilen = 7 Kacheln, mit Titel eine Zeile mehr).
+
+```yaml
+type: custom:ha-moon-entities-card
+title: Flur                      # optional – ohne Titel keine Kopfzeile
+entities:
+  - light.kueche
+  - binary_sensor.kuechenfenster
+  - entity: sensor.flur_temperatur
+    name: Flur
+    value2_entity: sensor.flur_feuchtigkeit
+    value2_icon: mdi:water-percent
+  - entity: climate.wohnzimmer
+    attribute: current_temperature
+    value2_attribute: current_humidity
+    secondary_info: state
+```
+
+| Option            | Standard       | Beschreibung                                                          |
+|-------------------|----------------|-----------------------------------------------------------------------|
+| `entities`        | –              | Zeilen (Entität oder Objekt, siehe unten)                             |
+| `title`, `subtitle`, `icon` | –    | Kopfzeile (nur mit Titel)                                             |
+| `color`           | `orange`       | Farbe aktiver Entitäten und Schalter                                  |
+| `secondary_info`  | `last-changed` | Zweite Zeile: `last-changed`, `last-updated`, `state`, `none`         |
+| `show_toggle`     | `true`         | Schalter für Licht, Schalter, Ventilator, Automation …                |
+
+Pro Zeile: `entity`, `name`, `icon`, `color`, `secondary_info` (zusätzlich `entity-id`), `attribute`
+(Wert aus Attribut statt Zustand), `value2_entity`, `value2_attribute`, `value2_icon`, `show_toggle`,
+`tap_action` (Standard Detailansicht), `hold_action`.
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`

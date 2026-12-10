@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.20.0";
+export const VERSION = "1.21.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
