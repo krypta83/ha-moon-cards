@@ -240,7 +240,7 @@ Ein Klick auf eine Zeile öffnet die Detailansicht des Sensors.
 `type: custom:ha-moon-appliance-card`
 
 Waschmaschine, Geschirrspüler oder Trockner. Inaktiv nur die Kopfzeile (Standardhöhe einer Kachel),
-aktiv mit Restzeit, Gesamtdauer, Fertig-Zeit, Fortschrittsbalken, Hinweisen und einer Zusammenfassung
+aktiv mit Restzeit, Gesamtdauer, Fertig-Zeit, Fortschrittsbalken, Hinweisen und Details (Programm, Energie, Wasser) untereinander wie in der Entitäten-Karte
 (Programm, Energie, Wasser bzw. verstrichene Zeit) wie bei den anderen Karten.
 
 ```yaml
@@ -265,11 +265,11 @@ entities:
 | `elapsed_entity`   | –             | Verstrichene Zeit (Dauer) oder Startzeitpunkt; Gesamtdauer = verbleibend + verstrichen |
 | `total_entity`     | –             | Gesamtdauer; leer = verbleibend + verstrichen, sonst aus Fortschritt bzw. beim Start gemerkt |
 | `progress_entity`  | –             | Fortschritt in %; leer = aus Gesamtdauer und Restzeit berechnet       |
-| `program_entity`, `program_icon` | – | Programm (Zusammenfassung)                                       |
-| `energy_entity`    | –             | Energie des Durchlaufs (Zusammenfassung)                              |
-| `water_entity`     | –             | Wasser (Zusammenfassung); leer = verstrichene Zeit                    |
+| `program_entity`, `program_icon` | – | Programm (Details)                                              |
+| `energy_entity`    | –             | Energie des Durchlaufs (Details)                              |
+| `water_entity`     | –             | Wasser (Details); leer = verstrichene Zeit                    |
 | `entities`         | –             | Hinweise als Chips (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
-| `show_summary`, `summary_color`, `summary_color_custom`, `summary_opacity` | | wie bei den anderen Karten |
+| `show_summary`     | `true`        | Details anzeigen                                                      |
 | `power_entity`     | –             | Schalter für die Ein/Aus-Taste oben rechts                            |
 | `active_states`    | automatisch   | Liste der Zustände, in denen das Gerät aktiv ist (z.B. `run`)         |
 | `show_progress`, `show_finish_time` | `true` | Fortschrittsbalken und „Fertig um“                       |

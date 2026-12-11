@@ -20,7 +20,7 @@
  */
 
 import {
-  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, statHtml,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
 } from "./ha-moon-common.js";
 
 const DEFAULTS = {
@@ -177,12 +177,16 @@ class HaMoonApplianceCard extends MoonCardBase {
     clearInterval(this._timer);
   }
 
+  /** Startgrösse, bis gemessen ist: Kopf 56px, Zeiten 96px, je Detailzeile 50px */
   getCardSize() {
-    return this._active ? 4 + this._rowCount : 1;
+    if (!this._active) return 1;
+    const c = this._config || {};
+    const n = this._rowCount ?? [c.program_entity, c.energy_entity, c.water_entity || c.elapsed_entity].filter(Boolean).length;
+    return Math.max(3, Math.ceil((56 + 96 + (n ? 8 + n * 50 : 0) + 12 - 2) / 64));
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this._gridRows(this._active ? 5 : 1), min_columns: 4, min_rows: 1 };
+    return { columns: 6, rows: this._gridRows(this.getCardSize()), min_columns: 4, min_rows: 1 };
   }
 
   get _rowsList() {
@@ -331,9 +335,9 @@ class HaMoonApplianceCard extends MoonCardBase {
           </div>
         </div>
         <div class="progress"><div class="fill"></div></div>
+        <div class="details"></div>
         <div class="chips"></div>
-      </div>
-      <div class="footer"></div>`
+      </div>`
     );
     const root = this.shadowRoot;
     if (created) {
@@ -343,7 +347,7 @@ class HaMoonApplianceCard extends MoonCardBase {
         this._hass?.callService("homeassistant", "toggle", { entity_id: this._config.power_entity });
       });
       // Klick auf eine Kennzahl oder einen Hinweis öffnet deren Detailansicht
-      for (const sel of [".footer", ".chips"]) {
+      for (const sel of [".details", ".chips"]) {
         root.querySelector(sel).addEventListener("click", (ev) => {
           const el = ev.composedPath().find((n) => n.dataset?.entity);
           if (!el) return;
@@ -380,9 +384,8 @@ class HaMoonApplianceCard extends MoonCardBase {
       end.innerHTML = "";
     }
 
-    const footer = root.querySelector(".footer");
+    const details = root.querySelector(".details");
     if (!active) {
-      footer.hidden = true;
       // Neuer Durchlauf: gemerkte Gesamtdauer verwerfen
       if (wasActive) {
         try {
@@ -458,24 +461,23 @@ class HaMoonApplianceCard extends MoonCardBase {
     } else if (tm.elapsed != null) {
       items.push({ entity: c.elapsed_entity, icon: "mdi:timer-outline", label: t.elapsed, value: `${this._fmtDur(tm.elapsed)} <span class="unit">h</span>` });
     }
-    this._rowCount = items.length ? 2 : 0;
-    // Wie bei den anderen Karten: bei wenig Platz und drei Kennzahlen die Icons ausblenden
-    this._compactBelow = items.length >= 3 ? 400 : 0;
-    card.classList.toggle("compact", !!this._width && this._width < this._compactBelow);
-    footer.hidden = c.show_summary === false || !items.length;
-    const sig = JSON.stringify(items);
-    if (footer.dataset.sig !== sig) {
-      footer.dataset.sig = sig;
-      footer.innerHTML = items
-        .map((it, i) => `${i ? '<div class="divider"></div>' : ""}${statHtml(`s${i}`)}`)
-        .join("");
-      items.forEach((it, i) => {
-        const stat = footer.querySelector(`.stat-s${i}`);
-        stat.dataset.entity = it.entity;
-        this._setIcon(footer.querySelector(`.s${i}-icon`), it.icon, "");
-        footer.querySelector(`.s${i}-label`).textContent = it.label;
-        footer.querySelector(`.s${i}-value`).innerHTML = it.value;
-      });
+    // Details untereinander wie die Zeilen der Entitäten-Karte: Icon, Wert, darunter die Bezeichnung
+    const show = c.show_summary !== false && items.length;
+    this._rowCount = show ? items.length : 0;
+    details.hidden = !show;
+    const html = show
+      ? items
+          .map(
+            (it) => `<div class="d-row"${it.entity ? ` data-entity="${esc(it.entity)}"` : ""}>
+              <div class="d-icon"><ha-icon icon="${esc(it.icon)}"></ha-icon></div>
+              <div class="d-main"><div class="d-value">${it.value}</div><div class="d-label">${esc(it.label)}</div></div>
+            </div>`
+          )
+          .join("")
+      : "";
+    if (details.dataset.sig !== html) {
+      details.dataset.sig = html;
+      details.innerHTML = html;
     }
   }
 
@@ -544,8 +546,40 @@ const STYLE = `
   .chip ha-icon { display: flex; color: var(--secondary-text-color); }
   .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
-  .footer .stat[data-entity] { cursor: pointer; }
-  .footer .stat-icon { color: var(--moon-color); }
+  /* Details untereinander (Programm, Energie, Wasser) – Zeilen wie in der Entitäten-Karte;
+     auf breiten Karten nebeneinander in Spalten */
+  .details[hidden] { display: none; }
+  .details {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); column-gap: 12px; row-gap: 2px;
+    margin-top: 14px; flex: 1 0 auto; align-content: space-evenly;
+  }
+  .d-row {
+    display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
+    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer; transition: background .2s;
+  }
+  @media (hover: hover) { .d-row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
+  .d-icon {
+    width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    --mdc-icon-size: 20px; color: var(--moon-color);
+    background: color-mix(in srgb, var(--moon-color) 20%, transparent);
+  }
+  .d-icon ha-icon {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
+  }
+  .d-main { flex: 1; min-width: 0; }
+  .d-value {
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.4;
+    color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .d-value .unit { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
+  .d-label {
+    font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  ha-card > .body:last-child .details:last-child { margin-bottom: -6px; }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -590,6 +624,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       active_states: "Aktive Zustände (optional)",
       show_progress: "Fortschrittsbalken anzeigen",
       show_finish_time: "Fertig-Zeit anzeigen",
+      show_summary: "Details anzeigen",
     };
   }
 
@@ -599,7 +634,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       remaining_entity: "Dauer (min, h, s oder HH:MM) oder Zeitstempel der Fertig-Zeit.",
       elapsed_entity: "Gesamtdauer = verbleibende + verstrichene Zeit. Auch ein Zeitstempel „Start“ ist möglich.",
       total_entity: "Leer = verbleibend + verstrichen, sonst aus dem Fortschritt bzw. beim Start gemerkt.",
-      water_entity: "Leer = in der Zusammenfassung erscheint die verstrichene Zeit.",
+      water_entity: "Leer = in den Details erscheint die verstrichene Zeit.",
       progress_entity: "Leer = berechnet aus Gesamtdauer und Restzeit.",
       active_states: "Leer = automatisch. Sonst gilt das Gerät nur in diesen Zuständen als aktiv (z.B. run).",
     };
@@ -643,8 +678,8 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       {
         type: "expandable",
         name: "",
-        title: "Zusammenfassung",
-        icon: "mdi:sigma",
+        title: "Details",
+        icon: "mdi:format-list-bulleted",
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
           {
@@ -657,7 +692,6 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
           },
           { name: "energy_entity", selector: { entity: { domain: "sensor" } } },
           { name: "water_entity", selector: { entity: { domain: "sensor" } } },
-          ...summaryColorSchema(),
         ],
       },
       { type: "moon_list", name: "entities" },
