@@ -11,6 +11,7 @@
   .container { display: grid; grid-template-columns: repeat(12, 36px); gap: 8px; width: 880px;
     background-image: repeating-linear-gradient(to bottom, transparent 0 56px, rgba(255,0,0,.12) 56px 64px); }
   .card { grid-column: span 6; grid-row: span var(--row-size, 1); }
+  .card.fit-rows { height: calc(var(--row-size) * 64px - 8px); }
   .container { grid-template-columns: repeat(12, minmax(0,1fr)); }
 </style>
 <script>
@@ -50,12 +51,17 @@
     { entity: "weather.home" },
     { entity: "weather.home", title: "Zürich", header_values: ["humidity", "pressure", "wind_bearing"], hourly_count: 8, daily_count: 4, color: "blue" },
   ];
+  // Wie HA: Zeilenzahl beim Erstellen lesen, danach nur auf „card-updated“ (localStorage leeren = erstes Laden)
+  Object.keys(localStorage).filter((k) => k.startsWith("ha-moon-rows:")).forEach((k) => localStorage.removeItem(k));
+  window.updates = 0;
   const els = cfgs.map((cfg) => {
-    const cell = document.createElement("div"); cell.className = "card";
+    const cell = document.createElement("div"); cell.className = "card fit-rows";
     const el = document.createElement("ha-moon-weather-card");
-    el.setConfig(cfg); el.layout = "grid"; cell.append(el); g.append(cell); el.hass = hass; return [cell, el];
+    el.setConfig(cfg); el.layout = "grid"; cell.append(el); g.append(cell); el.hass = hass;
+    cell.style.setProperty("--row-size", el.getGridOptions().rows);
+    cell.addEventListener("card-updated", () => { window.updates++; cell.style.setProperty("--row-size", el.getGridOptions().rows); });
+    return [cell, el];
   });
-  setInterval(() => els.forEach(([cell, el]) => cell.style.setProperty("--row-size", el.getGridOptions().rows)), 300);
 </script>
 </body>
 </html>

@@ -157,8 +157,12 @@ class HaMoonWeatherCard extends MoonCardBase {
     this._unsubscribe();
   }
 
+  /** Startgrösse aus typischen Höhen (Kopf 130px, Stunden 82px, Tag 50px), bis gemessen ist */
   getCardSize() {
-    return 3 + (this._config?.show_hourly !== false ? 2 : 0) + (this._config?.show_daily !== false ? Number(this._config?.daily_count) || 3 : 0);
+    const c = this._config || {};
+    const days = c.show_daily !== false ? Math.max(1, Math.min(10, Number(c.daily_count) || DEFAULTS.daily_count)) : 0;
+    const h = 130 + (c.show_hourly !== false ? 82 : 0) + (days ? 8 + days * 50 : 0) + 12;
+    return Math.max(2, Math.ceil((h - 2) / 64));
   }
 
   getGridOptions() {
@@ -417,10 +421,12 @@ class HaMoonWeatherCard extends MoonCardBase {
         .map((d) => {
           const sec = [this._condText(d.cond)];
           if (c.show_precipitation !== false && d.pp >= 20) sec.push(`${this._fmt(Math.round(d.pp), 0)} %`);
-          return `<div class="d-row">
+          return `<div class="d-row" style="--row-color:${cssColor(COND_COLOR[d.cond] || "blue-grey")}">
             <div class="d-icon"><ha-icon icon="${this._icon(d.cond, false)}"></ha-icon></div>
-            <div class="d-info"><div class="d-name">${esc(this._dayLabel(d.date))}</div><div class="d-sec">${esc(sec.join(" · "))}</div></div>
-            <div class="d-temp">${esc(this._deg(d.hi))}<span class="lo">&nbsp;/ ${esc(this._deg(d.lo))}</span></div>
+            <div class="d-main">
+              <div class="d-line1"><span class="d-name">${esc(this._dayLabel(d.date))}</span><span class="d-temp">${esc(this._deg(d.hi))}<span class="lo">&nbsp;/ ${esc(this._deg(d.lo))}</span></span></div>
+              <div class="d-sec">${esc(sec.join(" · "))}</div>
+            </div>
           </div>`;
         })
         .join("");
@@ -462,7 +468,7 @@ const STYLE = `
 
   /* Stundenleiste: gleicher Hintergrund wie die Zusammenfassung der anderen Karten */
   .hourly {
-    display: flex; margin-top: 16px; padding: 10px 4px; border-radius: var(--ha-card-border-radius, 12px);
+    display: flex; margin-top: 12px; padding: 10px 4px; border-radius: var(--ha-card-border-radius, 12px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
   .hourly[hidden], .daily[hidden] { display: none; }
@@ -472,35 +478,38 @@ const STYLE = `
   .h-cell:first-child ha-icon { color: var(--moon-color); }
   .h-temp { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600); font-variant-numeric: tabular-nums; }
 
-  /* Tage wie die Zeilen der Entitäten-Karte */
+  /* Tage wie die Zeilen der Entitäten- und Geräte-Karte */
   /* Übriger Platz der Rasterzelle verteilt sich auf die Tage – kein Leerraum unten */
-  .daily { display: flex; flex-direction: column; margin-top: 8px; flex: 1 0 auto; }
-  .d-row { position: relative; flex: 1 0 56px; min-height: 56px; display: flex; align-items: center; gap: 10px; }
-  .d-row + .d-row::before {
-    content: ""; position: absolute; top: 0; left: 46px; right: 0; height: 1px;
-    background: var(--divider-color, rgba(0,0,0,.12));
+  .daily { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; flex: 1 0 auto; }
+  .d-row {
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
+    border-radius: var(--ha-border-radius-md, 10px);
   }
   .d-icon {
     width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
     border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
-    color: var(--secondary-text-color); --mdc-icon-size: 22px;
+    --mdc-icon-size: 20px; color: var(--row-color);
+    background: color-mix(in srgb, var(--row-color) 20%, transparent);
   }
-  .d-icon ha-icon { display: flex; }
-  .d-info { flex: 1; min-width: 0; }
+  .d-icon ha-icon {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
+  }
+  .d-main { flex: 1; min-width: 0; }
+  .d-line1 { display: flex; align-items: baseline; gap: 8px; }
   .d-name {
-    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.4;
-    color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-text-color);
   }
   .d-sec {
     font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .d-temp {
-    flex: none; font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-bold, 600);
-    font-variant-numeric: tabular-nums; color: var(--primary-text-color); white-space: nowrap;
+    flex: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600); color: var(--primary-text-color);
   }
-  .d-temp .lo { color: var(--secondary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
+  .d-temp .lo { color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
   ha-card > .daily:last-child { margin-bottom: -6px; }
 `;
 

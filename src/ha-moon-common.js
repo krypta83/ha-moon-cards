@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.24.0";
+export const VERSION = "1.25.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -368,6 +368,17 @@ export class MoonCardBase extends HTMLElement {
     const exact = (h + gap) / (rh + gap);
     const rows = Math.max(1, this._canShrink ? Math.round(exact) : Math.ceil((h - 10 + gap) / (rh + gap)));
     this._naturalRows = rows;
+    if (this._sizeByContent) {
+      try {
+        localStorage.setItem(this._rowsKey, String(rows));
+      } catch (e) {}
+      // HA liest die Zeilenzahl nur beim Erstellen der Karte (vor der Messung): neu anfordern,
+      // sonst bleibt die Schätzung stehen und der Inhalt wird auf deren Höhe gestreckt
+      if (this._inGrid && rows !== this._reportedRows && rows !== this._announcedRows) {
+        this._announcedRows = rows;
+        this.dispatchEvent(new Event("card-updated", { bubbles: true, composed: true }));
+      }
+    }
     // Automatische Höhe im Raster: auf ganze Zeilen aufrunden
     const snap = this._inGrid && !this._fit;
     const target = snap ? `${rows * (rh + gap) - gap}px` : "";
@@ -375,7 +386,24 @@ export class MoonCardBase extends HTMLElement {
   }
   /** Standard-Zeilenzahl: gemessene Höhe (Inhaltskarten) bzw. Vorgabe der Karte */
   _gridRows(fallback) {
-    return this._sizeByContent && this._naturalRows ? this._naturalRows : fallback;
+    if (!this._sizeByContent) return fallback;
+    // Vor der ersten Messung: zuletzt gemessene Höhe dieser Konfiguration (kein Springen beim Laden)
+    let rows = this._naturalRows;
+    if (!rows) {
+      try {
+        rows = Number(localStorage.getItem(this._rowsKey)) || 0;
+      } catch (e) {}
+    }
+    this._reportedRows = rows || fallback;
+    return this._reportedRows;
+  }
+  /** Speicherschlüssel der gemessenen Zeilenzahl: Kartentyp + Konfiguration + Breite */
+  get _rowsKey() {
+    const { grid_options, ...cfg } = this._config || {};
+    const str = `${this.localName}|${grid_options?.columns ?? ""}|${JSON.stringify(cfg)}`;
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) hash = (Math.imul(hash, 31) + str.charCodeAt(i)) | 0;
+    return `ha-moon-rows:${(hash >>> 0).toString(36)}`;
   }
   /** Diagrammhöhe: im Raster mit fester Höhe der verfügbare Platz, sonst die Vorgabe */
   _chartHeight(def, min = 60) {
