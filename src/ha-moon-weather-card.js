@@ -541,8 +541,10 @@ const STYLE = `
   .daily { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; flex: 1 0 auto; }
   .d-row {
     flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
-    border-radius: var(--ha-border-radius-md, 10px);
+    border-radius: var(--ha-border-radius-md, 10px); transition: background .2s;
   }
+  /* Hover wie in der Entitäten-Karte (Klick = Aktion der Karte) */
+  @media (hover: hover) { .d-row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
   .d-icon {
     width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
     border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));

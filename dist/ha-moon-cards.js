@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.27.5 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.27.6 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.27.5";
+const VERSION = "1.27.6";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -8259,8 +8259,10 @@ const STYLE = `
   .daily { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; flex: 1 0 auto; }
   .d-row {
     flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
-    border-radius: var(--ha-border-radius-md, 10px);
+    border-radius: var(--ha-border-radius-md, 10px); transition: background .2s;
   }
+  /* Hover wie in der Entitäten-Karte (Klick = Aktion der Karte) */
+  @media (hover: hover) { .d-row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
   .d-icon {
     width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
     border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
