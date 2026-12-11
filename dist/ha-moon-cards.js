@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.27.7 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.28.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.27.7";
+const VERSION = "1.28.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -5477,6 +5477,36 @@ const INACTIVE = new Set([
   "aus", "bereit", "fertig", "beendet", "inaktiv", "ende", "0", "false", "no", "program_ended", "programended",
 ]);
 
+// Kleine Animation rechts im Kopf, solange das Gerät läuft (Farbe = Kartenfarbe)
+const ANIM = {
+  washer: `<svg viewBox="0 0 44 44" aria-hidden="true">
+    <defs><clipPath id="moon-drum"><circle cx="22" cy="22" r="17"/></clipPath></defs>
+    <circle class="glass" cx="22" cy="22" r="17"/>
+    <g clip-path="url(#moon-drum)">
+      <path class="water wave" d="M0 26 q5 -3 10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 V44 H0 Z"/>
+      <g class="spin"><rect class="item" x="13" y="12" width="7" height="5" rx="2"/><rect class="item soft" x="25" y="27" width="6" height="5" rx="2"/></g>
+      <circle class="bubble" cx="15" cy="32" r="1.6"/><circle class="bubble b2" cx="24" cy="34" r="1.2"/><circle class="bubble b3" cx="30" cy="31" r="1.4"/>
+    </g>
+    <circle class="ring" cx="22" cy="22" r="19.5"/>
+  </svg>`,
+  dishwasher: `<svg viewBox="0 0 44 44" aria-hidden="true">
+    <defs><clipPath id="moon-drum"><circle cx="22" cy="22" r="17"/></clipPath></defs>
+    <circle class="glass" cx="22" cy="22" r="17"/>
+    <g clip-path="url(#moon-drum)">
+      <g class="arm"><rect class="item" x="9" y="30" width="26" height="3" rx="1.5"/></g>
+      <circle class="item" cx="22" cy="31.5" r="2.6"/>
+      <circle class="bubble drop" cx="15" cy="27" r="1.5"/><circle class="bubble drop b2" cx="22" cy="25" r="1.5"/><circle class="bubble drop b3" cx="29" cy="27" r="1.5"/>
+    </g>
+    <circle class="ring" cx="22" cy="22" r="19.5"/>
+  </svg>`,
+  dryer: `<svg viewBox="0 0 44 44" aria-hidden="true">
+    <circle class="glass" cx="22" cy="24" r="15"/>
+    <g class="spin dry"><rect class="item" x="14" y="18" width="7" height="5" rx="2"/><rect class="item soft" x="23" y="25" width="7" height="5" rx="2"/></g>
+    <circle class="ring" cx="22" cy="24" r="17"/>
+    <g class="heat"><path d="M14 4 q2 2 0 4"/><path class="h2" d="M22 3 q2 2 0 4"/><path class="h3" d="M30 4 q2 2 0 4"/></g>
+  </svg>`,
+};
+
 const TICK_MS = 30 * 1000;
 const STORE = "ha-moon-appliance-total:";
 
@@ -5769,18 +5799,33 @@ class HaMoonApplianceCard extends MoonCardBase {
     root.querySelector(".body").hidden = !active;
     root.querySelector(".subtitle").textContent = c.entity && h.states[c.entity] ? this._stateText(c.entity) : t.off;
 
-    // Ein/Aus-Taste
+    // Kopf rechts: Animation (läuft) und Ein/Aus-Taste
     const end = root.querySelector(".header-end");
+    const anim = active && c.animate !== false ? this._type : "";
+    let animEl = end.querySelector(".anim");
+    if (anim) {
+      if (!animEl) {
+        animEl = document.createElement("div");
+        animEl.className = "anim";
+        end.prepend(animEl);
+      }
+      if (animEl.dataset.type !== anim) {
+        animEl.dataset.type = anim;
+        animEl.innerHTML = ANIM[anim];
+      }
+    } else if (animEl) {
+      animEl.remove();
+    }
+    let btn = end.querySelector(".power");
     if (c.power_entity) {
       const on = h.states[c.power_entity]?.state === "on";
-      let btn = end.querySelector(".power");
       if (!btn) {
-        end.innerHTML = `<button class="power" title="${esc(t.power)}" aria-label="${esc(t.power)}"><ha-icon icon="mdi:power"></ha-icon></button>`;
+        end.insertAdjacentHTML("beforeend", `<button class="power" title="${esc(t.power)}" aria-label="${esc(t.power)}"><ha-icon icon="mdi:power"></ha-icon></button>`);
         btn = end.querySelector(".power");
       }
       btn.classList.toggle("on", on);
-    } else if (end.firstChild) {
-      end.innerHTML = "";
+    } else if (btn) {
+      btn.remove();
     }
 
     const details = root.querySelector(".details");
@@ -5895,7 +5940,33 @@ const STYLE = `
   ha-card.inactive { padding-bottom: 0; }
   ha-card.inactive .icon-wrap { color: var(--secondary-text-color); }
   ha-card.inactive .icon-wrap::before { background: var(--secondary-text-color); opacity: .15; }
-  .header-end { display: flex; align-items: center; }
+  .header-end { display: flex; align-items: center; gap: 10px; }
+
+  /* Animation je Gerätetyp, solange es läuft */
+  .anim { width: 44px; height: 44px; flex: none; color: var(--moon-color); animation: moon-body-in .35s ease-out both; }
+  .anim svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .anim .glass { fill: color-mix(in srgb, currentColor 10%, transparent); }
+  .anim .ring { fill: none; stroke: color-mix(in srgb, currentColor 35%, transparent); stroke-width: 2.5; }
+  .anim .water { fill: color-mix(in srgb, currentColor 45%, transparent); }
+  .anim .item { fill: currentColor; }
+  .anim .item.soft { opacity: .6; }
+  .anim .wave { animation: moon-wave 2.4s linear infinite; }
+  .anim .spin { transform-origin: 22px 22px; animation: moon-spin 1.6s linear infinite; }
+  .anim .spin.dry { transform-origin: 22px 24px; animation-duration: 2.2s; }
+  .anim .arm { transform-origin: 22px 31px; animation: moon-sweep 1.8s ease-in-out infinite alternate; }
+  .anim .bubble { fill: #fff; opacity: 0; animation: moon-rise 2.2s ease-in infinite; }
+  .anim .bubble.drop { fill: currentColor; }
+  .anim .b2 { animation-delay: .7s; }
+  .anim .b3 { animation-delay: 1.4s; }
+  .anim .heat path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; animation: moon-heat 1.6s ease-in-out infinite; }
+  .anim .heat .h2 { animation-delay: .25s; }
+  .anim .heat .h3 { animation-delay: .5s; }
+  @keyframes moon-wave { to { transform: translateX(-40px); } }
+  @keyframes moon-spin { to { transform: rotate(360deg); } }
+  @keyframes moon-sweep { from { transform: rotate(-35deg); } to { transform: rotate(35deg); } }
+  @keyframes moon-rise { 0% { transform: translateY(6px); opacity: 0; } 30% { opacity: .9; } 100% { transform: translateY(-14px); opacity: 0; } }
+  @keyframes moon-heat { 0%, 100% { transform: translateY(2px); opacity: .3; } 50% { transform: translateY(-2px); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .anim * { animation: none !important; } }
   .header-end:empty { display: none; }
   .power {
     width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; padding: 0;
@@ -6023,6 +6094,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       active_states: "Aktive Zustände (optional)",
       show_progress: "Fortschrittsbalken anzeigen",
       show_finish_time: "Fertig-Zeit anzeigen",
+      animate: "Animationen (Gerät im Kopf, Fortschritt)",
       show_summary: "Details anzeigen",
     };
   }

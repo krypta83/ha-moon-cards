@@ -270,6 +270,7 @@ entities:
 | `water_entity`     | –             | Wasser (Details); leer = verstrichene Zeit                    |
 | `entities`         | –             | Hinweise als Chips (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
 | `show_summary`     | `true`        | Details anzeigen                                                      |
+| `animate`          | `true`        | Animation im Kopf, solange das Gerät läuft (Trommel, Sprüharm bzw. Trockner) und Fortschritt |
 | `power_entity`     | –             | Schalter für die Ein/Aus-Taste oben rechts                            |
 | `active_states`    | automatisch   | Liste der Zustände, in denen das Gerät aktiv ist (z.B. `run`)         |
 | `show_progress`, `show_finish_time` | `true` | Fortschrittsbalken und „Fertig um“                       |
