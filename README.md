@@ -390,8 +390,8 @@ HEX; im Editor bis zu 3 Schwellwerte mit Farbwähler),
 
 `type: custom:ha-moon-weather-card`
 
-Wetter im Moon-Stil: oben Name · Wetterlage, die grosse Temperatur und 2–3 frei wählbare Werte, rechts das Icon
-der Wetterlage (Farbe automatisch nach Wetterlage). Darunter eine Stundenleiste („Jetzt“ und die nächsten Stunden)
+Wetter im Moon-Stil: oben das Icon der Wetterlage, die Wetterlage, darunter Ort · Höchst / Tiefst und rechts die Temperatur;
+darunter 2–3 frei wählbare Werte als Mini-Kacheln (Farbe automatisch nach Wetterlage). Dann eine Stundenleiste („Jetzt“ und die nächsten Stunden)
 und die Tagesvorhersage mit Höchst- und Tiefstwert sowie Regenwahrscheinlichkeit. Die Vorhersage kommt live von
 Home Assistant (`weather/subscribe_forecast`, täglich, zweimal täglich oder stündlich). Die Karte richtet ihre
 Höhe nach dem Inhalt am Raster aus; übriger Platz verteilt sich auf die Tage.
@@ -410,7 +410,7 @@ daily_count: 3
 |----------------------|---------------------------------|------------------------------------------------------------|
 | `entity`             | –                               | Wetter-Entität (`weather.*`)                               |
 | `title`              | Name der Entität                | Name vor der Wetterlage                                    |
-| `header_values`      | `[apparent_temperature, wind]`  | Bis zu 3 Werte im Kopf (siehe unten)                       |
+| `header_values`      | `[apparent_temperature, wind]`  | Bis zu 3 Werte als Kacheln unter dem Kopf (siehe unten) |
 | `temperature_entity` | –                               | Eigener Temperatursensor statt der Temperatur des Dienstes |
 | `show_hourly`        | `true`                          | Stundenleiste anzeigen                                     |
 | `hourly_count`       | `6`                             | Anzahl Stunden inkl. „Jetzt“ (2–12)                        |

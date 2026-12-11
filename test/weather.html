@@ -50,12 +50,13 @@
   const cfgs = [
     { entity: "weather.home" },
     { entity: "weather.home", title: "Zürich", header_values: ["humidity", "pressure", "wind_bearing"], hourly_count: 8, daily_count: 4, color: "blue" },
+    { entity: "weather.home", title: "Sumiswald", header_values: ["apparent_temperature", "wind", "humidity"], hourly_count: 4, narrow: true },
   ];
   // Wie HA: Zeilenzahl beim Erstellen lesen, danach nur auf „card-updated“ (localStorage leeren = erstes Laden)
   Object.keys(localStorage).filter((k) => k.startsWith("ha-moon-rows:")).forEach((k) => localStorage.removeItem(k));
   window.updates = 0;
   const els = cfgs.map((cfg) => {
-    const cell = document.createElement("div"); cell.className = "card fit-rows";
+    const cell = document.createElement("div"); cell.className = "card fit-rows"; if (cfg.narrow) cell.style.gridColumn = "span 4";
     const el = document.createElement("ha-moon-weather-card");
     el.setConfig(cfg); el.layout = "grid"; cell.append(el); g.append(cell); el.hass = hass;
     cell.style.setProperty("--row-size", el.getGridOptions().rows);

@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.26.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.27.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.26.0";
+const VERSION = "1.27.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -7772,6 +7772,13 @@ const HEADER_VALUES = [
   ["precipitation", "Niederschlagsmenge"],
 ];
 const MAX_HEADER_VALUES = 3;
+const VALUE_ICON = {
+  apparent_temperature: "mdi:thermometer", wind: "mdi:weather-windy", wind_speed: "mdi:weather-windy",
+  wind_bearing: "mdi:compass-outline", wind_gust_speed: "mdi:weather-windy-variant", humidity: "mdi:water-percent",
+  pressure: "mdi:gauge", dew_point: "mdi:thermometer-water", uv_index: "mdi:white-balance-sunny",
+  cloud_coverage: "mdi:weather-cloudy", visibility: "mdi:eye-outline", precipitation_probability: "mdi:umbrella-outline",
+  precipitation: "mdi:weather-pouring",
+};
 
 const ICON = {
   "clear-night": "mdi:weather-night", cloudy: "mdi:weather-cloudy", exceptional: "mdi:alert-circle-outline",
@@ -7816,6 +7823,7 @@ class HaMoonWeatherCard extends MoonCardBase {
   constructor() {
     super();
     this._sizeByContent = true;
+    this._compactBelow = 300; // schmal (6 Spalten): Icons in den Kacheln ausblenden
     this._fc = { hourly: null, daily: null };
     this._subs = {};
   }
@@ -7869,11 +7877,11 @@ class HaMoonWeatherCard extends MoonCardBase {
     this._unsubscribe();
   }
 
-  /** Startgrösse aus typischen Höhen (Kopf 130px, Stunden 82px, Tag 50px), bis gemessen ist */
+  /** Startgrösse aus typischen Höhen (Kopf 76px, Kacheln 62px, Stunden 82px, Tag 50px), bis gemessen ist */
   getCardSize() {
     const c = this._config || {};
     const days = c.show_daily !== false ? Math.max(1, Math.min(10, Number(c.daily_count) || DEFAULTS.daily_count)) : 0;
-    const h = 130 + (c.show_hourly !== false ? 82 : 0) + (days ? 8 + days * 50 : 0) + 12;
+    const h = 76 + 62 + (c.show_hourly !== false ? 82 : 0) + (days ? 8 + days * 50 : 0) + 12;
     return Math.max(2, Math.ceil((h - 2) / 64));
   }
 
@@ -7971,7 +7979,7 @@ class HaMoonWeatherCard extends MoonCardBase {
     return dirs[Math.round((((n % 360) + 360) % 360) / 45) % 8];
   }
 
-  /** Ein Wert der Kopfzeile, z.B. „Gefühlt 16°“ oder „Wind 12 km/h NW“ */
+  /** Kachel unter dem Kopf: Wert, Bezeichnung und Icon, z.B. „12 km/h“ / „Wind · NW“ */
   _headerValue(key, st) {
     const a = st.attributes;
     const t = this._t;
@@ -7981,9 +7989,9 @@ class HaMoonWeatherCard extends MoonCardBase {
       case "apparent_temperature": v = a.apparent_temperature != null ? this._deg(a.apparent_temperature) : null; break;
       case "dew_point": v = a.dew_point != null ? this._deg(a.dew_point) : null; break;
       case "wind": {
-        const sp = this._num(a.wind_speed, a.wind_speed_unit, 0);
+        v = this._num(a.wind_speed, a.wind_speed_unit, 0);
         const dir = this._compass(a.wind_bearing);
-        v = sp ? `${sp}${dir ? ` ${dir}` : ""}` : null;
+        if (v && dir) return { icon: VALUE_ICON.wind, label: `${t.wind} · ${dir}`, value: v };
         break;
       }
       case "wind_speed": v = this._num(a.wind_speed, a.wind_speed_unit, 0); break;
@@ -7997,7 +8005,7 @@ class HaMoonWeatherCard extends MoonCardBase {
       case "precipitation_probability": v = this._num(first.precipitation_probability, "%", 0); break;
       case "precipitation": v = this._num(first.precipitation, a.precipitation_unit); break;
     }
-    return v == null ? null : `${t[key] || key} ${v}`;
+    return v == null ? null : { icon: VALUE_ICON[key] || "mdi:information-outline", label: t[key] || key, value: v };
   }
 
   /** Tagesvorhersage: auch bei twice_daily ein Eintrag pro Tag (Höchst-/Tiefstwert) */
@@ -8046,7 +8054,8 @@ class HaMoonWeatherCard extends MoonCardBase {
     const t = this._t;
     this._ensureCard(
       STYLE,
-      `${HEADER_HTML.replace('<div class="subtitle"></div>', '<div class="temp"></div><div class="subtitle"></div>')}
+      `${HEADER_HTML}
+      <div class="tiles"></div>
       <div class="hourly"></div>
       <div class="daily"></div>`
     );
@@ -8056,8 +8065,9 @@ class HaMoonWeatherCard extends MoonCardBase {
     const h = this._hass;
     const st = h?.states[c.entity];
     const titleEl = root.querySelector(".title");
-    const tempEl = root.querySelector(".temp");
+    const tempEl = root.querySelector(".header-end");
     const subEl = root.querySelector(".subtitle");
+    const tilesEl = root.querySelector(".tiles");
     const hourlyEl = root.querySelector(".hourly");
     const dailyEl = root.querySelector(".daily");
     if (!h) return;
@@ -8065,7 +8075,7 @@ class HaMoonWeatherCard extends MoonCardBase {
       titleEl.textContent = c.title || (st ? this._entityName(t.default_title) : t.default_title);
       tempEl.textContent = "–";
       subEl.textContent = st ? t.unavailable : t.no_entity;
-      hourlyEl.hidden = dailyEl.hidden = true;
+      hourlyEl.hidden = dailyEl.hidden = tilesEl.hidden = true;
       return;
     }
     const a = st.attributes;
@@ -8076,7 +8086,11 @@ class HaMoonWeatherCard extends MoonCardBase {
       card.style.setProperty("--moon-color", cssColor(COND_COLOR[cond] || "blue-grey"));
     }
 
-    // Kopf: Name · Wetterlage, grosse Temperatur, 2–3 gewählte Werte
+    // Tage (auch für Höchst/Tiefst von heute im Kopf)
+    const dayList = this._fc.daily || (a.forecast && Number(a.supported_features) & FEAT_DAILY ? a.forecast : null) || (!this._fc.hourly ? a.forecast : null);
+    const allDays = this._days(dayList);
+
+    // Kopf: Wetterlage, darunter Ort · Höchst / Tiefst, Temperatur rechts
     const name = c.title || this._entityName(t.default_title);
     const condText = (() => {
       try {
@@ -8085,17 +8099,30 @@ class HaMoonWeatherCard extends MoonCardBase {
         return this._condText(cond);
       }
     })();
-    titleEl.textContent = [name, condText].filter(Boolean).join(" · ");
+    titleEl.textContent = condText || name;
+    const today = allDays[0] && allDays[0].date.toDateString() === new Date().toDateString() ? allDays[0] : null;
+    const hilo = today && Number.isFinite(today.hi) ? `${this._deg(today.hi)} / ${this._deg(today.lo)}` : "";
+    subEl.textContent = [condText ? name : "", hilo].filter(Boolean).join(" · ");
+    subEl.hidden = !subEl.textContent;
     const tSt = c.temperature_entity ? h.states[c.temperature_entity] : null;
     const temp = tSt && Number.isFinite(parseFloat(tSt.state)) ? parseFloat(tSt.state) : Number(a.temperature);
     const unit = (tSt && tSt.attributes.unit_of_measurement) || a.temperature_unit || "°C";
     tempEl.innerHTML = Number.isFinite(temp)
-      ? `${esc(this._fmt(temp, c.decimals ?? (Number.isInteger(temp) ? 0 : 1)))}<span class="unit">${esc(unit)}</span>`
-      : "–";
+      ? `<span class="temp">${esc(this._fmt(temp, c.decimals ?? (Number.isInteger(temp) ? 0 : 1)))}<span class="unit">${esc(unit)}</span></span>`
+      : "";
+
+    // 2–3 gewählte Werte als Mini-Kacheln
     const keys = (Array.isArray(c.header_values) ? c.header_values : [c.header_values]).filter(Boolean).slice(0, MAX_HEADER_VALUES);
     const vals = keys.map((k) => this._headerValue(k, st)).filter(Boolean);
-    subEl.textContent = vals.join(" · ");
-    subEl.hidden = !vals.length;
+    tilesEl.hidden = !vals.length;
+    tilesEl.style.setProperty("--n", vals.length || 1);
+    const tilesHtml = vals
+      .map((v) => `<div class="tile"><div class="t-value"><ha-icon icon="${v.icon}"></ha-icon><span>${esc(v.value)}</span></div><div class="t-label">${esc(v.label)}</div></div>`)
+      .join("");
+    if (tilesEl.dataset.sig !== tilesHtml) {
+      tilesEl.dataset.sig = tilesHtml;
+      tilesEl.innerHTML = tilesHtml;
+    }
 
     // Stundenleiste: „Jetzt“ + nächste Stunden
     const hourly = this._fc.hourly || (a.forecast && !(Number(a.supported_features) & FEAT_DAILY) ? a.forecast : null);
@@ -8124,8 +8151,7 @@ class HaMoonWeatherCard extends MoonCardBase {
     }
 
     // Tage: Icon, Wochentag, Wetterlage (· Regenwahrscheinlichkeit), Höchst / Tiefst
-    const dayList = this._fc.daily || (a.forecast && Number(a.supported_features) & FEAT_DAILY ? a.forecast : null) || (!this._fc.hourly ? a.forecast : null);
-    const days = this._days(dayList).slice(0, Math.max(1, Math.min(10, Number(c.daily_count) || DEFAULTS.daily_count)));
+    const days = allDays.slice(0, Math.max(1, Math.min(10, Number(c.daily_count) || DEFAULTS.daily_count)));
     const showDaily = c.show_daily !== false && days.length;
     dailyEl.hidden = !showDaily;
     if (showDaily) {
@@ -8163,24 +8189,51 @@ class HaMoonWeatherCard extends MoonCardBase {
 }
 
 const STYLE = `
-  /* Kopf wie im Moon-Stil, aber mit grosser Temperatur: Icon rechts */
-  .header { height: auto; align-items: flex-start; padding-top: 14px; margin: 0; }
-  .header .icon-wrap { order: 2; width: 56px; height: 56px; --mdc-icon-size: 30px; }
-  .header .title {
-    font-size: var(--ha-font-size-xs, 11px); text-transform: uppercase; letter-spacing: 0.08em;
-    color: var(--secondary-text-color); line-height: 1.4;
-  }
-  .temp {
-    font-size: 44px; font-weight: var(--ha-font-weight-medium, 500); line-height: 1.1; letter-spacing: -0.02em;
-    color: var(--primary-text-color); font-variant-numeric: tabular-nums; margin: 2px 0 4px;
-  }
-  .temp .unit { font-size: 16px; letter-spacing: 0; margin-left: 6px; vertical-align: 22px; }
-  .header .subtitle { color: var(--secondary-text-color); white-space: normal; }
+  /* Kopf: Icon der Wetterlage, Wetterlage gross, Ort · Höchst / Tiefst, Temperatur rechts */
+  .header { height: auto; padding-top: 10px; gap: 12px; }
+  .header .icon-wrap { width: 48px; height: 48px; --mdc-icon-size: 28px; }
+  .header .title { font-size: 18px; line-height: 1.3; }
+  .header .subtitle { color: var(--secondary-text-color); }
   .header .subtitle[hidden] { display: none; }
+  .header-end { flex: none; }
+  .temp {
+    font-size: 34px; font-weight: var(--ha-font-weight-medium, 500); line-height: 1; letter-spacing: -0.02em;
+    color: var(--primary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .temp .unit {
+    font-size: 15px; letter-spacing: 0; margin-left: 2px; vertical-align: 14px;
+    color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400);
+  }
+
+  /* Gewählte Werte als Mini-Kacheln */
+  .tiles { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .tiles[hidden] { display: none; }
+  .tile {
+    min-width: 0; padding: 8px; border-radius: var(--ha-border-radius-lg, 12px);
+    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+  }
+  .t-value {
+    display: flex; align-items: center; gap: 5px; min-width: 0;
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600);
+    color: var(--primary-text-color); font-variant-numeric: tabular-nums;
+  }
+  .t-value span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-value ha-icon {
+    --mdc-icon-size: 16px; color: var(--moon-color); flex: none;
+    display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; line-height: 0;
+  }
+  .t-label {
+    margin-top: 2px; font-size: var(--ha-font-size-xs, 11px); color: var(--secondary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* Schmal (6 Spalten): ohne Icons, zentriert – damit nichts abgeschnitten wird */
+  ha-card.compact .tile { padding: 8px 6px; text-align: center; }
+  ha-card.compact .t-value { justify-content: center; font-size: 13px; }
+  ha-card.compact .t-value ha-icon { display: none; }
 
   /* Stundenleiste: gleicher Hintergrund wie die Zusammenfassung der anderen Karten */
   .hourly {
-    display: flex; margin-top: 12px; padding: 10px 4px; border-radius: var(--ha-card-border-radius, 12px);
+    display: flex; margin-top: 10px; padding: 10px 4px; border-radius: var(--ha-card-border-radius, 12px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
   .hourly[hidden], .daily[hidden] { display: none; }
@@ -8236,7 +8289,7 @@ class HaMoonWeatherCardEditor extends MoonEditorBase {
     return {
       entity: "Wetter-Entität",
       title: "Titel (leer = Name der Entität)",
-      header_values: "Werte im Kopf (bis zu 3)",
+      header_values: "Werte als Kacheln unter dem Kopf (bis zu 3)",
       temperature_entity: "Eigene Temperatur (optional)",
       icon: "Icon (leer = nach Wetterlage)",
       color: "Farbe (Automatisch = nach Wetterlage)",
