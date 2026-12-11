@@ -339,39 +339,45 @@ buttons:
 
 `type: custom:ha-moon-entities-card`
 
-Entitäten-Liste wie die HA-Entitätenkarte im Moon-Stil: Icon (aktiv in der Kartenfarbe), Name, darunter die
-letzte Änderung („vor 2 Std.“), rechts ein Schalter (Licht, Schalter, …) oder der Wert. Pro Zeile ist ein
-**zweiter Wert** möglich, z.B. Temperatur und Feuchtigkeit – aus einer anderen Entität oder aus Attributen.
-Nicht verfügbare Entitäten werden abgeblendet. Jede Zeile ist genau eine Rasterzeile hoch: die Karte fluchtet
-mit Kacheln (7 Zeilen = 7 Kacheln, mit Titel eine Zeile mehr).
+Ruhige Liste im Moon-Stil – ideal für viele Messwerte (z.B. eine Wetterstation): pro Zeile ein farbiges Icon,
+der Name mit optionalem Zusatzwert („Temperatur · gefühlt 3.0 °C“, „Wind · NW“), eine kleine **Skala** und der
+Wert. Licht, Schalter usw. bekommen einen Schalter, Text-Zustände wie „Offen“ erscheinen farbig, nicht verfügbare
+Entitäten abgeblendet. Farbe, Icon und Skala ergeben sich aus der `device_class` (Temperatur −10–40 °C orange,
+Feuchte 0–100 % cyan, Wind 0–60 km/h teal, Luftdruck 900–1060 hPa rot, UV 0–11, Helligkeit …), pro Zeile
+überschreibbar. Rechts im Kopf steht die letzte Änderung aller Zeilen. Die Höhe richtet sich nach dem Inhalt am
+Raster aus; übriger Platz verteilt sich auf die Zeilen.
 
 ```yaml
 type: custom:ha-moon-entities-card
-title: Flur                      # optional – ohne Titel keine Kopfzeile
+title: Wetterstation             # optional – ohne Titel keine Kopfzeile
+subtitle: Garten
+icon: mdi:weather-cloudy
 entities:
+  - entity: sensor.temperatur
+    value2_entity: sensor.gefuehlt
+    value2_name: gefühlt
+  - sensor.luftfeuchtigkeit
+  - entity: sensor.wind
+    value2_entity: sensor.windrichtung
+  - entity: sensor.luftdruck
+    min: 900
+    max: 1000
   - light.kueche
-  - binary_sensor.kuechenfenster
-  - entity: sensor.flur_temperatur
-    name: Flur
-    value2_entity: sensor.flur_feuchtigkeit
-    value2_icon: mdi:water-percent
-  - entity: climate.wohnzimmer
-    attribute: current_temperature
-    value2_attribute: current_humidity
-    secondary_info: state
 ```
 
-| Option            | Standard       | Beschreibung                                                          |
-|-------------------|----------------|-----------------------------------------------------------------------|
-| `entities`        | –              | Zeilen (Entität oder Objekt, siehe unten)                             |
-| `title`, `subtitle`, `icon` | –    | Kopfzeile (nur mit Titel)                                             |
-| `color`           | `orange`       | Farbe aktiver Entitäten und Schalter                                  |
-| `secondary_info`  | `last-changed` | Zweite Zeile: `last-changed`, `last-updated`, `state`, `none`         |
-| `show_toggle`     | `true`         | Schalter für Licht, Schalter, Ventilator, Automation …                |
+| Option            | Standard   | Beschreibung                                                              |
+|-------------------|------------|---------------------------------------------------------------------------|
+| `entities`        | –          | Zeilen (Entität oder Objekt, siehe unten)                                 |
+| `title`, `subtitle`, `icon` | – | Kopfzeile (nur mit Titel)                                               |
+| `color`           | `orange`   | Farbe für Zeilen ohne Sensorart (Schalter, aktive Entitäten)              |
+| `show_bars`       | `true`     | Skalen anzeigen                                                           |
+| `show_updated`    | `true`     | Letzte Änderung rechts im Kopf                                            |
+| `secondary_info`  | `none`     | Zusatz neben dem Namen: `last-changed`, `last-updated`, `state`, `none`   |
+| `show_toggle`     | `true`     | Schalter für Licht, Schalter, Ventilator, Automation …                    |
 
-Pro Zeile: `entity`, `name`, `icon`, `color`, `secondary_info` (zusätzlich `entity-id`), `attribute`
-(Wert aus Attribut statt Zustand), `value2_entity`, `value2_attribute`, `value2_icon`, `show_toggle`,
-`tap_action` (Standard Detailansicht), `hold_action`.
+Pro Zeile: `entity`, `name`, `icon`, `color`, `attribute` (Wert aus Attribut statt Zustand), `value2_entity`,
+`value2_attribute`, `value2_name` (Zusatzwert neben dem Namen), `min`, `max`, `show_bar` (Skala),
+`secondary_info` (zusätzlich `entity-id`), `show_toggle`, `tap_action` (Standard Detailansicht), `hold_action`.
 
 ## HA Moon Weather Card
 

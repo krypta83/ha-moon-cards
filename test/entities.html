@@ -21,8 +21,12 @@
   customElements.define("ha-card", class extends HTMLElement {
     connectedCallback(){ Object.assign(this.style,{background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
   });
-  customElements.define("ha-icon", class extends HTMLElement {});
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes(){ return ["icon"]; }
+    attributeChangedCallback(){ this.innerHTML=`<iconify-icon icon="${this.getAttribute("icon")}" width="${getComputedStyle(this).getPropertyValue("--mdc-icon-size")||20}"></iconify-icon>`; }
+  });
 </script>
+<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
 <script type="module" src="../dist/ha-moon-cards.js"></script>
 </head>
 <body>
@@ -43,10 +47,23 @@
       "lock.front": st("locked", { friendly_name: "Haustür" }),
       "climate.living": st("heat", { friendly_name: "Wohnzimmer", current_temperature: 21.4, current_humidity: 48 }, 30),
       "switch.pump": st("unavailable", { friendly_name: "Gartenpumpe" }),
+      "sensor.ws_temp": st("5.1", { friendly_name: "Temperatur", unit_of_measurement: "°C", device_class: "temperature", icon: "mdi:thermometer" }, 2),
+      "sensor.ws_feels": st("3.0", { friendly_name: "Gefühlt", unit_of_measurement: "°C", device_class: "temperature" }, 2),
+      "sensor.ws_hum": st("96", { friendly_name: "Luftfeuchtigkeit", unit_of_measurement: "%", device_class: "humidity", icon: "mdi:water-percent" }, 3),
+      "sensor.ws_dewpoint": st("4.5", { friendly_name: "Taupunkt", unit_of_measurement: "°C", device_class: "temperature", icon: "mdi:thermometer-water" }, 3),
+      "sensor.ws_wind": st("3.6", { friendly_name: "Wind", unit_of_measurement: "km/h", device_class: "wind_speed", icon: "mdi:weather-windy" }, 4),
+      "sensor.ws_gust": st("6.1", { friendly_name: "Windböen", unit_of_measurement: "km/h", device_class: "wind_speed", icon: "mdi:weather-windy-variant" }, 4),
+      "sensor.ws_dir": st("NW", { friendly_name: "Windrichtung" }, 4),
+      "sensor.ws_pressure": st("931.2", { friendly_name: "Luftdruck", unit_of_measurement: "hPa", device_class: "atmospheric_pressure", icon: "mdi:gauge" }, 6),
+      "sensor.ws_uv": st("0", { friendly_name: "UV-Index", unit_of_measurement: "UV index", icon: "mdi:sun-wireless" }, 8),
+      "sensor.ws_lux": st("0", { friendly_name: "Helligkeit", unit_of_measurement: "lx", device_class: "illuminance", icon: "mdi:brightness-5" }, 8),
     },
     callService: (d, s, data) => { if (data.entity_id === "light.kitchen") { lightOn = !lightOn; render(); } console.log("svc", d, s, data); },
   });
   const cards = [
+    { title: "Wetterstation", subtitle: "Garten", icon: "mdi:weather-cloudy", color: "light-blue", entities: [
+      { entity: "sensor.ws_temp", value2_entity: "sensor.ws_feels", value2_name: "gefühlt" }, "sensor.ws_hum", "sensor.ws_dewpoint",
+      { entity: "sensor.ws_wind", value2_entity: "sensor.ws_dir" }, "sensor.ws_gust", "sensor.ws_pressure", "sensor.ws_uv", "sensor.ws_lux"] },
     { title: "", entities: ["light.kitchen", "switch.washer", "binary_sensor.kitchen_window", "binary_sensor.hall_motion",
       { entity: "sensor.hall_temp", name: "Flur", value2_entity: "sensor.hall_hum", value2_icon: "mdi:water-percent" },
       "lock.front", "switch.pump"] },
@@ -78,6 +95,7 @@
     }
   }
   render();
+  setInterval(() => els.forEach(([cell, el]) => cell.style.setProperty("--row-size", el.getGridOptions().rows)), 300);
 </script>
 </body>
 </html>

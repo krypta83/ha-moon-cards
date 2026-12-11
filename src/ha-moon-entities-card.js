@@ -1,7 +1,7 @@
 /**
  * HA Moon Entities Card
- * Liste von Entitäten wie die HA-Entitätenkarte im Moon-Stil: Icon, Name, Zeitpunkt der letzten Änderung,
- * rechts Schalter oder Wert. Pro Zeile ein optionaler zweiter Wert (z.B. Temperatur und Feuchtigkeit).
+ * Ruhige Liste im Moon-Stil: farbiges Icon, Name (mit optionalem Zusatzwert), kleine Skala und Wert –
+ * oder ein Schalter. Farbe, Icon und Skala ergeben sich aus der device_class, pro Zeile überschreibbar.
  *
  * type: custom:ha-moon-entities-card
  * title: Wohnzimmer                 # optional, ohne Titel nur die Zeilen
@@ -9,11 +9,16 @@
  *   - light.kueche
  *   - entity: sensor.wohnzimmer_temperatur
  *     name: Klima Wohnzimmer
- *     value2_entity: sensor.wohnzimmer_feuchtigkeit   # zweiter Wert (andere Entität …)
+ *     value2_entity: sensor.wohnzimmer_feuchtigkeit   # Zusatzwert neben dem Namen (andere Entität …)
+ *     value2_name: Feuchte                            # optionaler Text davor
+ *     min: 0                                          # Skala (leer = nach device_class)
+ *     max: 40
  *   - entity: climate.wohnzimmer
  *     attribute: current_temperature                  # … oder Attribute derselben Entität
  *     value2_attribute: current_humidity
  *     secondary_info: none                            # last-changed | last-updated | state | none
+ * show_bars: true                                     # Skalen anzeigen
+ * show_updated: true                                  # „vor 2 Min.“ rechts im Kopf
  */
 
 import { VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, cssColor } from "./ha-moon-common.js";
@@ -21,7 +26,9 @@ import { VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, cssColor } f
 const DEFAULTS = {
   color: "orange",
   show_toggle: true,
-  secondary_info: "last-changed",
+  show_bars: true,
+  show_updated: true,
+  secondary_info: "none",
   tap_action: { action: "none" },
 };
 
@@ -44,6 +51,21 @@ const STATEFUL = new Set([
   "device_tracker", "person", "script",
 ]);
 const TICK_MS = 30 * 1000;
+const ROW_H = 46;
+// Farbe und Skala nach device_class (Skala: [min, max])
+const CLASS_STYLE = {
+  temperature: ["orange", -10, 40], humidity: ["cyan", 0, 100], moisture: ["cyan", 0, 100],
+  pressure: ["red", 900, 1060], atmospheric_pressure: ["red", 900, 1060], wind_speed: ["teal", 0, 60],
+  illuminance: ["amber", 0, 1000], irradiance: ["amber", 0, 1000], battery: ["green", 0, 100],
+  power: ["amber", 0, 5000], energy: ["amber"], precipitation: ["blue", 0, 20],
+  precipitation_intensity: ["blue", 0, 20], carbon_dioxide: ["light-green", 400, 2000],
+  pm25: ["light-green", 0, 100], pm10: ["light-green", 0, 150], volatile_organic_compounds: ["light-green", 0, 1000],
+  aqi: ["light-green", 0, 200], sound_pressure: ["purple", 30, 100], voltage: ["indigo"], current: ["indigo"],
+  signal_strength: ["blue-grey", -100, -30], distance: ["blue-grey"], speed: ["teal", 0, 60],
+  gas: ["deep-orange"], water: ["blue"], uv_index: ["light-green", 0, 11],
+};
+// Farbe nach Domain für schaltbare/zustandsbehaftete Entitäten (aktiv)
+const DOMAIN_COLOR = { light: "amber", fan: "cyan", climate: "deep-orange", lock: "green", media_player: "indigo", vacuum: "teal" };
 // Ersatz-Übersetzungen, falls HA keine liefert (formatEntityState fehlt)
 const RAW_TEXT = {
   de: {
@@ -68,6 +90,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const rowOf = (e) => (typeof e === "string" ? { entity: e } : e || {});
 
 class HaMoonEntitiesCard extends MoonCardBase {
+  constructor() {
+    super();
+    this._sizeByContent = true;
+    this._compactBelow = 300;
+  }
+
   static get defaults() {
     return DEFAULTS;
   }
@@ -126,13 +154,13 @@ class HaMoonEntitiesCard extends MoonCardBase {
     return this._rows.flatMap((r) => [r.entity, r.value2_entity]).filter(Boolean);
   }
 
-  // Jede Zeile ist genau eine Rasterzeile (56px + 8px Abstand) – die Karte fluchtet mit Kacheln
+  // Höhe nach Inhalt (Zeilen à 46px), am Raster ausgerichtet
   getCardSize() {
-    return Math.max(1, this._rows.length + (this._showHead ? 1 : 0));
+    return Math.max(1, Math.ceil(((this._showHead ? 56 : 4) + this._rows.length * ROW_H + 12) / 64));
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this.getCardSize(), min_columns: 3, min_rows: 1 };
+    return { columns: 6, rows: this._gridRows(this.getCardSize()), min_columns: 3, min_rows: 1 };
   }
 
   /* ---------------- Formatierung ---------------- */
@@ -186,7 +214,7 @@ class HaMoonEntitiesCard extends MoonCardBase {
 
   /** Wert als HTML mit kleiner Einheit (wie in den anderen Karten) */
   _valueHtml(text) {
-    const m = String(text).match(/^(-?[\d'’.,\s]+)\s*(\D{1,6})$/);
+    const m = String(text).match(/^(-?[\d'’.,\s]*\d)\s*([^\d].{0,11})$/);
     return m ? `${esc(m[1].trim())} <span class="unit">${esc(m[2])}</span>` : esc(text);
   }
 
@@ -203,6 +231,21 @@ class HaMoonEntitiesCard extends MoonCardBase {
     } catch (e) {
       return "";
     }
+  }
+
+  /** Farbe, Skala-Min, Skala-Max einer Zeile */
+  _classStyle(r, st) {
+    const dc = st?.attributes?.device_class;
+    const unit = st?.attributes?.unit_of_measurement;
+    let cs = CLASS_STYLE[dc];
+    if (!cs && /uv/i.test(`${r.entity} ${unit || ""}`)) cs = CLASS_STYLE.uv_index;
+    if (!cs && /dew|taupunkt/i.test(r.entity)) cs = ["blue", -10, 30];
+    if (!cs && unit === "%") cs = [null, 0, 100];
+    const domain = r.entity.split(".")[0];
+    const color = r.color || cs?.[0] || DOMAIN_COLOR[domain] || null;
+    const min = r.min ?? (r.attribute ? (/humidity|battery/.test(r.attribute) ? 0 : /temperature/.test(r.attribute) ? -10 : null) : cs?.[1]);
+    const max = r.max ?? (r.attribute ? (/humidity|battery/.test(r.attribute) ? 100 : /temperature/.test(r.attribute) ? 40 : null) : cs?.[2]);
+    return { color, min: min ?? null, max: max ?? null };
   }
 
   _isActive(r, st) {
@@ -227,6 +270,12 @@ class HaMoonEntitiesCard extends MoonCardBase {
     root.querySelector(".subtitle").textContent = this._config.subtitle || "";
     const list = root.querySelector(".rows");
     const rows = this._rows;
+    // Rechts im Kopf: letzte Änderung aller Zeilen
+    const endEl = root.querySelector(".header-end");
+    const latest = Math.max(...rows.map((r) => Date.parse(this._hass.states[r.entity]?.last_changed) || 0), 0);
+    const upd = this._config.show_updated !== false && latest ? this._relTime(new Date(latest).toISOString()) : "";
+    endEl.innerHTML = upd ? `<ha-icon icon="mdi:clock-outline"></ha-icon><span>${esc(upd)}</span>` : "";
+    endEl.classList.toggle("upd", !!upd);
 
     // Zeilen nur bei geänderter Konfiguration neu aufbauen
     const sig = JSON.stringify(rows);
@@ -238,7 +287,8 @@ class HaMoonEntitiesCard extends MoonCardBase {
               (r, i) => `
           <div class="row" data-i="${i}" tabindex="0">
             <div class="r-icon"></div>
-            <div class="r-info"><div class="r-name"></div><div class="r-sec"></div></div>
+            <div class="r-info"><span class="r-name"></span><span class="r-sec"></span></div>
+            <div class="r-bar"><i></i></div>
             <div class="r-end"></div>
           </div>`
             )
@@ -256,7 +306,11 @@ class HaMoonEntitiesCard extends MoonCardBase {
       const active = this._isActive(r, st);
       el.classList.toggle("unavailable", unavailable);
       el.classList.toggle("active", active);
-      el.style.setProperty("--row-color", r.color ? cssColor(r.color) : "var(--moon-color)");
+      const cs = this._classStyle(r, st);
+      const stateful = STATEFUL.has(domain);
+      el.style.setProperty("--row-color", cs.color ? cssColor(cs.color) : "var(--moon-color)");
+      // Messwerte immer farbig, Schaltbares nur wenn aktiv (wie in HA)
+      el.classList.toggle("tinted", !unavailable && (stateful ? active : true));
 
       // Icon wie in HA (ha-state-icon), sonst eigenes Icon
       const ic = el.querySelector(".r-icon");
@@ -278,13 +332,20 @@ class HaMoonEntitiesCard extends MoonCardBase {
       }
 
       el.querySelector(".r-name").textContent = this._name(r);
+      // Zusatz neben dem Namen: zweiter Wert und/oder zweite Zeile, z.B. „· gefühlt 3.0°“
       const mode = r.secondary_info || this._config.secondary_info;
-      let sec = "";
-      if (unavailable) sec = t.unavailable;
-      else if (mode === "last-changed") sec = this._relTime(st.last_changed);
-      else if (mode === "last-updated") sec = this._relTime(st.last_updated);
-      else if (mode === "state") sec = this._stateText(st);
-      else if (mode === "entity-id") sec = r.entity;
+      const parts = [];
+      if (unavailable) parts.push(t.unavailable);
+      else {
+        const st2 = r.value2_entity ? h.states[r.value2_entity] : r.value2_attribute ? st : null;
+        const v2 = st2 ? (r.value2_attribute ? this._attrText(st2, r.value2_attribute) : this._stateText(st2)) : "";
+        if (v2) parts.push([r.value2_name, v2].filter(Boolean).join(" "));
+        if (mode === "last-changed") parts.push(this._relTime(st.last_changed));
+        else if (mode === "last-updated") parts.push(this._relTime(st.last_updated));
+        else if (mode === "state") parts.push(this._stateText(st));
+        else if (mode === "entity-id") parts.push(r.entity);
+      }
+      const sec = parts.filter(Boolean).map((p) => `· ${p}`).join(" ");
       const secEl = el.querySelector(".r-sec");
       secEl.textContent = sec;
       secEl.hidden = !sec;
@@ -300,14 +361,20 @@ class HaMoonEntitiesCard extends MoonCardBase {
         html = `<button class="tg${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(this._name(r))}"><span></span></button>`;
       } else {
         const v1 = r.attribute ? this._attrText(st, r.attribute) : this._stateText(st);
-        const st2 = r.value2_entity ? h.states[r.value2_entity] : r.value2_attribute ? st : null;
-        const v2 = st2 ? (r.value2_attribute ? this._attrText(st2, r.value2_attribute) : this._stateText(st2)) : "";
         html = `<span class="val">${this._valueHtml(v1)}</span>`;
-        if (v2) {
-          html += `<span class="sep"></span><span class="val v2">${
-            r.value2_icon ? `<ha-icon icon="${esc(r.value2_icon)}"></ha-icon>` : ""
-          }${this._valueHtml(v2)}</span>`;
-        }
+      }
+
+      // Skala: nur bei Zahlen mit bekanntem Bereich; sonst bleibt der Platz frei (Werte bleiben bündig)
+      const bar = el.querySelector(".r-bar");
+      const num = parseFloat(r.attribute ? st?.attributes?.[r.attribute] : st?.state);
+      const showBar =
+        this._config.show_bars !== false && r.show_bar !== false && !unavailable && !toggle &&
+        Number.isFinite(num) && cs.min != null && cs.max != null && Number(cs.max) > Number(cs.min);
+      bar.classList.toggle("on", showBar);
+      bar.classList.toggle("none", this._config.show_bars === false);
+      if (showBar) {
+        const pct = Math.max(0, Math.min(1, (num - cs.min) / (cs.max - cs.min)));
+        bar.firstElementChild.style.width = `${Math.max(pct * 100, pct > 0 ? 4 : 0)}%`;
       }
       if (end.dataset.sig !== html) {
         end.dataset.sig = html;
@@ -375,51 +442,59 @@ class HaMoonEntitiesCard extends MoonCardBase {
 }
 
 const STYLE = `
-  /* Jede Zeile = eine Rasterzeile: 56px hoch, 8px Abstand mit Trennlinie */
-  ha-card { padding-bottom: 0; }
+  /* Ruhige Liste: Zeilen à 46px mit Trennlinie, Icon 28px, Skala und Wert rechts bündig */
   ha-card.no-head .header { display: none; }
-  .rows { display: flex; flex-direction: column; gap: 8px; }
-  ha-card:not(.no-head) .rows { margin-top: 8px; }
+  ha-card.no-head { padding-top: 4px; }
+  .header-end.upd {
+    margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none;
+    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); --mdc-icon-size: 14px;
+  }
+  .header-end ha-icon { display: flex; }
+  /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – kein Leerraum unten */
+  .rows { display: flex; flex-direction: column; flex: 1 0 auto; }
   .row {
-    position: relative; height: 56px; display: flex; align-items: center; gap: 10px; min-width: 0;
-    cursor: pointer; border-radius: 10px; outline: none; -webkit-tap-highlight-color: transparent;
+    position: relative; flex: 1 0 ${ROW_H}px; min-height: ${ROW_H}px; display: flex; align-items: center; gap: 10px; min-width: 0;
+    cursor: pointer; border-radius: 8px; outline: none; -webkit-tap-highlight-color: transparent;
   }
   .row + .row::before {
-    content: ""; position: absolute; top: -4.5px; left: 46px; right: 0; height: 1px;
+    content: ""; position: absolute; top: 0; left: 38px; right: 0; height: 1px;
     background: var(--divider-color, rgba(0,0,0,.12));
   }
   .row:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .r-icon {
-    width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; flex: none; display: flex; align-items: center; justify-content: center;
     border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
-    --mdc-icon-size: 22px; color: var(--secondary-text-color);
+    --mdc-icon-size: 17px; color: var(--secondary-text-color);
     background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     transition: background .2s, color .2s;
   }
   .r-icon ha-icon, .r-icon ha-state-icon { display: flex; }
-  .row.active .r-icon { color: var(--row-color); background: color-mix(in srgb, var(--row-color) 18%, transparent); }
-  @media (hover: hover) { .row:hover .r-icon { filter: brightness(.96); } }
-  .r-info { flex: 1; min-width: 0; }
+  .row.tinted .r-icon { color: var(--row-color); background: color-mix(in srgb, var(--row-color) 16%, transparent); }
+  @media (hover: hover) { .row:hover .r-icon { filter: brightness(.95); } }
+  .r-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .r-name {
     font-size: var(--ha-tile-info-primary-font-size, var(--ha-font-size-m, 14px));
-    font-weight: var(--ha-font-weight-medium, 500); line-height: 1.4; color: var(--primary-text-color);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-text-color);
   }
-  .r-sec {
-    font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
+  .r-sec { font-size: var(--ha-font-size-xs, 11px); color: var(--secondary-text-color); margin-left: 4px; }
   .r-sec[hidden] { display: none; }
-  .r-end { flex: none; display: flex; align-items: center; gap: 10px; max-width: 55%; }
+  /* Skala */
+  .r-bar {
+    width: 84px; height: 6px; flex: none; border-radius: 3px; position: relative; overflow: hidden;
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); visibility: hidden;
+  }
+  .r-bar.on { visibility: visible; }
+  .r-bar.none { display: none; }
+  .r-bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: var(--row-color); transition: width .4s ease; }
+  ha-card.compact .r-bar { width: 48px; }
+  .r-end { flex: none; display: flex; align-items: center; justify-content: flex-end; min-width: 76px; max-width: 45%; }
   .val {
-    display: flex; align-items: center; gap: 4px; white-space: nowrap;
-    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500);
+    display: flex; align-items: baseline; gap: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600);
     color: var(--primary-text-color); font-variant-numeric: tabular-nums;
   }
-  .val .unit { font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
-  .val ha-icon { --mdc-icon-size: 16px; display: flex; color: var(--secondary-text-color); }
-  .sep { width: 1px; height: 18px; background: var(--divider-color, rgba(0,0,0,.12)); }
-  .r-end.text-active .val:first-child { color: var(--row-color); }
+  .val .unit { font-size: var(--ha-font-size-xs, 11px); font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
+  .r-end.text-active .val { color: var(--row-color); }
   .chev { --mdc-icon-size: 20px; display: flex; color: var(--secondary-text-color); }
   .row.unavailable { opacity: .5; }
 
@@ -437,7 +512,7 @@ const STYLE = `
   .tg.on { background: var(--row-color); }
   .tg.on span { transform: translateX(16px); }
   .tg:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  .empty { height: 56px; display: flex; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
+  .empty { height: ${ROW_H}px; display: flex; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -455,12 +530,15 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
           entity: "Entität",
           name: "Name (leer = Name der Entität)",
           icon: "Icon (leer = Icon der Entität)",
-          color: "Farbe (leer = Kartenfarbe)",
+          color: "Farbe (leer = nach Sensorart)",
           attribute: "Wert aus Attribut (leer = Zustand)",
-          value2_entity: "Zweiter Wert: Entität",
-          value2_attribute: "Zweiter Wert: Attribut",
-          value2_icon: "Zweiter Wert: Icon",
-          secondary_info: "Zweite Zeile",
+          value2_entity: "Zusatzwert: Entität",
+          value2_attribute: "Zusatzwert: Attribut",
+          value2_name: "Zusatzwert: Text davor (z.B. gefühlt)",
+          secondary_info: "Zusatz neben dem Namen",
+          show_bar: "Skala anzeigen",
+          min: "Skala von (leer = nach Sensorart)",
+          max: "Skala bis",
           show_toggle: "Schalter anzeigen",
           tap_action: "Aktion beim Antippen (leer = Detailansicht)",
           hold_action: "Aktion beim Gedrückthalten",
@@ -495,12 +573,29 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
           {
             type: "expandable",
             name: "",
-            title: "Zweiter Wert (z.B. Feuchtigkeit)",
+            title: "Zusatzwert neben dem Namen (z.B. gefühlt, Windrichtung)",
             icon: "mdi:numeric-2-box-outline",
             schema: [
               { name: "value2_entity", selector: { entity: {} } },
               { name: "value2_attribute", selector: { attribute: { entity_id: item.value2_entity || item.entity } } },
-              { name: "value2_icon", selector: { icon: {} } },
+              { name: "value2_name", selector: { text: {} } },
+            ],
+          },
+          {
+            type: "expandable",
+            name: "",
+            title: "Skala",
+            icon: "mdi:ruler",
+            schema: [
+              { name: "show_bar", selector: { boolean: {} } },
+              {
+                type: "grid",
+                name: "",
+                schema: [
+                  { name: "min", selector: { number: { mode: "box", step: "any" } } },
+                  { name: "max", selector: { number: { mode: "box", step: "any" } } },
+                ],
+              },
             ],
           },
           ...(TOGGLE_DOMAINS.has(String(item.entity).split(".")[0]) ? [{ name: "show_toggle", selector: { boolean: {} } }] : []),
@@ -512,7 +607,7 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
   }
 
   get _defaults() {
-    return { color: DEFAULTS.color, show_toggle: true, secondary_info: "last-changed" };
+    return { color: DEFAULTS.color, show_toggle: true, show_bars: true, show_updated: true, secondary_info: "none" };
   }
 
   get _labels() {
@@ -522,7 +617,9 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
       icon: "Icon",
       color: "Farbe (aktive Entitäten)",
       show_toggle: "Schalter anzeigen (Licht, Schalter …)",
-      secondary_info: "Zweite Zeile (Standard)",
+      secondary_info: "Zusatz neben dem Namen (Standard)",
+      show_bars: "Skalen anzeigen",
+      show_updated: "Letzte Änderung im Kopf",
     };
   }
 
@@ -564,6 +661,8 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
                 },
               },
               { name: "show_toggle", selector: { boolean: {} } },
+              { name: "show_bars", selector: { boolean: {} } },
+              { name: "show_updated", selector: { boolean: {} } },
             ],
           },
         ],
@@ -579,7 +678,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "ha-moon-entities-card",
   name: "Moon Entities (Entitäten)",
-  description: "Entitäten-Liste mit Schalter oder bis zu zwei Werten pro Zeile, ausgerichtet am Raster",
+  description: "Ruhige Liste mit farbigen Icons, Skala und Wert oder Schalter – ideal für viele Messwerte",
   preview: true,
 });
 
