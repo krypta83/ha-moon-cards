@@ -339,9 +339,9 @@ buttons:
 
 `type: custom:ha-moon-entities-card`
 
-Ruhige Liste im Moon-Stil – ideal für viele Messwerte (z.B. eine Wetterstation): pro Zeile ein farbiges Icon,
-der Name mit optionalem Zusatzwert („Temperatur · gefühlt 3.0 °C“, „Wind · NW“), eine kleine **Skala** und der
-Wert. Licht, Schalter usw. bekommen einen Schalter, Text-Zustände wie „Offen“ erscheinen farbig, nicht verfügbare
+Liste im Stil der Geräte-Karte – ideal für viele Messwerte (z.B. eine Wetterstation): pro Zeile ein farbiges
+Icon (36 px), Name und Wert, darunter der optionale Zusatzwert („gefühlt 3.0 °C“, „NW“) und eine feine **Skala**
+über die ganze Breite. Licht, Schalter usw. bekommen einen Schalter, Text-Zustände wie „Offen“ erscheinen farbig, nicht verfügbare
 Entitäten abgeblendet. Farbe, Icon und Skala ergeben sich aus der `device_class` (Temperatur −10–40 °C orange,
 Feuchte 0–100 % cyan, Wind 0–60 km/h teal, Luftdruck 900–1060 hPa rot, UV 0–11, Helligkeit …), pro Zeile
 überschreibbar. Rechts im Kopf steht die letzte Änderung aller Zeilen. Die Höhe richtet sich nach dem Inhalt am
@@ -377,11 +377,11 @@ entities:
 | `color`           | `orange`   | Farbe für Zeilen ohne Sensorart (Schalter, aktive Entitäten)              |
 | `show_bars`       | `true`     | Skalen anzeigen                                                           |
 | `show_updated`    | `true`     | Letzte Änderung rechts im Kopf                                            |
-| `secondary_info`  | `none`     | Zusatz neben dem Namen: `last-changed`, `last-updated`, `state`, `none`   |
+| `secondary_info`  | `none`     | Zusatz unter dem Namen: `last-changed`, `last-updated`, `state`, `none`   |
 | `show_toggle`     | `true`     | Schalter für Licht, Schalter, Ventilator, Automation …                    |
 
 Pro Zeile: `entity`, `name`, `icon`, `color`, `attribute` (Wert aus Attribut statt Zustand), `value2_entity`,
-`value2_attribute`, `value2_name` (Zusatzwert neben dem Namen), `min`, `max`, `show_bar` (Skala),
+`value2_attribute`, `value2_name` (Zusatzwert unter dem Namen), `min`, `max`, `show_bar` (Skala),
 `thresholds` (Liste aus `value` und `color`: ab diesem Wert färben sich Icon, Skala und Wert – HA-Farbe oder
 HEX; im Editor bis zu 3 Schwellwerte mit Farbwähler),
 `secondary_info` (zusätzlich `entity-id`), `show_toggle`, `tap_action` (Standard Detailansicht), `hold_action`.

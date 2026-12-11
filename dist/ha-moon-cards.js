@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.23.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.24.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.23.1";
+const VERSION = "1.24.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6897,7 +6897,7 @@ console.info(`%c HA-MOON-VEHICLE-CARD %c v${VERSION} `, "background:#4caf50;colo
 {
 /**
  * HA Moon Entities Card
- * Ruhige Liste im Moon-Stil: farbiges Icon, Name (mit optionalem Zusatzwert), kleine Skala und Wert –
+ * Liste im Stil der Geräte-Karte: farbiges Icon (36px), Name und Wert, darunter Zusatzwert und feine Skala –
  * oder ein Schalter. Farbe, Icon und Skala ergeben sich aus der device_class, pro Zeile überschreibbar.
  *
  * type: custom:ha-moon-entities-card
@@ -6906,7 +6906,7 @@ console.info(`%c HA-MOON-VEHICLE-CARD %c v${VERSION} `, "background:#4caf50;colo
  *   - light.kueche
  *   - entity: sensor.wohnzimmer_temperatur
  *     name: Klima Wohnzimmer
- *     value2_entity: sensor.wohnzimmer_feuchtigkeit   # Zusatzwert neben dem Namen (andere Entität …)
+ *     value2_entity: sensor.wohnzimmer_feuchtigkeit   # Zusatzwert unter dem Namen (andere Entität …)
  *     value2_name: Feuchte                            # optionaler Text davor
  *     min: 0                                          # Skala (leer = nach device_class)
  *     max: 40
@@ -6951,7 +6951,7 @@ const STATEFUL = new Set([
   "device_tracker", "person", "script",
 ]);
 const TICK_MS = 30 * 1000;
-const ROW_H = 46;
+const ROW_H = 54; // typische Zeilenhöhe (Name, Zusatz, Skala) für die Startgrösse
 const THRESHOLD_FIELDS = 3;
 // Farbe und Skala nach device_class (Skala: [min, max])
 const CLASS_STYLE = {
@@ -7207,9 +7207,12 @@ class HaMoonEntitiesCard extends MoonCardBase {
               (r, i) => `
           <div class="row" data-i="${i}" tabindex="0">
             <div class="r-icon"></div>
-            <div class="r-info"><span class="r-name"></span><span class="r-sec"></span></div>
-            <div class="r-bar"><i></i></div>
-            <div class="r-end"></div>
+            <div class="main">
+              <div class="line1"><span class="r-name"></span><span class="r-end"></span></div>
+              <div class="r-sec"></div>
+              <div class="r-bar"><i></i></div>
+            </div>
+            <div class="r-side"></div>
           </div>`
             )
             .join("")
@@ -7256,7 +7259,7 @@ class HaMoonEntitiesCard extends MoonCardBase {
       }
 
       el.querySelector(".r-name").textContent = this._name(r);
-      // Zusatz neben dem Namen: zweiter Wert und/oder zweite Zeile, z.B. „· gefühlt 3.0°“
+      // Zusatz unter dem Namen: zweiter Wert und/oder zweite Zeile, z.B. „gefühlt 3.0 °C“
       const mode = r.secondary_info || this._config.secondary_info;
       const parts = [];
       if (unavailable) parts.push(t.unavailable);
@@ -7269,7 +7272,7 @@ class HaMoonEntitiesCard extends MoonCardBase {
         else if (mode === "state") parts.push(this._stateText(st));
         else if (mode === "entity-id") parts.push(r.entity);
       }
-      const sec = parts.filter(Boolean).map((p) => `· ${p}`).join(" ");
+      const sec = parts.filter(Boolean).join(" · ");
       const secEl = el.querySelector(".r-sec");
       secEl.textContent = sec;
       secEl.hidden = !sec;
@@ -7300,10 +7303,20 @@ class HaMoonEntitiesCard extends MoonCardBase {
         const pct = Math.max(0, Math.min(1, (num - cs.min) / (cs.max - cs.min)));
         bar.firstElementChild.style.width = `${Math.max(pct * 100, pct > 0 ? 4 : 0)}%`;
       }
-      if (end.dataset.sig !== html) {
-        end.dataset.sig = html;
-        end.innerHTML = html;
+      // Wert neben dem Namen; Schalter und Pfeil rechts mittig in der Zeile
+      const side = el.querySelector(".r-side");
+      const inSide = unavailable || toggle;
+      const endHtml = inSide ? "" : html;
+      const sideHtml = inSide ? html : "";
+      if (end.dataset.sig !== endHtml) {
+        end.dataset.sig = endHtml;
+        end.innerHTML = endHtml;
       }
+      if (side.dataset.sig !== sideHtml) {
+        side.dataset.sig = sideHtml;
+        side.innerHTML = sideHtml;
+      }
+      side.hidden = !inSide;
       // Text-Zustände (z.B. „Offen“) in der Farbe, Messwerte nicht
       end.classList.toggle("text-active", !!thColor || (active && !toggle && !r.attribute && !/^-?[\d]/.test(st?.state ?? "")));
     });
@@ -7375,21 +7388,21 @@ const STYLE = `
   }
   .header-end ha-icon { display: flex; align-items: center; justify-content: center; line-height: 0; }
   /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – kein Leerraum unten */
-  .rows { display: flex; flex-direction: column; flex: 1 0 auto; }
+  .rows { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; flex: 1 0 auto; }
+  ha-card.no-head .rows { margin-top: 0; }
+  /* Zeile wie in der Geräte-Karte */
   .row {
-    position: relative; flex: 1 0 ${ROW_H}px; min-height: ${ROW_H}px; display: flex; align-items: center; gap: 10px; min-width: 0;
-    cursor: pointer; border-radius: 8px; outline: none; -webkit-tap-highlight-color: transparent;
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
+    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer; outline: none;
+    -webkit-tap-highlight-color: transparent; transition: background .2s, opacity .3s;
   }
-  .row + .row::before {
-    content: ""; position: absolute; top: 0; left: 38px; right: 0; height: 1px;
-    background: var(--divider-color, rgba(0,0,0,.12));
-  }
+  @media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
   .row:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .r-icon {
-    width: 28px; height: 28px; flex: none; display: flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
     border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
-    --mdc-icon-size: 17px; color: var(--secondary-text-color);
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    --mdc-icon-size: 20px; color: var(--secondary-text-color);
+    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
     transition: background .2s, color .2s;
   }
   /* Icon exakt mittig (ha-icon sitzt sonst auf einer Grundlinie und rutscht nach oben) */
@@ -7397,31 +7410,35 @@ const STYLE = `
     display: flex; align-items: center; justify-content: center; flex: none;
     width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
   }
-  .row.tinted .r-icon { color: var(--row-color); background: color-mix(in srgb, var(--row-color) 16%, transparent); }
-  @media (hover: hover) { .row:hover .r-icon { filter: brightness(.95); } }
-  .r-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.tinted .r-icon { color: var(--row-color); background: color-mix(in srgb, var(--row-color) 20%, transparent); }
+  .main { flex: 1; min-width: 0; }
+  .line1 { display: flex; align-items: baseline; gap: 8px; }
   .r-name {
-    font-size: var(--ha-tile-info-primary-font-size, var(--ha-font-size-m, 14px));
-    font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-text-color);
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-text-color);
   }
-  .r-sec { font-size: var(--ha-font-size-xs, 11px); color: var(--secondary-text-color); margin-left: 4px; }
+  .r-end { flex: none; max-width: 55%; display: flex; }
+  .r-end:empty { display: none; }
+  .r-sec {
+    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); line-height: 1.3;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .r-sec[hidden] { display: none; }
-  /* Skala */
+  /* Feine Skala über die ganze Breite (wie der Leistungsbalken der Geräte) */
   .r-bar {
-    width: 84px; height: 6px; flex: none; border-radius: 3px; position: relative; overflow: hidden;
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); visibility: hidden;
+    display: none; height: 4px; margin-top: 5px; border-radius: 2px; overflow: hidden;
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
   }
-  .r-bar.on { visibility: visible; }
-  .r-bar.none { display: none; }
-  .r-bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: var(--row-color); transition: width .4s ease; }
-  ha-card.compact .r-bar { width: 48px; }
-  .r-end { flex: none; display: flex; align-items: center; justify-content: flex-end; min-width: 76px; max-width: 45%; }
+  .r-bar.on { display: block; }
+  .r-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--row-color); transition: width .7s cubic-bezier(.2, .8, .2, 1); }
+  .r-side { flex: none; display: flex; align-items: center; }
+  .r-side[hidden] { display: none; }
   .val {
-    display: flex; align-items: baseline; gap: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; align-items: baseline; gap: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600);
     color: var(--primary-text-color); font-variant-numeric: tabular-nums;
   }
-  .val .unit { font-size: var(--ha-font-size-xs, 11px); font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
+  .val .unit { font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
   .r-end.text-active .val { color: var(--row-color); }
   .chev { --mdc-icon-size: 20px; display: flex; align-items: center; line-height: 0; color: var(--secondary-text-color); }
   .row.unavailable { opacity: .5; }
@@ -7440,7 +7457,7 @@ const STYLE = `
   .tg.on { background: var(--row-color); }
   .tg.on span { transform: translateX(16px); }
   .tg:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  .empty { height: ${ROW_H}px; display: flex; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
+  .empty { height: 48px; display: flex; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -7463,7 +7480,7 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
           value2_entity: "Zusatzwert: Entität",
           value2_attribute: "Zusatzwert: Attribut",
           value2_name: "Zusatzwert: Text davor (z.B. gefühlt)",
-          secondary_info: "Zusatz neben dem Namen",
+          secondary_info: "Zusatz unter dem Namen",
           show_bar: "Skala anzeigen",
           threshold_1: "Ab Wert", threshold_1_color: "Farbe",
           threshold_2: "Ab Wert", threshold_2_color: "Farbe",
@@ -7504,7 +7521,7 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
           {
             type: "expandable",
             name: "",
-            title: "Zusatzwert neben dem Namen (z.B. gefühlt, Windrichtung)",
+            title: "Zusatzwert unter dem Namen (z.B. gefühlt, Windrichtung)",
             icon: "mdi:numeric-2-box-outline",
             schema: [
               { name: "value2_entity", selector: { entity: {} } },
@@ -7562,7 +7579,7 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
       icon: "Icon",
       color: "Farbe (aktive Entitäten)",
       show_toggle: "Schalter anzeigen (Licht, Schalter …)",
-      secondary_info: "Zusatz neben dem Namen (Standard)",
+      secondary_info: "Zusatz unter dem Namen (Standard)",
       show_bars: "Skalen anzeigen",
       show_updated: "Letzte Änderung im Kopf",
     };
