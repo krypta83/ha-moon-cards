@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.27.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.27.5 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.27.0";
+const VERSION = "1.27.5";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -501,20 +501,25 @@ class MoonCardBase extends HTMLElement {
     const footer = root.querySelector(".footer");
     if (footer) {
       footer.hidden = c.show_summary === false;
-      // Deckkraft (0–100 %): Vorgabe je nach Farbquelle – neutral 7 %, HA-Farbe 18 %, eigene/HEX-Farbe 100 %
-      const custom = c.summary_color_custom;
-      const ha = c.summary_color;
-      const op = Number(c.summary_opacity);
-      const hasOp = c.summary_opacity != null && c.summary_opacity !== "" && Number.isFinite(op);
-      if (!custom && !ha && !hasOp) {
-        footer.style.removeProperty("background");
-      } else {
-        const base = custom || (ha ? cssColor(ha) : "var(--primary-text-color)");
-        const pct = hasOp ? Math.max(0, Math.min(100, op)) : custom ? 100 : ha ? (isThemeColor(ha) ? 18 : 100) : 7;
-        footer.style.background = `color-mix(in srgb, ${base} ${pct}%, transparent)`;
-      }
+      const bg = this._summaryBg();
+      if (bg) footer.style.background = bg;
+      else footer.style.removeProperty("background");
     }
     this._renderHeader();
+  }
+
+  /** Hintergrund der Zusammenfassung (summary_color …) oder null = Standard.
+   * Deckkraft (0–100 %): Vorgabe je nach Farbquelle – neutral 7 %, HA-Farbe 18 %, eigene/HEX-Farbe 100 % */
+  _summaryBg() {
+    const c = this._config || {};
+    const custom = c.summary_color_custom;
+    const ha = c.summary_color;
+    const op = Number(c.summary_opacity);
+    const hasOp = c.summary_opacity != null && c.summary_opacity !== "" && Number.isFinite(op);
+    if (!custom && !ha && !hasOp) return null;
+    const base = custom || (ha ? cssColor(ha) : "var(--primary-text-color)");
+    const pct = hasOp ? Math.max(0, Math.min(100, op)) : custom ? 100 : ha ? (isThemeColor(ha) ? 18 : 100) : 7;
+    return `color-mix(in srgb, ${base} ${pct}%, transparent)`;
   }
 
   /** Name wie die Tile-Karte: eigener Titel, sonst Entitätsname von HA */
@@ -5075,9 +5080,10 @@ const STYLE = `
     color: var(--primary-text-color); white-space: nowrap;
   }
   .badge .unit { color: inherit; }
-  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1; }
+  /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – keine Lücke vor der Zusammenfassung */
+  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1 0 auto; }
   .row {
-    display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
     border-radius: var(--ha-border-radius-md, 10px); cursor: pointer;
     transition: background .2s, opacity .3s;
   }
@@ -8081,6 +8087,11 @@ class HaMoonWeatherCard extends MoonCardBase {
     const a = st.attributes;
     const cond = st.state;
 
+    // Hintergrund der Kacheln und der Stundenleiste (summary_color …), sonst neutral
+    const bg = this._summaryBg();
+    if (bg) card.style.setProperty("--moon-surface", bg);
+    else card.style.removeProperty("--moon-surface");
+
     // Farbe nach Wetterlage, wenn keine eigene gewählt
     if (!c.color || c.color === "auto") {
       card.style.setProperty("--moon-color", cssColor(COND_COLOR[cond] || "blue-grey"));
@@ -8210,7 +8221,7 @@ const STYLE = `
   .tiles[hidden] { display: none; }
   .tile {
     min-width: 0; padding: 8px; border-radius: var(--ha-border-radius-lg, 12px);
-    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
   }
   .t-value {
     display: flex; align-items: center; gap: 5px; min-width: 0;
@@ -8234,7 +8245,7 @@ const STYLE = `
   /* Stundenleiste: gleicher Hintergrund wie die Zusammenfassung der anderen Karten */
   .hourly {
     display: flex; margin-top: 10px; padding: 10px 4px; border-radius: var(--ha-card-border-radius, 12px);
-    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 7%, transparent));
   }
   .hourly[hidden], .daily[hidden] { display: none; }
   .h-cell { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -8369,6 +8380,13 @@ class HaMoonWeatherCardEditor extends MoonEditorBase {
             ],
           },
         ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Farbe der Kacheln & Stundenleiste",
+        icon: "mdi:format-color-fill",
+        schema: [...summaryColorSchema()],
       },
       {
         type: "expandable",

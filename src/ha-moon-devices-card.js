@@ -482,9 +482,10 @@ const STYLE = `
     color: var(--primary-text-color); white-space: nowrap;
   }
   .badge .unit { color: inherit; }
-  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1; }
+  /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – keine Lücke vor der Zusammenfassung */
+  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1 0 auto; }
   .row {
-    display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
     border-radius: var(--ha-border-radius-md, 10px); cursor: pointer;
     transition: background .2s, opacity .3s;
   }

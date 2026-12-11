@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.27.0";
+export const VERSION = "1.27.5";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -500,20 +500,25 @@ export class MoonCardBase extends HTMLElement {
     const footer = root.querySelector(".footer");
     if (footer) {
       footer.hidden = c.show_summary === false;
-      // Deckkraft (0–100 %): Vorgabe je nach Farbquelle – neutral 7 %, HA-Farbe 18 %, eigene/HEX-Farbe 100 %
-      const custom = c.summary_color_custom;
-      const ha = c.summary_color;
-      const op = Number(c.summary_opacity);
-      const hasOp = c.summary_opacity != null && c.summary_opacity !== "" && Number.isFinite(op);
-      if (!custom && !ha && !hasOp) {
-        footer.style.removeProperty("background");
-      } else {
-        const base = custom || (ha ? cssColor(ha) : "var(--primary-text-color)");
-        const pct = hasOp ? Math.max(0, Math.min(100, op)) : custom ? 100 : ha ? (isThemeColor(ha) ? 18 : 100) : 7;
-        footer.style.background = `color-mix(in srgb, ${base} ${pct}%, transparent)`;
-      }
+      const bg = this._summaryBg();
+      if (bg) footer.style.background = bg;
+      else footer.style.removeProperty("background");
     }
     this._renderHeader();
+  }
+
+  /** Hintergrund der Zusammenfassung (summary_color …) oder null = Standard.
+   * Deckkraft (0–100 %): Vorgabe je nach Farbquelle – neutral 7 %, HA-Farbe 18 %, eigene/HEX-Farbe 100 % */
+  _summaryBg() {
+    const c = this._config || {};
+    const custom = c.summary_color_custom;
+    const ha = c.summary_color;
+    const op = Number(c.summary_opacity);
+    const hasOp = c.summary_opacity != null && c.summary_opacity !== "" && Number.isFinite(op);
+    if (!custom && !ha && !hasOp) return null;
+    const base = custom || (ha ? cssColor(ha) : "var(--primary-text-color)");
+    const pct = hasOp ? Math.max(0, Math.min(100, op)) : custom ? 100 : ha ? (isThemeColor(ha) ? 18 : 100) : 7;
+    return `color-mix(in srgb, ${base} ${pct}%, transparent)`;
   }
 
   /** Name wie die Tile-Karte: eigener Titel, sonst Entitätsname von HA */

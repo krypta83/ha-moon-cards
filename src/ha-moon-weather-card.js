@@ -14,7 +14,7 @@
  * color: auto                    # auto = Farbe nach Wetterlage, sonst HA-Farbe
  */
 
-import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, cssColor } from "./ha-moon-common.js";
+import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   color: "auto",
@@ -369,6 +369,11 @@ class HaMoonWeatherCard extends MoonCardBase {
     const a = st.attributes;
     const cond = st.state;
 
+    // Hintergrund der Kacheln und der Stundenleiste (summary_color …), sonst neutral
+    const bg = this._summaryBg();
+    if (bg) card.style.setProperty("--moon-surface", bg);
+    else card.style.removeProperty("--moon-surface");
+
     // Farbe nach Wetterlage, wenn keine eigene gewählt
     if (!c.color || c.color === "auto") {
       card.style.setProperty("--moon-color", cssColor(COND_COLOR[cond] || "blue-grey"));
@@ -498,7 +503,7 @@ const STYLE = `
   .tiles[hidden] { display: none; }
   .tile {
     min-width: 0; padding: 8px; border-radius: var(--ha-border-radius-lg, 12px);
-    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
   }
   .t-value {
     display: flex; align-items: center; gap: 5px; min-width: 0;
@@ -522,7 +527,7 @@ const STYLE = `
   /* Stundenleiste: gleicher Hintergrund wie die Zusammenfassung der anderen Karten */
   .hourly {
     display: flex; margin-top: 10px; padding: 10px 4px; border-radius: var(--ha-card-border-radius, 12px);
-    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 7%, transparent));
   }
   .hourly[hidden], .daily[hidden] { display: none; }
   .h-cell { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -657,6 +662,13 @@ class HaMoonWeatherCardEditor extends MoonEditorBase {
             ],
           },
         ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Farbe der Kacheln & Stundenleiste",
+        icon: "mdi:format-color-fill",
+        schema: [...summaryColorSchema()],
       },
       {
         type: "expandable",

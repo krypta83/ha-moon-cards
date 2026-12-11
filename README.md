@@ -417,6 +417,7 @@ daily_count: 3
 | `show_daily`         | `true`                          | Tagesvorhersage anzeigen                                   |
 | `daily_count`        | `3`                             | Anzahl Tage (1–10)                                         |
 | `show_precipitation` | `true`                          | Regenwahrscheinlichkeit bei den Tagen (ab 20 %)            |
+| `summary_color`, `summary_color_custom`, `summary_opacity` | – | Hintergrund der Kacheln und der Stundenleiste (wie die Zusammenfassung der anderen Karten) |
 | `color`              | `auto`                          | Farbe des Icons, `auto` = nach Wetterlage                  |
 | `icon`, `decimals`   | –                               | Eigenes Icon, Nachkommastellen der Temperatur              |
 
