@@ -62,7 +62,7 @@
   });
   const cards = [
     { title: "Wetterstation", subtitle: "Garten", icon: "mdi:weather-cloudy", color: "light-blue", entities: [
-      { entity: "sensor.ws_temp", value2_entity: "sensor.ws_feels", value2_name: "gefühlt" }, "sensor.ws_hum", "sensor.ws_dewpoint",
+      { entity: "sensor.ws_temp", value2_entity: "sensor.ws_feels", value2_name: "gefühlt", thresholds: [{ value: 0, color: "green" }, { value: 10, color: "orange" }, { value: 20, color: "red" }] }, { entity: "sensor.ws_hum", threshold_1: 90, threshold_1_color: "deep-purple" }, "sensor.ws_dewpoint",
       { entity: "sensor.ws_wind", value2_entity: "sensor.ws_dir" }, "sensor.ws_gust", "sensor.ws_pressure", "sensor.ws_uv", "sensor.ws_lux"] },
     { title: "", entities: ["light.kitchen", "switch.washer", "binary_sensor.kitchen_window", "binary_sensor.hall_motion",
       { entity: "sensor.hall_temp", name: "Flur", value2_entity: "sensor.hall_hum", value2_icon: "mdi:water-percent" },

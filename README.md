@@ -362,6 +362,11 @@ entities:
   - entity: sensor.luftdruck
     min: 900
     max: 1000
+  - entity: sensor.uv_index
+    thresholds:                  # Farbe nach Wert (frei wählbar): ab 0 grün, ab 3 orange, ab 6 rot
+      - { value: 0, color: green }
+      - { value: 3, color: orange }
+      - { value: 6, color: "#d32f2f" }
   - light.kueche
 ```
 
@@ -377,6 +382,8 @@ entities:
 
 Pro Zeile: `entity`, `name`, `icon`, `color`, `attribute` (Wert aus Attribut statt Zustand), `value2_entity`,
 `value2_attribute`, `value2_name` (Zusatzwert neben dem Namen), `min`, `max`, `show_bar` (Skala),
+`thresholds` (Liste aus `value` und `color`: ab diesem Wert färben sich Icon, Skala und Wert – HA-Farbe oder
+HEX; im Editor bis zu 3 Schwellwerte mit Farbwähler),
 `secondary_info` (zusätzlich `entity-id`), `show_toggle`, `tap_action` (Standard Detailansicht), `hold_action`.
 
 ## HA Moon Weather Card

@@ -13,6 +13,10 @@
  *     value2_name: Feuchte                            # optionaler Text davor
  *     min: 0                                          # Skala (leer = nach device_class)
  *     max: 40
+ *     thresholds:                                     # Farbe nach Wert: ab 0 grün, ab 10 orange, ab 20 rot
+ *       - { value: 0, color: green }
+ *       - { value: 10, color: orange }
+ *       - { value: 20, color: red }
  *   - entity: climate.wohnzimmer
  *     attribute: current_temperature                  # … oder Attribute derselben Entität
  *     value2_attribute: current_humidity
@@ -52,6 +56,7 @@ const STATEFUL = new Set([
 ]);
 const TICK_MS = 30 * 1000;
 const ROW_H = 46;
+const THRESHOLD_FIELDS = 3;
 // Farbe und Skala nach device_class (Skala: [min, max])
 const CLASS_STYLE = {
   temperature: ["orange", -10, 40], humidity: ["cyan", 0, 100], moisture: ["cyan", 0, 100],
@@ -248,6 +253,25 @@ class HaMoonEntitiesCard extends MoonCardBase {
     return { color, min: min ?? null, max: max ?? null };
   }
 
+  /** Schwellwerte: YAML-Liste `thresholds` oder Editor-Felder threshold_1..3 / threshold_1_color..3 */
+  _thresholds(r) {
+    const list = Array.isArray(r.thresholds) ? r.thresholds.map((t) => ({ value: Number(t?.value), color: t?.color })) : [];
+    for (let i = 1; i <= THRESHOLD_FIELDS; i++) {
+      if (r[`threshold_${i}`] != null && r[`threshold_${i}`] !== "" && r[`threshold_${i}_color`]) {
+        list.push({ value: Number(r[`threshold_${i}`]), color: r[`threshold_${i}_color`] });
+      }
+    }
+    return list.filter((t) => Number.isFinite(t.value) && t.color).sort((a, b) => a.value - b.value);
+  }
+
+  /** Farbe des höchsten erreichten Schwellwerts (Wert ≥ Schwelle), sonst null */
+  _thresholdColor(r, num) {
+    if (!Number.isFinite(num)) return null;
+    let color = null;
+    for (const t of this._thresholds(r)) if (num >= t.value) color = t.color;
+    return color;
+  }
+
   _isActive(r, st) {
     if (!st) return false;
     const domain = r.entity.split(".")[0];
@@ -308,7 +332,11 @@ class HaMoonEntitiesCard extends MoonCardBase {
       el.classList.toggle("active", active);
       const cs = this._classStyle(r, st);
       const stateful = STATEFUL.has(domain);
-      el.style.setProperty("--row-color", cs.color ? cssColor(cs.color) : "var(--moon-color)");
+      const numVal = parseFloat(r.attribute ? st?.attributes?.[r.attribute] : st?.state);
+      const thColor = unavailable ? null : this._thresholdColor(r, numVal);
+      const rowColor = thColor || cs.color;
+      el.style.setProperty("--row-color", rowColor ? cssColor(rowColor) : "var(--moon-color)");
+      el.classList.toggle("th", !!thColor);
       // Messwerte immer farbig, Schaltbares nur wenn aktiv (wie in HA)
       el.classList.toggle("tinted", !unavailable && (stateful ? active : true));
 
@@ -381,7 +409,7 @@ class HaMoonEntitiesCard extends MoonCardBase {
         end.innerHTML = html;
       }
       // Text-Zustände (z.B. „Offen“) in der Farbe, Messwerte nicht
-      end.classList.toggle("text-active", active && !toggle && !r.attribute && !/^-?[\d]/.test(st?.state ?? ""));
+      end.classList.toggle("text-active", !!thColor || (active && !toggle && !r.attribute && !/^-?[\d]/.test(st?.state ?? "")));
     });
   }
 
@@ -449,7 +477,7 @@ const STYLE = `
     margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none;
     font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); --mdc-icon-size: 14px;
   }
-  .header-end ha-icon { display: flex; }
+  .header-end ha-icon { display: flex; align-items: center; justify-content: center; line-height: 0; }
   /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – kein Leerraum unten */
   .rows { display: flex; flex-direction: column; flex: 1 0 auto; }
   .row {
@@ -468,7 +496,11 @@ const STYLE = `
     background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     transition: background .2s, color .2s;
   }
-  .r-icon ha-icon, .r-icon ha-state-icon { display: flex; }
+  /* Icon exakt mittig (ha-icon sitzt sonst auf einer Grundlinie und rutscht nach oben) */
+  .r-icon ha-icon, .r-icon ha-state-icon {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
+  }
   .row.tinted .r-icon { color: var(--row-color); background: color-mix(in srgb, var(--row-color) 16%, transparent); }
   @media (hover: hover) { .row:hover .r-icon { filter: brightness(.95); } }
   .r-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -495,7 +527,7 @@ const STYLE = `
   }
   .val .unit { font-size: var(--ha-font-size-xs, 11px); font-weight: var(--ha-font-weight-normal, 400); color: var(--secondary-text-color); }
   .r-end.text-active .val { color: var(--row-color); }
-  .chev { --mdc-icon-size: 20px; display: flex; color: var(--secondary-text-color); }
+  .chev { --mdc-icon-size: 20px; display: flex; align-items: center; line-height: 0; color: var(--secondary-text-color); }
   .row.unavailable { opacity: .5; }
 
   /* Schalter wie in HA */
@@ -537,6 +569,9 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
           value2_name: "Zusatzwert: Text davor (z.B. gefühlt)",
           secondary_info: "Zusatz neben dem Namen",
           show_bar: "Skala anzeigen",
+          threshold_1: "Ab Wert", threshold_1_color: "Farbe",
+          threshold_2: "Ab Wert", threshold_2_color: "Farbe",
+          threshold_3: "Ab Wert", threshold_3_color: "Farbe",
           min: "Skala von (leer = nach Sensorart)",
           max: "Skala bis",
           show_toggle: "Schalter anzeigen",
@@ -597,6 +632,20 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
                 ],
               },
             ],
+          },
+          {
+            type: "expandable",
+            name: "",
+            title: "Schwellwerte (Farbe nach Wert)",
+            icon: "mdi:palette-swatch-variant",
+            schema: [1, 2, 3].map((i) => ({
+              type: "grid",
+              name: "",
+              schema: [
+                { name: `threshold_${i}`, selector: { number: { mode: "box", step: "any" } } },
+                { name: `threshold_${i}_color`, selector: { ui_color: {} } },
+              ],
+            })),
           },
           ...(TOGGLE_DOMAINS.has(String(item.entity).split(".")[0]) ? [{ name: "show_toggle", selector: { boolean: {} } }] : []),
           { name: "tap_action", selector: { ui_action: { default_action: "more-info" } } },
