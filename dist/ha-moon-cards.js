@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.27.6 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.27.7 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.27.6";
+const VERSION = "1.27.7";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -678,6 +678,7 @@ class MoonCardBase extends HTMLElement {
     if (!chart) return;
     const show = (ev) => {
       if (!this._hoverEnabled) return;
+      this._ptr = { x: ev.clientX, y: ev.clientY };
       const hit = ev.composedPath().find((n) => n.classList?.contains("hit"));
       if (!hit) return this._onHoverEnd();
       const i = Number(hit.dataset.i);
@@ -685,6 +686,7 @@ class MoonCardBase extends HTMLElement {
         this._hoverIndex = i;
         this._onHover(i);
       }
+      else this._onPointerMove();
       if (ev.pointerType === "touch") this._touchTooltip = true;
     };
     chart.addEventListener("pointermove", show);
@@ -703,6 +705,8 @@ class MoonCardBase extends HTMLElement {
     return this._tooltipEnabled;
   }
   _showTooltip() {}
+  /** Zeiger bewegt sich innerhalb desselben Abschnitts (z.B. Tooltip mitführen) */
+  _onPointerMove() {}
 
   /** Hover über Abschnitt i – Standard: Tooltip; Unterklassen ergänzen Hover-Werte */
   _onHover(i) {
@@ -2676,11 +2680,44 @@ class HaMoonChartCard extends MoonCardBase {
     const svgEl = root.querySelector(".plot svg");
     tt.classList.toggle("axis", timeOnly);
     svgEl?.classList.toggle("axis-hover", timeOnly);
+    tt.classList.toggle("follow", !timeOnly);
+    if (!timeOnly) this._followTooltip();
     if (timeOnly && svgEl) {
       const cr = root.querySelector(".chart").getBoundingClientRect();
       const sr = svgEl.getBoundingClientRect();
       tt.style.top = `${sr.top - cr.top + geo.axisY}px`;
     }
+  }
+
+  _onPointerMove() {
+    this._followTooltip();
+  }
+
+  /** Tooltip neben den Zeiger setzen (rechts, sonst links, sonst darüber) – er verdeckt ihn nicht */
+  _followTooltip() {
+    const root = this.shadowRoot;
+    const tt = root.querySelector(".tooltip");
+    const chart = root.querySelector(".chart");
+    if (!this._ptr || !tt || tt.hidden || !tt.classList.contains("follow") || !chart) return;
+    const cr = chart.getBoundingClientRect();
+    const px = this._ptr.x - cr.left;
+    const py = this._ptr.y - cr.top;
+    const w = tt.offsetWidth;
+    const h = tt.offsetHeight;
+    const gap = 16;
+    let left, top;
+    if (px + gap + w <= cr.width) left = px + gap;
+    else if (px - gap - w >= 0) left = px - gap - w;
+    if (left != null) {
+      top = py - h / 2;
+      top = Math.max(Math.min(0, cr.height - h), Math.min(top, cr.height - h));
+    } else {
+      // Zu schmal für daneben: über dem Zeiger, sonst darunter
+      left = Math.max(0, Math.min(cr.width - w, px - w / 2));
+      top = py - gap - h >= -8 ? py - gap - h : py + gap;
+    }
+    tt.style.left = `${Math.round(left)}px`;
+    tt.style.top = `${Math.round(top)}px`;
   }
 
   _hideTooltip() {
@@ -2830,6 +2867,9 @@ const STYLE = `
   .legend.bottom { margin-top: 12px; }
   .xtick { transition: opacity .15s; }
   svg.axis-hover .xtick { opacity: 0; }
+  /* Fadenkreuz als Zeiger; Tooltip neben dem Zeiger statt darüber */
+  .chart .hit { cursor: crosshair; }
+  .tooltip.follow { transform: none; }
   .tooltip.axis {
     transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 10px;
     font-size: 11px; line-height: 1.4; box-shadow: none;

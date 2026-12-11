@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.27.6";
+export const VERSION = "1.27.7";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -677,6 +677,7 @@ export class MoonCardBase extends HTMLElement {
     if (!chart) return;
     const show = (ev) => {
       if (!this._hoverEnabled) return;
+      this._ptr = { x: ev.clientX, y: ev.clientY };
       const hit = ev.composedPath().find((n) => n.classList?.contains("hit"));
       if (!hit) return this._onHoverEnd();
       const i = Number(hit.dataset.i);
@@ -684,6 +685,7 @@ export class MoonCardBase extends HTMLElement {
         this._hoverIndex = i;
         this._onHover(i);
       }
+      else this._onPointerMove();
       if (ev.pointerType === "touch") this._touchTooltip = true;
     };
     chart.addEventListener("pointermove", show);
@@ -702,6 +704,8 @@ export class MoonCardBase extends HTMLElement {
     return this._tooltipEnabled;
   }
   _showTooltip() {}
+  /** Zeiger bewegt sich innerhalb desselben Abschnitts (z.B. Tooltip mitführen) */
+  _onPointerMove() {}
 
   /** Hover über Abschnitt i – Standard: Tooltip; Unterklassen ergänzen Hover-Werte */
   _onHover(i) {

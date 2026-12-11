@@ -492,11 +492,44 @@ class HaMoonChartCard extends MoonCardBase {
     const svgEl = root.querySelector(".plot svg");
     tt.classList.toggle("axis", timeOnly);
     svgEl?.classList.toggle("axis-hover", timeOnly);
+    tt.classList.toggle("follow", !timeOnly);
+    if (!timeOnly) this._followTooltip();
     if (timeOnly && svgEl) {
       const cr = root.querySelector(".chart").getBoundingClientRect();
       const sr = svgEl.getBoundingClientRect();
       tt.style.top = `${sr.top - cr.top + geo.axisY}px`;
     }
+  }
+
+  _onPointerMove() {
+    this._followTooltip();
+  }
+
+  /** Tooltip neben den Zeiger setzen (rechts, sonst links, sonst darüber) – er verdeckt ihn nicht */
+  _followTooltip() {
+    const root = this.shadowRoot;
+    const tt = root.querySelector(".tooltip");
+    const chart = root.querySelector(".chart");
+    if (!this._ptr || !tt || tt.hidden || !tt.classList.contains("follow") || !chart) return;
+    const cr = chart.getBoundingClientRect();
+    const px = this._ptr.x - cr.left;
+    const py = this._ptr.y - cr.top;
+    const w = tt.offsetWidth;
+    const h = tt.offsetHeight;
+    const gap = 16;
+    let left, top;
+    if (px + gap + w <= cr.width) left = px + gap;
+    else if (px - gap - w >= 0) left = px - gap - w;
+    if (left != null) {
+      top = py - h / 2;
+      top = Math.max(Math.min(0, cr.height - h), Math.min(top, cr.height - h));
+    } else {
+      // Zu schmal für daneben: über dem Zeiger, sonst darunter
+      left = Math.max(0, Math.min(cr.width - w, px - w / 2));
+      top = py - gap - h >= -8 ? py - gap - h : py + gap;
+    }
+    tt.style.left = `${Math.round(left)}px`;
+    tt.style.top = `${Math.round(top)}px`;
   }
 
   _hideTooltip() {
@@ -646,6 +679,9 @@ const STYLE = `
   .legend.bottom { margin-top: 12px; }
   .xtick { transition: opacity .15s; }
   svg.axis-hover .xtick { opacity: 0; }
+  /* Fadenkreuz als Zeiger; Tooltip neben dem Zeiger statt darüber */
+  .chart .hit { cursor: crosshair; }
+  .tooltip.follow { transform: none; }
   .tooltip.axis {
     transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 10px;
     font-size: 11px; line-height: 1.4; box-shadow: none;
