@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.30.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.31.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.30.0";
+const VERSION = "1.31.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -8616,12 +8616,23 @@ console.info(`%c HA-MOON-WEATHER-CARD %c v${VERSION} `, "background:#ffc107;colo
  *     name: Solarleistung
  *     icon: mdi:white-balance-sunny
  *     color: amber                    # eigene Farbe dieser Kachel (hervorgehoben)
- *   - entity: sensor.einspeisung
- *     name: Einspeisung
+ *   - entity: sensor.regen_jahr
+ *     bars: 12m                       # Mini-Balken: 24h | 7d | 30d | 12m (aus der HA-Statistik)
+ *     bars_stat: auto                 # auto (Summen: Änderung je Abschnitt, sonst Durchschnitt) | change | mean | max | min
  *   - entity: climate.wohnzimmer
  *     attribute: current_temperature  # Wert aus einem Attribut
  */
 
+
+// Mini-Balken: Zeitraum → Statistik-Periode und Anzahl Balken
+const BARS = {
+  "24h": { period: "hour", n: 24 },
+  "7d": { period: "day", n: 7 },
+  "30d": { period: "day", n: 30 },
+  "12m": { period: "month", n: 12 },
+};
+const BAR_STATS = ["change", "mean", "max", "min"];
+const REFRESH_MS = 10 * 60 * 1000;
 
 const DEFAULTS = {
   color: "amber",
@@ -8641,6 +8652,18 @@ class HaMoonStatTilesCard extends MoonCardBase {
     super();
     this._sizeByContent = true;
     this._compactBelow = 300;
+    this._bars = {}; // Index der Kachel → { vals, starts }
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => this._fetchBars(), REFRESH_MS);
+    this._fetchBars();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._timer);
   }
 
   static get defaults() {
@@ -8674,13 +8697,21 @@ class HaMoonStatTilesCard extends MoonCardBase {
     if (config.tiles && !Array.isArray(config.tiles)) throw new Error("tiles muss eine Liste sein");
     this._config = { ...DEFAULTS, ...config };
     this._tileSig = null;
+    const barSig = JSON.stringify(this._tiles.map((r) => [r.entity, r.bars, r.bars_stat]));
+    if (barSig !== this._barSig) {
+      this._barSig = barSig;
+      this._bars = {};
+      this._barsFetched = false;
+    }
     this._render();
+    this._fetchBars();
   }
 
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
     if (!old || this._watched.some((e) => old.states[e] !== hass.states[e])) this._render();
+    if (!this._barsFetched) this._fetchBars();
   }
 
   get _watched() {
@@ -8688,10 +8719,118 @@ class HaMoonStatTilesCard extends MoonCardBase {
     return [c.entity, c.badge_entity, ...this._tiles.map((r) => r.entity)].filter(Boolean);
   }
 
-  /** Startgrösse, bis gemessen ist: Kopf 56px, Kachelzeile 84px */
+  /** Startgrösse, bis gemessen ist: Kopf 56px, Kachelzeile 64px (mit Balken 122px) */
   getCardSize() {
     const rows = Math.ceil(Math.max(1, this._tiles.length) / this._columns);
-    return Math.max(2, Math.ceil(((this._showHead ? 68 : 4) + rows * 84 + (rows - 1) * 8 + 12 - 2) / 64));
+    const rowH = this._tiles.some((r) => BARS[r.bars]) ? 122 : 64;
+    return Math.max(2, Math.ceil(((this._showHead ? 68 : 4) + rows * rowH + (rows - 1) * 8 + 12 - 2) / 64));
+  }
+
+  /* ---------------- Mini-Balken (HA-Statistik) ---------------- */
+
+  /** Abschnitte eines Zeitraums: Startzeiten der Balken (letzter = laufender Abschnitt) */
+  _barStarts(key) {
+    const { period, n } = BARS[key];
+    const now = new Date();
+    const out = [];
+    for (let k = n - 1; k >= 0; k--) {
+      let d;
+      if (period === "hour") {
+        d = new Date(now);
+        d.setMinutes(0, 0, 0);
+        d.setHours(d.getHours() - k);
+      } else if (period === "day") {
+        d = startOfDay(now);
+        d.setDate(d.getDate() - k);
+      } else {
+        d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+      }
+      out.push(d);
+    }
+    return out;
+  }
+
+  _barStat(r) {
+    if (BAR_STATS.includes(r.bars_stat)) return r.bars_stat;
+    const sc = this._hass?.states[r.entity]?.attributes?.state_class;
+    return sc === "total" || sc === "total_increasing" ? "change" : "mean";
+  }
+
+  async _fetchBars() {
+    const h = this._hass;
+    if (!h?.callWS || !this._config || !this.isConnected || this._barsBusy) return;
+    const tiles = this._tiles.map((r, i) => ({ r, i })).filter(({ r }) => BARS[r.bars]);
+    this._barsFetched = true;
+    if (!tiles.length) return;
+    this._barsBusy = true;
+    try {
+      // Je Zeitraum eine Abfrage für alle Kacheln
+      for (const key of [...new Set(tiles.map(({ r }) => r.bars))]) {
+        const group = tiles.filter(({ r }) => r.bars === key);
+        const starts = this._barStarts(key);
+        const { period } = BARS[key];
+        const ids = [...new Set(group.map(({ r }) => r.entity))];
+        let stats = {};
+        try {
+          stats = await h.callWS({
+            type: "recorder/statistics_during_period",
+            start_time: starts[0].toISOString(),
+            statistic_ids: ids,
+            period,
+            types: [...new Set(group.map(({ r }) => this._barStat(r)))],
+          });
+        } catch (e) {
+          stats = {};
+        }
+        const idx = (t) => {
+          const d = new Date(t);
+          if (period === "month") return (d.getFullYear() - starts[0].getFullYear()) * 12 + d.getMonth() - starts[0].getMonth();
+          if (period === "day") return Math.round((startOfDay(d) - starts[0]) / 86400e3);
+          return Math.floor((t - starts[0]) / 3600e3);
+        };
+        for (const { r, i } of group) {
+          const k = this._barStat(r);
+          const vals = new Array(starts.length).fill(null);
+          for (const row of stats?.[r.entity] || []) {
+            const j = idx(toMs(row.start));
+            if (j >= 0 && j < vals.length && row[k] != null) vals[j] = Number(row[k]);
+          }
+          this._bars[i] = { key, starts, vals };
+        }
+      }
+    } finally {
+      this._barsBusy = false;
+      this._render();
+    }
+  }
+
+  _barLabel(key, d, full = false) {
+    const loc = this._locale;
+    try {
+      if (key === "24h") return d.toLocaleTimeString(loc, { hour: "2-digit", minute: full ? "2-digit" : undefined });
+      if (key === "7d") return d.toLocaleDateString(loc, { weekday: "short" });
+      if (key === "30d") return d.toLocaleDateString(loc, full ? { day: "numeric", month: "short" } : { day: "numeric", month: "numeric" });
+      return d.toLocaleDateString(loc, { month: "short", ...(full ? { year: "numeric" } : {}) });
+    } catch (e) {
+      return "";
+    }
+  }
+
+  _barsHtml(r, i, unit) {
+    const b = this._bars[i];
+    if (!b) return "";
+    const max = Math.max(...b.vals.map((v) => Math.abs(v ?? 0)), 0);
+    const last = b.vals.length - 1;
+    const bars = b.vals
+      .map((v, j) => {
+        const h = max > 0 && v ? Math.max(6, (Math.abs(v) / max) * 100) : 6;
+        const tip = `${this._barLabel(b.key, b.starts[j], true)}: ${v == null ? "–" : `${this._fmt(v, Math.abs(v) < 10 ? 1 : 0)}${unit ? ` ${unit}` : ""}`}`;
+        return `<i class="${j === last ? "now" : ""}${v ? "" : " zero"}" style="height:${h.toFixed(0)}%" title="${esc(tip)}"></i>`;
+      })
+      .join("");
+    const mid = Math.floor(last / 2);
+    const axis = [this._barLabel(b.key, b.starts[0]), b.key === "7d" ? "" : this._barLabel(b.key, b.starts[mid]), this._barLabel(b.key, b.starts[last])];
+    return `<div class="t-bars">${bars}</div><div class="t-axis">${axis.map((a) => `<span>${esc(a)}</span>`).join("")}</div>`;
   }
 
   getGridOptions() {
@@ -8809,9 +8948,11 @@ class HaMoonStatTilesCard extends MoonCardBase {
             .map(
               (r, i) => `
           <div class="tile" data-i="${i}" tabindex="0">
-            <div class="t-icon"></div>
-            <div class="t-label"></div>
-            <div class="t-value"></div>
+            <div class="t-head">
+              <div class="t-icon"></div>
+              <div class="t-text"><div class="t-label"></div><div class="t-value"></div></div>
+            </div>
+            <div class="t-chart"></div>
           </div>`
             )
             .join("")
@@ -8834,6 +8975,14 @@ class HaMoonStatTilesCard extends MoonCardBase {
       if (valEl.dataset.sig !== html) {
         valEl.dataset.sig = html;
         valEl.innerHTML = html;
+      }
+      // Mini-Balken unter dem Wert
+      const chart = el.querySelector(".t-chart");
+      const barsHtml = BARS[r.bars] ? this._barsHtml(r, i, st?.attributes?.unit_of_measurement) : "";
+      chart.hidden = !BARS[r.bars];
+      if (chart.dataset.sig !== barsHtml) {
+        chart.dataset.sig = barsHtml;
+        chart.innerHTML = barsHtml || `<div class="t-bars loading">${"<i></i>".repeat(BARS[r.bars]?.n || 0)}</div><div class="t-axis"><span>&nbsp;</span></div>`;
       }
     });
   }
@@ -8904,25 +9053,29 @@ const STYLE = `
     gap: 8px; margin-top: 12px; flex: 1 0 auto;
   }
   ha-card.no-head .tiles { margin-top: 0; }
+  /* Kachel: Icon im farbigen Kreis, Bezeichnung und Wert; optional Mini-Balken darunter */
   .tile {
-    min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
+    --tc: var(--tile-color, var(--moon-color));
+    min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px;
     padding: 12px; border-radius: var(--ha-card-border-radius, 12px); cursor: pointer; outline: none;
-    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 7%, transparent));
+    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
     -webkit-tap-highlight-color: transparent; transition: filter .2s, background .2s;
   }
   /* Eigene Farbe der Kachel: hervorgehoben */
-  .tile.tinted { background: color-mix(in srgb, var(--tile-color) 18%, transparent); }
+  .tile.tinted { background: color-mix(in srgb, var(--tile-color) 16%, transparent); }
   @media (hover: hover) { .tile:hover { filter: brightness(0.96); } }
   .tile:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .tile.unavailable { opacity: .5; }
+  .t-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .t-icon {
-    --mdc-icon-size: 20px; color: var(--secondary-text-color); margin-bottom: auto; padding-bottom: 14px;
-    display: flex; line-height: 0;
+    width: 32px; height: 32px; flex: none; border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    display: flex; align-items: center; justify-content: center; --mdc-icon-size: 18px;
+    color: var(--tc); background: color-mix(in srgb, var(--tc) 20%, transparent);
   }
-  .tile.tinted .t-icon { color: var(--tile-color); }
   .t-icon ha-icon, .t-icon ha-state-icon {
-    display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; line-height: 0;
+    display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; line-height: 0;
   }
+  .t-text { min-width: 0; flex: 1; }
   .t-label {
     font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -8932,9 +9085,33 @@ const STYLE = `
     color: var(--primary-text-color); font-variant-numeric: tabular-nums;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .t-value .unit { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); }
+  .t-value .unit { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); color: var(--secondary-text-color); }
+
+  /* Mini-Balken: aktueller Abschnitt kräftig, übrige blass */
+  .t-chart[hidden] { display: none; }
+  /* Balken füllen den freien Platz der Kachel (mind. 30px) */
+  .t-chart { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 44px; }
+  .t-bars { flex: 1 0 30px; display: flex; align-items: flex-end; gap: 3px; }
+  .t-bars i {
+    flex: 1; min-width: 0; height: 6%; border-radius: 2px 2px 1px 1px;
+    background: color-mix(in srgb, var(--tc) 32%, transparent);
+    transform-origin: bottom; animation: t-grow .7s cubic-bezier(.2, .8, .2, 1) both;
+    transition: height .5s ease, background .2s;
+  }
+  .t-bars i.zero { background: color-mix(in srgb, var(--tc) 16%, transparent); }
+  .t-bars i.now { background: var(--tc); }
+  @media (hover: hover) { .t-bars i:hover { background: var(--tc); } }
+  .t-bars.loading i { animation: none; background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); }
+  .t-axis {
+    display: flex; justify-content: space-between; gap: 4px; margin-top: 3px;
+    font-size: 10px; line-height: 1.2; color: var(--secondary-text-color); white-space: nowrap;
+  }
+  @keyframes t-grow { from { transform: scaleY(0); } }
+  @media (prefers-reduced-motion: reduce) { .t-bars i { animation: none; } }
+  .compact .t-bars { gap: 2px; }
   ha-card.compact .tile { padding: 10px; }
   ha-card.compact .t-value { font-size: var(--ha-font-size-m, 16px); }
+  ha-card.compact .t-icon { width: 28px; height: 28px; }
   .empty { grid-column: 1 / -1; padding: 16px 0; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
 `;
 
@@ -8953,8 +9130,10 @@ class HaMoonStatTilesCardEditor extends MoonEditorBase {
           entity: "Entität",
           name: "Bezeichnung (leer = Name der Entität)",
           icon: "Icon (leer = Icon der Entität)",
-          color: "Farbe der Kachel (leer = wie alle Kacheln)",
+          color: "Farbe der Kachel (leer = Kartenfarbe, neutraler Hintergrund)",
           attribute: "Wert aus Attribut (leer = Zustand)",
+          bars: "Mini-Balken",
+          bars_stat: "Wert je Balken",
           tap_action: "Aktion beim Antippen (leer = Detailansicht)",
           hold_action: "Aktion beim Gedrückthalten",
         },
@@ -8968,6 +9147,42 @@ class HaMoonStatTilesCardEditor extends MoonEditorBase {
               { name: "icon", selector: { icon: {} } },
               { name: "color", selector: { ui_color: {} } },
               { name: "attribute", selector: { attribute: { entity_id: item.entity } } },
+            ],
+          },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              {
+                name: "bars",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "none", label: "Keine" },
+                      { value: "24h", label: "24 Stunden" },
+                      { value: "7d", label: "7 Tage" },
+                      { value: "30d", label: "30 Tage" },
+                      { value: "12m", label: "12 Monate" },
+                    ],
+                  },
+                },
+              },
+              {
+                name: "bars_stat",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "auto", label: "Automatisch" },
+                      { value: "change", label: "Änderung (Summe je Abschnitt)" },
+                      { value: "mean", label: "Durchschnitt" },
+                      { value: "max", label: "Maximum" },
+                      { value: "min", label: "Minimum" },
+                    ],
+                  },
+                },
+              },
             ],
           },
           { name: "tap_action", selector: { ui_action: { default_action: "more-info" } } },

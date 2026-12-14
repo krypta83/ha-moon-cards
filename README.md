@@ -431,7 +431,9 @@ Werte für `header_values`: `apparent_temperature` (Gefühlt), `wind` (Stärke u
 `type: custom:ha-moon-stat-tiles-card`
 
 Kennzahlen als Kacheln im Moon-Stil: Kopf mit Icon, Titel, Untertitel und optionalem Badge rechts
-(z.B. „Health 92 %“), darunter Kacheln mit Icon, Bezeichnung und Wert im Raster. Die Farbe aller Kacheln
+(z.B. „Health 92 %“), darunter Kacheln mit Icon im farbigen Kreis, Bezeichnung und Wert im Raster.
+Pro Kachel optional **Mini-Balken** aus der HA-Statistik (24 Stunden, 7 Tage, 30 Tage oder 12 Monate):
+der laufende Abschnitt kräftig, die übrigen blass; Werte je Balken beim Überfahren. Die Farbe aller Kacheln
 ist wählbar (wie die Zusammenfassung der anderen Karten), einzelne Kacheln lassen sich mit eigener Farbe
 hervorheben. Ein Tipp auf eine Kachel öffnet die Detailansicht (oder die eigene Aktion).
 
@@ -447,6 +449,7 @@ tiles:
   - entity: sensor.pv_leistung
     name: Solarleistung
     color: amber          # hervorgehoben
+    bars: 24h             # Mini-Balken je Stunde
   - sensor.einspeisung
   - sensor.eigenverbrauch
   - sensor.batterie_ladeleistung
@@ -461,6 +464,8 @@ tiles:
 | `icon`, `color`      | –, `amber` | Icon im Kopf; Farbe von Icon und Badge                              |
 | `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe aller Kacheln (leer = neutral)          |
 | `tiles`              | –        | Liste: `entity`, `name`, `icon`, `color` (eigene Kachelfarbe), `attribute`, `tap_action`, `hold_action` |
+| `tiles[].bars`       | –        | Mini-Balken: `24h`, `7d`, `30d` oder `12m`                            |
+| `tiles[].bars_stat`  | `auto`   | Wert je Balken: `auto` (Summen-Sensoren: Änderung, sonst Durchschnitt), `change`, `mean`, `max`, `min` |
 
 ## HA Moon Chart Card
 
