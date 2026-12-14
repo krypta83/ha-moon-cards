@@ -426,6 +426,42 @@ Werte für `header_values`: `apparent_temperature` (Gefühlt), `wind` (Stärke u
 `wind_bearing`, `wind_gust_speed`, `humidity`, `pressure`, `dew_point`, `uv_index`, `cloud_coverage`,
 `visibility`, `precipitation_probability`, `precipitation`.
 
+## HA Moon Stat Tiles Card
+
+`type: custom:ha-moon-stat-tiles-card`
+
+Kennzahlen als Kacheln im Moon-Stil: Kopf mit Icon, Titel, Untertitel und optionalem Badge rechts
+(z.B. „Health 92 %“), darunter Kacheln mit Icon, Bezeichnung und Wert im Raster. Die Farbe aller Kacheln
+ist wählbar (wie die Zusammenfassung der anderen Karten), einzelne Kacheln lassen sich mit eigener Farbe
+hervorheben. Ein Tipp auf eine Kachel öffnet die Detailansicht (oder die eigene Aktion).
+
+```yaml
+type: custom:ha-moon-stat-tiles-card
+title: Gesamtkapazität
+subtitle: 18 Module · 5.4 kWp
+icon: mdi:lightning-bolt
+badge_entity: sensor.pv_health
+badge_name: Health
+columns: 2
+tiles:
+  - entity: sensor.pv_leistung
+    name: Solarleistung
+    color: amber          # hervorgehoben
+  - sensor.einspeisung
+  - sensor.eigenverbrauch
+  - sensor.batterie_ladeleistung
+```
+
+| Option               | Standard | Beschreibung                                                          |
+| -------------------- | -------- | --------------------------------------------------------------------- |
+| `title`, `subtitle`  | –        | Kopf; ohne Titel, Entität und Badge erscheinen nur die Kacheln        |
+| `entity`             | –        | Optional: Entität im Kopf (Icon, Klick; Untertitel = ihr Zustand)     |
+| `badge_entity`, `badge_name`, `badge_attribute` | – | Badge rechts im Kopf                              |
+| `columns`            | `2`      | Spalten der Kacheln (1–6)                                             |
+| `icon`, `color`      | –, `amber` | Icon im Kopf; Farbe von Icon und Badge                              |
+| `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe aller Kacheln (leer = neutral)          |
+| `tiles`              | –        | Liste: `entity`, `name`, `icon`, `color` (eigene Kachelfarbe), `attribute`, `tap_action`, `hold_action` |
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`

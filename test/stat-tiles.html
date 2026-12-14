@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Stat Tiles Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --primary-color:#03a9f4; }
+  .section { --row-gap: 8px; --row-height: 56px; width: 880px; margin-bottom: 24px; }
+  .container { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); row-gap: 8px; column-gap: 8px;
+    background-image: repeating-linear-gradient(to bottom, transparent 0 56px, rgba(255,0,0,.12) 56px 64px); }
+  .card { grid-row: span var(--row-size, 1); grid-column: span 6; }
+  .card.fit-rows { height: calc(var(--row-size) * 64px - 8px); }
+  .tile { height: 56px; box-sizing: border-box; background:#fff; border-radius:12px; border:1px solid #e4ded3;
+    display:flex; align-items:center; gap:10px; padding: 0 10px; font-size: 14px; }
+  .tile i { width:36px; height:36px; border-radius:50%; background:#e8f5e9; }
+  .stack { grid-column: span 6; display: flex; flex-direction: column; gap: 8px; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes(){ return ["icon"]; }
+    attributeChangedCallback(){ this.innerHTML=`<iconify-icon icon="${this.getAttribute("icon")}" width="${getComputedStyle(this).getPropertyValue("--mdc-icon-size")||20}"></iconify-icon>`; }
+  });
+</script>
+<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="section"><div class="container" id="g"></div></div>
+<script type="module">
+  const st = (state, attrs = {}) => ({ state: String(state), attributes: attrs, last_changed: new Date().toISOString() });
+  const hass = {
+    locale: { language: "de-CH", number_format: "language" },
+    states: {
+      "sensor.pv_power": st(3.2, { unit_of_measurement: "kW", device_class: "power", friendly_name: "Solarleistung", icon: "mdi:white-balance-sunny" }),
+      "sensor.grid_export": st(0.25, { unit_of_measurement: "kW", device_class: "power", friendly_name: "Einspeisung", icon: "mdi:transmission-tower-export" }),
+      "sensor.self_use": st(88, { unit_of_measurement: "%", friendly_name: "Eigenverbrauch", icon: "mdi:home-lightning-bolt-outline" }),
+      "sensor.to_battery": st(1.1, { unit_of_measurement: "kW", device_class: "power", friendly_name: "In Batterie", icon: "mdi:battery-charging" }),
+      "sensor.pv_health": st(92, { unit_of_measurement: "%", friendly_name: "PV Health" }),
+      "sensor.pv_total": st(5.4, { unit_of_measurement: "kWp", friendly_name: "Gesamtkapazität", icon: "mdi:solar-panel" }),
+      "sensor.temp": st(21.4, { unit_of_measurement: "°C", device_class: "temperature", friendly_name: "Temperatur", icon: "mdi:thermometer" }),
+      "sensor.hum": st(48, { unit_of_measurement: "%", device_class: "humidity", friendly_name: "Feuchte", icon: "mdi:water-percent" }),
+      "sensor.co2": st(612, { unit_of_measurement: "ppm", device_class: "carbon_dioxide", friendly_name: "CO₂", icon: "mdi:molecule-co2" }),
+    },
+  };
+  const cards = [
+    { entity: "sensor.pv_total", title: "Gesamtkapazität", subtitle: "18 Module · 5.4 kWp", icon: "mdi:lightning-bolt", badge_entity: "sensor.pv_health", badge_name: "Health",
+      tiles: [{ entity: "sensor.pv_power", color: "amber" }, "sensor.grid_export", "sensor.self_use", "sensor.to_battery"] },
+    { title: "Wohnzimmer", icon: "mdi:sofa", color: "teal", columns: 3, summary_color: "teal",
+      tiles: ["sensor.temp", "sensor.hum", "sensor.co2"] },
+    { tiles: [{ entity: "sensor.pv_power", color: "amber" }, { entity: "sensor.to_battery", color: "green" }], narrow: true },
+  ];
+  const g = document.getElementById("g");
+  for (const cfg of cards) {
+    const cell = document.createElement("div");
+    cell.className = "card fit-rows";
+    if (cfg.narrow) cell.style.gridColumn = "span 4";
+    const el = document.createElement("ha-moon-stat-tiles-card");
+    el.setConfig(cfg); el.layout = "grid"; cell.append(el); g.append(cell); el.hass = hass;
+    cell.style.setProperty("--row-size", el.getGridOptions().rows);
+    cell.addEventListener("card-updated", () => cell.style.setProperty("--row-size", el.getGridOptions().rows));
+  }
+</script>
+</body>
+</html>
