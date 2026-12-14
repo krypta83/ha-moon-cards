@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.29.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.30.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.29.0";
+const VERSION = "1.30.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -235,6 +235,8 @@ const BASE_STYLE = `
     font-size: 12px; line-height: 1.5; white-space: nowrap;
   }
   .tooltip[hidden] { display: none; }
+  /* Touch: seitlich wischen zeigt die Werte, senkrecht scrollt die Seite */
+  .chart { touch-action: pan-y; }
   .tt-date { color: var(--secondary-text-color); }
   .tt-row { display: flex; align-items: center; gap: 6px; }
   .tt-dot {
@@ -689,10 +691,31 @@ class MoonCardBase extends HTMLElement {
       else this._onPointerMove();
       if (ev.pointerType === "touch") this._touchTooltip = true;
     };
-    chart.addEventListener("pointermove", show);
-    chart.addEventListener("pointerdown", show);
+    // Touch: Finger hält das Element fest (implizites Pointer-Capture) – freigeben, damit beim
+    // Wischen der Abschnitt unter dem Finger gilt; seitlich wischen = scrubben, senkrecht = scrollen
+    let hideTimer = null;
+    chart.addEventListener("pointerdown", (ev) => {
+      clearTimeout(hideTimer);
+      if (ev.pointerType === "touch" && ev.target?.hasPointerCapture?.(ev.pointerId)) {
+        ev.target.releasePointerCapture(ev.pointerId);
+      }
+      show(ev);
+    });
+    chart.addEventListener("pointermove", (ev) => {
+      if (ev.pointerType === "touch" && !ev.buttons && !ev.pressure) return;
+      show(ev);
+    });
     chart.addEventListener("pointerleave", (ev) => {
       if (ev.pointerType !== "touch") this._onHoverEnd();
+    });
+    // Touch: Tooltip nach dem Loslassen noch kurz zeigen, beim Scrollen sofort ausblenden
+    chart.addEventListener("pointerup", (ev) => {
+      if (ev.pointerType !== "touch") return;
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => this._onHoverEnd(), 2500);
+    });
+    chart.addEventListener("pointercancel", (ev) => {
+      if (ev.pointerType === "touch") this._onHoverEnd();
     });
   }
 
@@ -2198,7 +2221,7 @@ console.info(`%c HA-MOON-SOLAR-CARD %c v${VERSION} `, "background:#ffc107;color:
  * type: custom:ha-moon-chart-card
  * title: Aktuell
  * span: today            # today | today+tomorrow | yesterday+today | 24h | 48h
- * chart: classic         # classic (geglättet) | line | step
+ * chart: classic         # classic (geglättet) | line | step | bar (Balken je Stunde)
  * show_tooltip: true     # Tooltip beim Überfahren
  * legend_position: top   # top | bottom
  * hover_readouts: true   # Legende zeigt beim Überfahren die Werte des Zeitpunkts
@@ -2424,6 +2447,13 @@ class HaMoonChartCard extends MoonCardBase {
   get _range() {
     const now = new Date();
     const today = startOfDay(now);
+    // Balken über 24/48 h: auf volle Stunden ausrichten (letzter Balken = laufende Stunde)
+    if (this._config.chart === "bar" && /^(24|48)h$/.test(this._config.span)) {
+      const end = new Date(now);
+      end.setMinutes(0, 0, 0);
+      end.setHours(end.getHours() + 1);
+      return { start: new Date(end - parseInt(this._config.span) * 3600e3), end };
+    }
     switch (this._config.span) {
       case "today+tomorrow": return { start: today, end: addDays(today, 2) };
       case "yesterday+today": return { start: addDays(today, -1), end: addDays(today, 1) };
@@ -2659,11 +2689,11 @@ class HaMoonChartCard extends MoonCardBase {
     if (!b || !geo) return this._hideTooltip();
     const time = new Date(b.t0 + (i + 0.5) * b.bw);
     const multiDay = b.t1 - b.t0 > 26 * 3600e3;
-    const label = time.toLocaleString(this._locale, {
-      ...(multiDay ? { weekday: "short" } : {}),
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const fmt = (d, day) => d.toLocaleString(this._locale, { ...(day ? { weekday: "short" } : {}), hour: "2-digit", minute: "2-digit" });
+    // Balken: Zeitraum des Balkens („Mo 05:00 – 06:00“), sonst Zeitpunkt
+    const label = this._config.chart === "bar"
+      ? `${fmt(new Date(b.t0 + i * b.bw), multiDay)} – ${fmt(new Date(b.t0 + (i + 1) * b.bw), false)}`
+      : fmt(time, multiDay);
     let rows = "", topV = -Infinity;
     if (!timeOnly) this._series.forEach((s, k) => {
       const v = b.out[s.entity]?.vals[i];
@@ -2743,7 +2773,15 @@ class HaMoonChartCard extends MoonCardBase {
     const plotH = Math.max(50, this._chartHeight(defPlot + padT + padB, 50 + padT + padB) - padT - padB);
     const H = plotH + padT + padB;
     const plotW = W - padL - padR;
-    const count = Math.max(48, Math.min(288, Math.round(plotW / 3)));
+    const isBar = c.chart === "bar";
+    let count = Math.max(48, Math.min(288, Math.round(plotW / 3)));
+    if (isBar) {
+      // Balken je Stunde (bei wenig Platz je 2, 3 … Stunden), mind. 6 px pro Balkengruppe
+      const hours = Math.max(1, Math.round((this._range.end - this._range.start) / 3600e3) || 24);
+      let per = 1;
+      while ((plotW / (hours / per)) < 6 && per < 24) per++;
+      count = Math.max(1, Math.ceil(hours / per));
+    }
     const b = this._buckets(count);
     this._bk = b;
     const all = Object.values(b.out).flatMap((o) => o.vals.filter((v) => v != null));
@@ -2771,7 +2809,7 @@ class HaMoonChartCard extends MoonCardBase {
     if (showAxis) svg += `<line class="baseline" x1="${padL}" x2="${W - padR}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}"/>`;
 
     // Flächen zuerst, dann Linien (spätere Serien liegen oben)
-    const shapes = this._series.map((s, k) => {
+    const shapes = isBar ? [] : this._series.map((s, k) => {
       const vals = b.out[s.entity].vals;
       const pts = [];
       vals.forEach((v, i) => v != null && pts.push([cx(i), y(v)]));
@@ -2796,6 +2834,29 @@ class HaMoonChartCard extends MoonCardBase {
       svg += `<circle class="end-dot fade" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="${(2.5 + sw / 2).toFixed(1)}" style="--i:20;stroke:${sh.col};stroke-width:${Math.max(2, sw)}"/>`;
     }
 
+    // Balken: je Abschnitt nebeneinander pro Serie, oben abgerundet
+    const cwb = plotW / count;
+    const bars = [];
+    if (isBar) {
+      const n = this._series.length;
+      const groupW = cwb * (count > 36 ? 0.8 : 0.7);
+      const gap = n > 1 ? Math.min(2, groupW * 0.08) : 0;
+      const bw = Math.max(1, (groupW - gap * (n - 1)) / n);
+      for (let i = 0; i < count; i++) {
+        let g = "";
+        this._series.forEach((s, k) => {
+          const v = b.out[s.entity].vals[i];
+          if (v == null || v === 0) return;
+          const x = cx(i) - groupW / 2 + k * (bw + gap);
+          const yt = y(v);
+          const top = Math.min(yt, y0), h = Math.max(1, Math.abs(y0 - yt));
+          const r = Math.min(3, bw / 2, h);
+          g += `<rect class="bar" x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${r.toFixed(1)}" style="fill:${seriesColor(s.color, k)}"/>`;
+        });
+        bars.push(g);
+      }
+    }
+
     // Aktueller Zeitpunkt als gestrichelte Linie (nur wenn „jetzt“ nicht am Rand liegt)
     const nowFrac = (b.now - b.t0) / (b.t1 - b.t0);
     if (nowFrac > 0.01 && nowFrac < 0.99) {
@@ -2805,6 +2866,10 @@ class HaMoonChartCard extends MoonCardBase {
 
     // Hover: Linie und Punkte pro Abschnitt (über den ganzen Zeitraum)
     for (let i = 0; i < count; i++) {
+      if (isBar) {
+        svg += `<g class="bar-g bar-col" data-i="${i}">${bars[i]}</g>`;
+        continue;
+      }
       svg += `<g class="bar-g" data-i="${i}"><line class="hover-line" x1="${cx(i).toFixed(1)}" x2="${cx(i).toFixed(1)}" y1="${padT}" y2="${yb}"/>`;
       for (const sh of shapes) {
         const v = b.out[sh.s.entity].vals[i];
@@ -2870,6 +2935,9 @@ const STYLE = `
   /* Fadenkreuz als Zeiger; Tooltip neben dem Zeiger statt darüber */
   .chart .hit { cursor: crosshair; }
   .tooltip.follow { transform: none; }
+  /* Balken: beim Überfahren treten die anderen zurück */
+  .bar { transition: opacity .2s ease; }
+  svg.hovering .bar-col:not(.active) .bar { opacity: .35; }
   .tooltip.axis {
     transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 10px;
     font-size: 11px; line-height: 1.4; box-shadow: none;
@@ -3034,6 +3102,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
                   { value: "classic", label: "Geglättet" },
                   { value: "line", label: "Linie" },
                   { value: "step", label: "Stufen" },
+                  { value: "bar", label: "Balken" },
                 ],
               },
             },

@@ -496,7 +496,7 @@ series:
 | `icon`          | eingebaut  | Eigenes Icon                                                             |
 | `color`         | 1. Serie   | Farbe des Icons im Header                                                |
 | `span`          | `today`    | `today`, `today+tomorrow`, `yesterday+today`, `24h`, `48h`               |
-| `chart`         | `classic`  | `classic` (geglättet), `line`, `step`                                    |
+| `chart`         | `classic`  | `classic` (geglättet), `line`, `step` oder `bar` (Balken je Stunde, bei 24/48 h auf volle Stunden ausgerichtet) |
 | `stat_type`     | `mean`     | Statistik pro Zeitabschnitt: `mean` (Durchschnitt), `min`, `max`         |
 | `chart_height`  | `140`      | Höhe des Diagramms in px                                                 |
 | `show_head`     | `true`     | Kopfzeile anzeigen                                                       |

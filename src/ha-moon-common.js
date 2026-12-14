@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.29.0";
+export const VERSION = "1.30.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -234,6 +234,8 @@ export const BASE_STYLE = `
     font-size: 12px; line-height: 1.5; white-space: nowrap;
   }
   .tooltip[hidden] { display: none; }
+  /* Touch: seitlich wischen zeigt die Werte, senkrecht scrollt die Seite */
+  .chart { touch-action: pan-y; }
   .tt-date { color: var(--secondary-text-color); }
   .tt-row { display: flex; align-items: center; gap: 6px; }
   .tt-dot {
@@ -688,10 +690,31 @@ export class MoonCardBase extends HTMLElement {
       else this._onPointerMove();
       if (ev.pointerType === "touch") this._touchTooltip = true;
     };
-    chart.addEventListener("pointermove", show);
-    chart.addEventListener("pointerdown", show);
+    // Touch: Finger hält das Element fest (implizites Pointer-Capture) – freigeben, damit beim
+    // Wischen der Abschnitt unter dem Finger gilt; seitlich wischen = scrubben, senkrecht = scrollen
+    let hideTimer = null;
+    chart.addEventListener("pointerdown", (ev) => {
+      clearTimeout(hideTimer);
+      if (ev.pointerType === "touch" && ev.target?.hasPointerCapture?.(ev.pointerId)) {
+        ev.target.releasePointerCapture(ev.pointerId);
+      }
+      show(ev);
+    });
+    chart.addEventListener("pointermove", (ev) => {
+      if (ev.pointerType === "touch" && !ev.buttons && !ev.pressure) return;
+      show(ev);
+    });
     chart.addEventListener("pointerleave", (ev) => {
       if (ev.pointerType !== "touch") this._onHoverEnd();
+    });
+    // Touch: Tooltip nach dem Loslassen noch kurz zeigen, beim Scrollen sofort ausblenden
+    chart.addEventListener("pointerup", (ev) => {
+      if (ev.pointerType !== "touch") return;
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => this._onHoverEnd(), 2500);
+    });
+    chart.addEventListener("pointercancel", (ev) => {
+      if (ev.pointerType === "touch") this._onHoverEnd();
     });
   }
 
