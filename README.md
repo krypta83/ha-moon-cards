@@ -393,9 +393,11 @@ HEX; im Editor bis zu 3 Schwellwerte mit Farbwähler),
 
 Wetter im Moon-Stil: oben das Icon der Wetterlage, die Wetterlage, darunter Ort · Höchst / Tiefst und rechts die Temperatur;
 darunter 2–3 frei wählbare Werte als Mini-Kacheln (Farbe automatisch nach Wetterlage). Dann eine Stundenleiste („Jetzt“ und die nächsten Stunden)
-und die Tagesvorhersage mit Höchst- und Tiefstwert sowie Regenwahrscheinlichkeit. Die Vorhersage kommt live von
+und die Tagesvorhersage als Kacheln nebeneinander: Wochentag, animiertes Icon (Sonne dreht, Wolken ziehen, Regen fällt,
+Schnee rieselt, Blitz zuckt), Höchst- und Tiefstwert, getönt nach Wetterlage, heute kräftiger; ein blauer Strich unten zeigt
+die Regenwahrscheinlichkeit. Auf schmalen Karten werden nur so viele Tage gezeigt, wie Platz haben. Die Vorhersage kommt live von
 Home Assistant (`weather/subscribe_forecast`, täglich, zweimal täglich oder stündlich). Die Karte richtet ihre
-Höhe nach dem Inhalt am Raster aus; übriger Platz verteilt sich auf die Tage.
+Höhe nach dem Inhalt am Raster aus; übriger Platz geht in die Höhe der Tageskacheln.
 
 ```yaml
 type: custom:ha-moon-weather-card
@@ -404,7 +406,7 @@ title: Aussen
 header_values: [apparent_temperature, wind]
 temperature_entity: sensor.aussen_temperatur   # optional
 hourly_count: 6
-daily_count: 3
+daily_count: 5
 ```
 
 | Option               | Standard                        | Beschreibung                                               |
@@ -416,8 +418,9 @@ daily_count: 3
 | `show_hourly`        | `true`                          | Stundenleiste anzeigen                                     |
 | `hourly_count`       | `6`                             | Anzahl Stunden inkl. „Jetzt“ (2–12)                        |
 | `show_daily`         | `true`                          | Tagesvorhersage anzeigen                                   |
-| `daily_count`        | `3`                             | Anzahl Tage (1–10)                                         |
-| `show_precipitation` | `true`                          | Regenwahrscheinlichkeit bei den Tagen (ab 20 %)            |
+| `daily_count`        | `5`                             | Anzahl Tage (1–10), nebeneinander                          |
+| `show_precipitation` | `true`                          | Regenwahrscheinlichkeit als Strich unter den Tagen         |
+| `animate`            | `true`                          | Animierte Icons und Einblenden (`false` = ruhig; „Bewegung reduzieren“ des Systems wird beachtet) |
 | `summary_color`, `summary_color_custom`, `summary_opacity` | – | Hintergrund der Kacheln und der Stundenleiste (wie die Zusammenfassung der anderen Karten) |
 | `color`              | `auto`                          | Farbe des Icons, `auto` = nach Wetterlage                  |
 | `icon`, `decimals`   | –                               | Eigenes Icon, Nachkommastellen der Temperatur              |

@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.31.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.32.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.31.0";
+const VERSION = "1.32.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -354,7 +354,10 @@ class MoonCardBase extends HTMLElement {
     const { rh, gap } = this._gridMetrics();
     const fit = card.classList.contains("fit");
     const minH = card.style.minHeight;
-    // Ohne feste Höhe und Rasterung messen
+    const trans = card.style.transition;
+    // Ohne feste Höhe und Rasterung messen. HAs ha-card animiert alle Änderungen (transition: all .3s):
+    // ohne Abschalten misst man die alte Mindesthöhe – die Karte könnte nie schrumpfen
+    card.style.transition = "none";
     card.classList.remove("fit");
     card.style.height = "auto";
     card.style.minHeight = "0";
@@ -364,6 +367,8 @@ class MoonCardBase extends HTMLElement {
     card.style.height = "";
     card.style.minHeight = minH;
     if (fit) card.classList.add("fit");
+    void card.offsetHeight;
+    card.style.transition = trans;
     if (!h) return;
     // Wenige Pixel Überhang (Rahmen, grössere Theme-Schrift) nicht als eigene Zeile zählen:
     // sie gehen höchstens vom unteren Innenabstand (12px) ab
@@ -479,6 +484,12 @@ class MoonCardBase extends HTMLElement {
     if (this.shadowRoot.querySelector("ha-card")) return false;
     this.shadowRoot.innerHTML = `<style>${BASE_STYLE}${style}</style><ha-card>${body}</ha-card>`;
     this._attachActions();
+    // Inhaltskarten: neu messen, wenn ein Teil später seine Höhe ändert (Icons, Schriften, Daten geladen)
+    if (this._sizeByContent && typeof ResizeObserver !== "undefined") {
+      this._contentRO?.disconnect();
+      this._contentRO = new ResizeObserver(() => this._scheduleMeasure());
+      for (const el of this.shadowRoot.querySelector("ha-card").children) this._contentRO.observe(el);
+    }
     return true;
   }
 
@@ -5190,13 +5201,14 @@ const STYLE = `
   }
   .badge .unit { color: inherit; }
   /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – keine Lücke vor der Zusammenfassung */
-  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1 0 auto; }
+  .list { display: flex; flex-direction: column; margin-top: 12px; flex: 1 0 auto; }
+  /* Schlichte Trennlinie, beim Überfahren nur das Icon (wie in HA) */
   .row {
-    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
-    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer;
-    transition: background .2s, opacity .3s;
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 7px 0;
+    cursor: pointer; transition: opacity .3s; -webkit-tap-highlight-color: transparent;
   }
-  .row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); }
+  .ico { transition: background .2s, color .2s; }
   .row.off { opacity: .45; }
   .ico {
     width: 36px; height: 36px; flex: none; border-radius: 50%;
@@ -5242,6 +5254,7 @@ const STYLE = `
   .row.enter { animation: moon-row-in .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
   .row.enter.off { animation-name: moon-row-in-off; }
   @keyframes moon-row-in-off { from { opacity: 0; transform: translateY(6px); } to { opacity: .45; transform: none; } }
+  @media (hover: hover) { .row:hover .ico, .row.off:hover .ico, .row.rest:hover .ico { background: color-mix(in srgb, currentColor 32%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .row.enter { animation: none; } .fill { transition: none; } }
 `;
 
@@ -6094,14 +6107,15 @@ const STYLE = `
   }
   .d-row {
     display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
-    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer; transition: background .2s;
+    cursor: pointer;
   }
-  @media (hover: hover) { .d-row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
+  /* Beim Überfahren nur das Icon (wie in HA) */
+  @media (hover: hover) { .d-row:hover .d-icon { background: color-mix(in srgb, var(--moon-color) 32%, transparent); } }
   .d-icon {
     width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
     border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
     --mdc-icon-size: 20px; color: var(--moon-color);
-    background: color-mix(in srgb, var(--moon-color) 20%, transparent);
+    background: color-mix(in srgb, var(--moon-color) 20%, transparent); transition: background .2s;
   }
   .d-icon ha-icon {
     display: flex; align-items: center; justify-content: center; flex: none;
@@ -7637,15 +7651,16 @@ const STYLE = `
   }
   .header-end ha-icon { display: flex; align-items: center; justify-content: center; line-height: 0; }
   /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – kein Leerraum unten */
-  .rows { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; flex: 1 0 auto; }
+  .rows { display: flex; flex-direction: column; margin-top: 4px; flex: 1 0 auto; }
   ha-card.no-head .rows { margin-top: 0; }
-  /* Zeile wie in der Geräte-Karte */
+  /* Zeile wie in der Geräte-Karte: schlichte Trennlinie, beim Überfahren nur das Icon (wie in HA) */
   .row {
-    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
-    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer; outline: none;
-    -webkit-tap-highlight-color: transparent; transition: background .2s, opacity .3s;
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 7px 0; min-width: 0;
+    border-radius: 6px; cursor: pointer; outline: none;
+    -webkit-tap-highlight-color: transparent; transition: opacity .3s;
   }
-  @media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
+  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); border-radius: 0; }
+  @media (hover: hover) { .rows .row:hover .r-icon { background: color-mix(in srgb, currentColor 32%, transparent); } }
   .row:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .r-icon {
     width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
@@ -7910,7 +7925,8 @@ console.info(`%c HA-MOON-ENTITIES-CARD %c v${VERSION} `, "background:#ff9800;col
  * show_hourly: true
  * hourly_count: 6                # inkl. „Jetzt“
  * show_daily: true
- * daily_count: 3
+ * daily_count: 5                 # Tage nebeneinander als Kacheln
+ * animate: true                  # animierte Icons (false = ruhig)
  * color: auto                    # auto = Farbe nach Wetterlage, sonst HA-Farbe
  */
 
@@ -7921,8 +7937,9 @@ const DEFAULTS = {
   show_hourly: true,
   hourly_count: 6,
   show_daily: true,
-  daily_count: 3,
+  daily_count: 5,
   show_precipitation: true,
+  animate: true,
 };
 
 const STRINGS = {
@@ -8064,11 +8081,11 @@ class HaMoonWeatherCard extends MoonCardBase {
     this._unsubscribe();
   }
 
-  /** Startgrösse aus typischen Höhen (Kopf 76px, Kacheln 62px, Stunden 82px, Tag 50px), bis gemessen ist */
+  /** Startgrösse aus typischen Höhen (Kopf 76px, Kacheln 62px, Stunden 82px, Tageskacheln 104px), bis gemessen ist */
   getCardSize() {
     const c = this._config || {};
     const days = c.show_daily !== false ? Math.max(1, Math.min(10, Number(c.daily_count) || DEFAULTS.daily_count)) : 0;
-    const h = 76 + 62 + (c.show_hourly !== false ? 82 : 0) + (days ? 8 + days * 50 : 0) + 12;
+    const h = 76 + 62 + (c.show_hourly !== false ? 82 : 0) + (days ? 10 + 104 : 0) + 12;
     return Math.max(2, Math.ceil((h - 2) / 64));
   }
 
@@ -8227,7 +8244,7 @@ class HaMoonWeatherCard extends MoonCardBase {
   _dayLabel(d) {
     if (d.toDateString() === new Date().toDateString()) return this._t.today;
     try {
-      return new Intl.DateTimeFormat(this._locale, { weekday: "long" }).format(d);
+      return new Intl.DateTimeFormat(this._locale, { weekday: "short" }).format(d).replace(/\.$/, "");
     } catch (e) {
       return d.toDateString().slice(0, 3);
     }
@@ -8342,25 +8359,30 @@ class HaMoonWeatherCard extends MoonCardBase {
       }
     }
 
-    // Tage: Icon, Wochentag, Wetterlage (· Regenwahrscheinlichkeit), Höchst / Tiefst
+    // Tage nebeneinander als Kacheln: Wochentag, animiertes Icon, Höchst / Tiefst, Regenstrich unten
     const days = allDays.slice(0, Math.max(1, Math.min(10, Number(c.daily_count) || DEFAULTS.daily_count)));
     const showDaily = c.show_daily !== false && days.length;
     dailyEl.hidden = !showDaily;
+    card.classList.toggle("still", c.animate === false);
     if (showDaily) {
       const html = days
-        .map((d) => {
-          const sec = [this._condText(d.cond)];
-          if (c.show_precipitation !== false && d.pp >= 20) sec.push(`${this._fmt(Math.round(d.pp), 0)} %`);
-          return `<div class="d-row" style="--row-color:${cssColor(COND_COLOR[d.cond] || "blue-grey")}">
-            <div class="d-icon"><ha-icon icon="${this._icon(d.cond, false)}"></ha-icon></div>
-            <div class="d-main">
-              <div class="d-line1"><span class="d-name">${esc(this._dayLabel(d.date))}</span><span class="d-temp">${esc(this._deg(d.hi))}<span class="lo">&nbsp;/ ${esc(this._deg(d.lo))}</span></span></div>
-              <div class="d-sec">${esc(sec.join(" · "))}</div>
-            </div>
+        .map((d, i) => {
+          const tip = [this._condText(d.cond)];
+          const rain = c.show_precipitation !== false && d.pp > 0;
+          if (rain) tip.push(`${this._fmt(Math.round(d.pp), 0)} %`);
+          const today = d.date.toDateString() === new Date().toDateString();
+          return `<div class="day${today ? " today" : ""}" style="--row-color:${cssColor(COND_COLOR[d.cond] || "blue-grey")};--i:${i}" title="${esc(tip.join(" · "))}">
+            <div class="d-name">${esc(this._dayLabel(d.date))}</div>
+            <div class="d-icon">${animIcon(d.cond) || `<ha-icon icon="${this._icon(d.cond, false)}"></ha-icon>`}</div>
+            <div class="d-hi">${esc(this._deg(d.hi))}</div>
+            <div class="d-lo">${esc(this._deg(d.lo))}</div>
+            ${rain ? `<div class="d-rain" style="width:${Math.min(100, Math.round(d.pp))}%"></div>` : ""}
           </div>`;
         })
         .join("");
       if (dailyEl.dataset.sig !== html) {
+        // Einblenden nur beim ersten Zeichnen, nicht bei jeder Aktualisierung
+        dailyEl.classList.toggle("enter", !dailyEl.dataset.sig);
         dailyEl.dataset.sig = html;
         dailyEl.innerHTML = html;
       }
@@ -8378,6 +8400,42 @@ class HaMoonWeatherCard extends MoonCardBase {
       wrap.innerHTML = `<ha-icon icon="${esc(icon)}"></ha-icon>`;
     }
   }
+}
+
+/* ---------------- Animierte Wetter-Icons (SVG, 24×24) ---------------- */
+
+const SUN_RAYS = [0, 45, 90, 135, 180, 225, 270, 315]
+  .map((a) => `<line x1="12" y1="2.2" x2="12" y2="4.4" transform="rotate(${a} 12 12)"/>`)
+  .join("");
+const svgSun = (cx, cy, r, s) =>
+  `<g transform="translate(${cx - 12 * s} ${cy - 12 * s}) scale(${s})"><g class="wx-rays">${SUN_RAYS}</g><circle class="wx-sun" cx="12" cy="12" r="${r}"/></g>`;
+const svgCloud = (dx, dy, s, cls = "") =>
+  `<g transform="translate(${dx} ${dy}) scale(${s})"><path class="wx-cloud ${cls}" d="M6.5 19h11a4.5 4.5 0 0 0 .6-8.96A6.5 6.5 0 0 0 5.6 11.2 3.9 3.9 0 0 0 6.5 19z"/></g>`;
+const svgMoon = (dx, dy, s) =>
+  `<g transform="translate(${dx} ${dy}) scale(${s})"><path class="wx-moon" d="M14.5 3.5a8.5 8.5 0 1 0 6 14.5A9 9 0 0 1 14.5 3.5z"/></g>`;
+const svgFall = (cls, shape) => [7.5, 12, 16.5].map((x) => shape(x, cls)).join("");
+const drop = (x, cls) => `<line class="${cls}" x1="${x}" y1="17" x2="${x - 1}" y2="20"/>`;
+const flake = (x, cls) => `<circle class="${cls}" cx="${x}" cy="18.5" r="1.3"/>`;
+const BOLT = `<path class="wx-bolt" d="M12.5 13 9.5 18h2.5l-1.5 4.5 5-6h-2.6l1.6-3.5z"/>`;
+
+/** Animiertes Icon zur Wetterlage, null = HA-Icon verwenden */
+function animIcon(cond) {
+  const rainCloud = svgCloud(0, -3.5, 1);
+  const body = {
+    sunny: svgSun(12, 12, 5, 1),
+    "clear-night": svgMoon(0, 0, 1),
+    partlycloudy: svgSun(9, 8.5, 4.6, 0.82) + svgCloud(3, 4.5, 0.82),
+    cloudy: svgCloud(-2, -3, 0.75, "back") + svgCloud(2, 1, 0.9),
+    fog: svgCloud(0, -4, 1) + `<line class="wx-fog" x1="4" y1="18" x2="18" y2="18"/><line class="wx-fog b" x1="7" y1="21" x2="20" y2="21"/>`,
+    rainy: rainCloud + svgFall("wx-drop", drop),
+    pouring: rainCloud + svgFall("wx-drop fast", drop),
+    snowy: rainCloud + svgFall("wx-flake", flake),
+    "snowy-rainy": rainCloud + drop(8, "wx-drop") + flake(12.5, "wx-flake") + drop(17, "wx-drop"),
+    hail: rainCloud + svgFall("wx-hail", flake),
+    lightning: rainCloud + BOLT,
+    "lightning-rainy": rainCloud + BOLT + drop(7.5, "wx-drop") + drop(17.5, "wx-drop"),
+  }[cond];
+  return body ? `<svg class="wx" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>` : null;
 }
 
 const STYLE = `
@@ -8435,41 +8493,69 @@ const STYLE = `
   .h-cell:first-child ha-icon { color: var(--moon-color); }
   .h-temp { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600); font-variant-numeric: tabular-nums; }
 
-  /* Tage wie die Zeilen der Entitäten- und Geräte-Karte */
-  /* Übriger Platz der Rasterzelle verteilt sich auf die Tage – kein Leerraum unten */
-  .daily { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; flex: 1 0 auto; }
-  .d-row {
-    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
-    border-radius: var(--ha-border-radius-md, 10px); transition: background .2s;
+  /* Kopf-Icon schwebt leicht */
+  .header .icon-wrap ha-icon { animation: wx-float 4s ease-in-out infinite; }
+
+  /* Tage nebeneinander als Kacheln, getönt nach Wetterlage; heute kräftiger.
+     Übriger Platz der Rasterzelle geht in die Kachelhöhe – kein Leerraum unten */
+  .daily {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px;
+    margin-top: 10px; flex: 1 0 auto; container-type: inline-size;
   }
-  /* Hover wie in der Entitäten-Karte (Klick = Aktion der Karte) */
-  @media (hover: hover) { .d-row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
-  .d-icon {
-    width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
-    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
-    --mdc-icon-size: 20px; color: var(--row-color);
-    background: color-mix(in srgb, var(--row-color) 20%, transparent);
+  .day {
+    position: relative; overflow: hidden; min-width: 0; padding: 8px 2px 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border-radius: var(--ha-border-radius-lg, 12px);
+    background: color-mix(in srgb, var(--row-color) 12%, transparent);
   }
-  .d-icon ha-icon {
-    display: flex; align-items: center; justify-content: center; flex: none;
-    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
-  }
-  .d-main { flex: 1; min-width: 0; }
-  .d-line1 { display: flex; align-items: baseline; gap: 8px; }
+  .day.today { background: color-mix(in srgb, var(--row-color) 26%, transparent); }
+  .daily.enter .day { animation: wx-rise .5s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 70ms); }
   .d-name {
-    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-text-color);
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 600); color: var(--primary-text-color);
   }
-  .d-sec {
-    font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  .d-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: var(--row-color); --mdc-icon-size: 24px; }
+  .d-icon ha-icon { display: flex; }
+  .d-hi {
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600); line-height: 1.2;
+    color: var(--primary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap;
   }
-  .d-temp {
-    flex: none; white-space: nowrap; font-variant-numeric: tabular-nums;
-    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 600); color: var(--primary-text-color);
-  }
-  .d-temp .lo { color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
-  ha-card > .daily:last-child { margin-bottom: -6px; }
+  .d-lo { font-size: var(--ha-font-size-s, 12px); line-height: 1.2; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* Regenwahrscheinlichkeit als Strich am unteren Rand */
+  .d-rain { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 0 2px 2px 0; background: var(--blue-color, #2196f3); }
+  /* Schmale Karten: nur so viele Tage, wie Platz haben */
+  @container (max-width: 330px) { .day:nth-child(n + 6) { display: none; } }
+  @container (max-width: 270px) { .day:nth-child(n + 5) { display: none; } }
+  @container (max-width: 210px) { .day:nth-child(n + 4) { display: none; } }
+
+  /* Animierte Icons */
+  svg.wx { width: 28px; height: 28px; overflow: visible; }
+  .wx-rays { stroke: #ffb300; stroke-width: 1.8; stroke-linecap: round; transform-origin: 12px 12px; animation: wx-spin 18s linear infinite; }
+  .wx-sun { fill: #ffc107; transform-origin: 12px 12px; animation: wx-pulse 4s ease-in-out infinite; }
+  .wx-moon { fill: #ffb74d; transform-origin: 12px 12px; animation: wx-sway 6s ease-in-out infinite; }
+  .wx-cloud { fill: #90a4ae; animation: wx-drift 6s ease-in-out infinite; }
+  .wx-cloud.back { opacity: .55; animation-duration: 8s; animation-delay: -3s; }
+  .wx-drop { stroke: #1e88e5; stroke-width: 1.8; stroke-linecap: round; animation: wx-fall 1.2s linear infinite; }
+  .wx-drop.fast { animation-duration: .8s; }
+  .wx-flake { fill: #4fc3f7; animation: wx-snow 2.6s linear infinite; }
+  .wx-hail { fill: #b3e5fc; stroke: #4fc3f7; stroke-width: .6; animation: wx-fall 1s linear infinite; }
+  .wx-drop:nth-of-type(2), .wx-flake:nth-of-type(2), .wx-hail:nth-of-type(2) { animation-delay: -.4s; }
+  .wx-drop:nth-of-type(3), .wx-flake:nth-of-type(3), .wx-hail:nth-of-type(3) { animation-delay: -.8s; }
+  .wx-bolt { fill: #ffc107; animation: wx-flash 2.4s ease-in-out infinite; }
+  .wx-fog { stroke: #90a4ae; stroke-width: 1.6; stroke-linecap: round; animation: wx-drift 4s ease-in-out infinite; }
+  .wx-fog.b { animation-delay: -2s; }
+  @keyframes wx-spin { to { transform: rotate(360deg); } }
+  @keyframes wx-pulse { 50% { transform: scale(1.08); } }
+  @keyframes wx-sway { 50% { transform: rotate(-8deg); } }
+  @keyframes wx-drift { 50% { transform: translateX(1.6px); } }
+  @keyframes wx-fall { from { transform: translateY(-2px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(5px); opacity: 0; } }
+  @keyframes wx-snow { from { transform: translate(0, -2px); opacity: 0; } 30% { opacity: 1; } to { transform: translate(1px, 5px); opacity: 0; } }
+  @keyframes wx-flash { 0%, 60%, 100% { opacity: 1; } 70% { opacity: .2; } 80% { opacity: 1; } 88% { opacity: .3; } }
+  @keyframes wx-float { 50% { transform: translateY(-2px); } }
+  @keyframes wx-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  ha-card.still *, ha-card.still *::before { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { ha-card * { animation: none !important; } }
+
 `;
 
 /* ---------------- Editor ---------------- */
@@ -8493,6 +8579,7 @@ class HaMoonWeatherCardEditor extends MoonEditorBase {
       show_daily: "Tagesvorhersage anzeigen",
       daily_count: "Anzahl Tage",
       show_precipitation: "Regenwahrscheinlichkeit bei den Tagen",
+      animate: "Animationen (Icons, Einblenden)",
     };
   }
 
@@ -8560,6 +8647,7 @@ class HaMoonWeatherCardEditor extends MoonEditorBase {
                 },
               },
               { name: "decimals", selector: { number: { min: 0, max: 2, step: 1, mode: "box" } } },
+              { name: "animate", selector: { boolean: {} } },
             ],
           },
         ],

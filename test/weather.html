@@ -33,7 +33,7 @@
   const conds = ["clear-night", "clear-night", "cloudy", "cloudy", "rainy", "rainy", "cloudy", "partlycloudy"];
   const hourly = conds.map((c, i) => ({ datetime: new Date(+base + i * H).toISOString(), condition: c, temperature: 18 - i * 0.8, precipitation_probability: i * 10 }));
   const day0 = new Date(); day0.setHours(12, 0, 0, 0);
-  const daily = [["sunny", 23, 12, 0], ["cloudy", 20, 13, 10], ["rainy", 17, 11, 60], ["partlycloudy", 19, 10, 5]]
+  const daily = [["partlycloudy", 6, 3, 10], ["sunny", 7, 1, 0], ["cloudy", 5, 2, 20], ["rainy", 4, 1, 70], ["snowy", 2, -1, 60], ["lightning-rainy", 9, 4, 80], ["fog", 5, 2, 0]]
     .map(([c, hi, lo, pp], i) => ({ datetime: new Date(+day0 + i * D).toISOString(), condition: c, temperature: hi, templow: lo, precipitation_probability: pp }));
   const subs = [];
   const hass = {

@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.31.0";
+export const VERSION = "1.32.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -353,7 +353,10 @@ export class MoonCardBase extends HTMLElement {
     const { rh, gap } = this._gridMetrics();
     const fit = card.classList.contains("fit");
     const minH = card.style.minHeight;
-    // Ohne feste Höhe und Rasterung messen
+    const trans = card.style.transition;
+    // Ohne feste Höhe und Rasterung messen. HAs ha-card animiert alle Änderungen (transition: all .3s):
+    // ohne Abschalten misst man die alte Mindesthöhe – die Karte könnte nie schrumpfen
+    card.style.transition = "none";
     card.classList.remove("fit");
     card.style.height = "auto";
     card.style.minHeight = "0";
@@ -363,6 +366,8 @@ export class MoonCardBase extends HTMLElement {
     card.style.height = "";
     card.style.minHeight = minH;
     if (fit) card.classList.add("fit");
+    void card.offsetHeight;
+    card.style.transition = trans;
     if (!h) return;
     // Wenige Pixel Überhang (Rahmen, grössere Theme-Schrift) nicht als eigene Zeile zählen:
     // sie gehen höchstens vom unteren Innenabstand (12px) ab
@@ -478,6 +483,12 @@ export class MoonCardBase extends HTMLElement {
     if (this.shadowRoot.querySelector("ha-card")) return false;
     this.shadowRoot.innerHTML = `<style>${BASE_STYLE}${style}</style><ha-card>${body}</ha-card>`;
     this._attachActions();
+    // Inhaltskarten: neu messen, wenn ein Teil später seine Höhe ändert (Icons, Schriften, Daten geladen)
+    if (this._sizeByContent && typeof ResizeObserver !== "undefined") {
+      this._contentRO?.disconnect();
+      this._contentRO = new ResizeObserver(() => this._scheduleMeasure());
+      for (const el of this.shadowRoot.querySelector("ha-card").children) this._contentRO.observe(el);
+    }
     return true;
   }
 

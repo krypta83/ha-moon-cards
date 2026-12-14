@@ -22,7 +22,7 @@
 </style>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
-    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box",transition:"all .3s ease-out"}); }
   });
   customElements.define("ha-icon", class extends HTMLElement {});
 </script>
@@ -51,6 +51,10 @@
       { type: "flow", cfg: { solar: ["sensor.pv_power"], grid_entity: "sensor.grid", home_entity: "sensor.house", grid_options: { columns: 6, rows: 6 } } },
       { type: "vehicle", cfg: { title: "Auto (auto Höhe)", battery_entity: "sensor.car_soc", range_entity: "sensor.car_range", grid_options: { columns: 6, rows: "auto" } } },
       T("Kachel D"),
+      { type: "devices", cfg: { title: "Aktive Geräte (auto Höhe)", mode: "manual", show_inactive: false, entities: ["sensor.dev4", "sensor.dev5", "sensor.dev6"], home_entity: "sensor.house2", grid_options: { columns: 6, rows: "auto" } } },
+      { type: "chart", cfg: { title: "Chart 12×7 daneben", span: "today", series: ["sensor.pv_power"], grid_options: { columns: 6, rows: 7 } } },
+      { type: "devices", cfg: { title: "Aktive Geräte (Standard)", mode: "manual", entities: ["sensor.dev4", "sensor.dev5"], home_entity: "sensor.house2" } },
+      { type: "chart", cfg: { title: "Chart 12×7 daneben", span: "today", series: ["sensor.pv_power"], grid_options: { columns: 6, rows: 7 } } },
     ],
   };
   const st = (v, attrs = {}) => ({ state: String(v), attributes: { device_class: "power", unit_of_measurement: "W", ...attrs } });
@@ -66,7 +70,7 @@
       "sensor.washer_elapsed": st(63, { unit_of_measurement: "min" }), "select.washer_program": st("Baumwolle"),
       "sensor.washer_energy": st(0.6, { unit_of_measurement: "kWh" }), "sensor.dryer_state": st("Bereit"),
       "sensor.dev1": st(1450, { friendly_name: "Wärmepumpe" }), "sensor.dev2": st(320, { friendly_name: "Waschmaschine" }),
-      "sensor.dev3": st(85, { friendly_name: "Kühlschrank" }), "sensor.house": st(2400), "sensor.pv_power": st(1800), "sensor.grid": st(600),
+      "sensor.dev3": st(85, { friendly_name: "Kühlschrank" }), "sensor.house": st(2400), "sensor.dev4": st(33, { friendly_name: "Helios Lüftung" }), "sensor.dev5": st(window.devOn ? 1500 : 0, { friendly_name: "Backofen" }), "sensor.dev6": st(window.devOn ? 700 : 0, { friendly_name: "Trockner" }), "sensor.house2": st(281), "sensor.pv_power": st(1800), "sensor.grid": st(600),
     },
     async callWS(msg) {
       if (msg.type === "energy/get_prefs") return { energy_sources: [] };

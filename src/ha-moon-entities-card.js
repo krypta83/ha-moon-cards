@@ -492,15 +492,16 @@ const STYLE = `
   }
   .header-end ha-icon { display: flex; align-items: center; justify-content: center; line-height: 0; }
   /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – kein Leerraum unten */
-  .rows { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; flex: 1 0 auto; }
+  .rows { display: flex; flex-direction: column; margin-top: 4px; flex: 1 0 auto; }
   ha-card.no-head .rows { margin-top: 0; }
-  /* Zeile wie in der Geräte-Karte */
+  /* Zeile wie in der Geräte-Karte: schlichte Trennlinie, beim Überfahren nur das Icon (wie in HA) */
   .row {
-    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
-    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer; outline: none;
-    -webkit-tap-highlight-color: transparent; transition: background .2s, opacity .3s;
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 7px 0; min-width: 0;
+    border-radius: 6px; cursor: pointer; outline: none;
+    -webkit-tap-highlight-color: transparent; transition: opacity .3s;
   }
-  @media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
+  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); border-radius: 0; }
+  @media (hover: hover) { .rows .row:hover .r-icon { background: color-mix(in srgb, currentColor 32%, transparent); } }
   .row:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .r-icon {
     width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;

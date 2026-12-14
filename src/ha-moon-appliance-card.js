@@ -626,14 +626,15 @@ const STYLE = `
   }
   .d-row {
     display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px; min-width: 0;
-    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer; transition: background .2s;
+    cursor: pointer;
   }
-  @media (hover: hover) { .d-row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); } }
+  /* Beim Überfahren nur das Icon (wie in HA) */
+  @media (hover: hover) { .d-row:hover .d-icon { background: color-mix(in srgb, var(--moon-color) 32%, transparent); } }
   .d-icon {
     width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
     border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
     --mdc-icon-size: 20px; color: var(--moon-color);
-    background: color-mix(in srgb, var(--moon-color) 20%, transparent);
+    background: color-mix(in srgb, var(--moon-color) 20%, transparent); transition: background .2s;
   }
   .d-icon ha-icon {
     display: flex; align-items: center; justify-content: center; flex: none;

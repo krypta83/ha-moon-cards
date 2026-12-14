@@ -483,13 +483,14 @@ const STYLE = `
   }
   .badge .unit { color: inherit; }
   /* Übriger Platz der Rasterzelle verteilt sich auf die Zeilen – keine Lücke vor der Zusammenfassung */
-  .list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; flex: 1 0 auto; }
+  .list { display: flex; flex-direction: column; margin-top: 12px; flex: 1 0 auto; }
+  /* Schlichte Trennlinie, beim Überfahren nur das Icon (wie in HA) */
   .row {
-    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 4px; margin: 0 -4px;
-    border-radius: var(--ha-border-radius-md, 10px); cursor: pointer;
-    transition: background .2s, opacity .3s;
+    flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 7px 0;
+    cursor: pointer; transition: opacity .3s; -webkit-tap-highlight-color: transparent;
   }
-  .row:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); }
+  .ico { transition: background .2s, color .2s; }
   .row.off { opacity: .45; }
   .ico {
     width: 36px; height: 36px; flex: none; border-radius: 50%;
@@ -535,6 +536,7 @@ const STYLE = `
   .row.enter { animation: moon-row-in .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
   .row.enter.off { animation-name: moon-row-in-off; }
   @keyframes moon-row-in-off { from { opacity: 0; transform: translateY(6px); } to { opacity: .45; transform: none; } }
+  @media (hover: hover) { .row:hover .ico, .row.off:hover .ico, .row.rest:hover .ico { background: color-mix(in srgb, currentColor 32%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .row.enter { animation: none; } .fill { transition: none; } }
 `;
 
