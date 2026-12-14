@@ -489,7 +489,12 @@ const STYLE = `
     flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 7px 0;
     cursor: pointer; transition: opacity .3s; -webkit-tap-highlight-color: transparent;
   }
-  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); }
+  /* Haarlinie, eingerückt ab dem Text (Icon 36px + Abstand 12px), sehr hell */
+  .row { position: relative; }
+  .row + .row::before {
+    content: ""; position: absolute; top: 0; left: 48px; right: 0; height: 1px; pointer-events: none;
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+  }
   .ico { transition: background .2s, color .2s; }
   .row.off { opacity: .45; }
   .ico {

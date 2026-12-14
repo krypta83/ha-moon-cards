@@ -500,7 +500,12 @@ const STYLE = `
     border-radius: 6px; cursor: pointer; outline: none;
     -webkit-tap-highlight-color: transparent; transition: opacity .3s;
   }
-  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); border-radius: 0; }
+  /* Haarlinie, eingerückt ab dem Text (Icon 36px + Abstand 12px), sehr hell */
+  .row { position: relative; }
+  .row + .row::before {
+    content: ""; position: absolute; top: 0; left: 48px; right: 0; height: 1px; pointer-events: none;
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+  }
   @media (hover: hover) { .rows .row:hover .r-icon { background: color-mix(in srgb, currentColor 32%, transparent); } }
   .row:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .r-icon {

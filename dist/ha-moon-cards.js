@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.32.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.32.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.32.0";
+const VERSION = "1.32.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -5207,7 +5207,12 @@ const STYLE = `
     flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 7px 0;
     cursor: pointer; transition: opacity .3s; -webkit-tap-highlight-color: transparent;
   }
-  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); }
+  /* Haarlinie, eingerückt ab dem Text (Icon 36px + Abstand 12px), sehr hell */
+  .row { position: relative; }
+  .row + .row::before {
+    content: ""; position: absolute; top: 0; left: 48px; right: 0; height: 1px; pointer-events: none;
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+  }
   .ico { transition: background .2s, color .2s; }
   .row.off { opacity: .45; }
   .ico {
@@ -7659,7 +7664,12 @@ const STYLE = `
     border-radius: 6px; cursor: pointer; outline: none;
     -webkit-tap-highlight-color: transparent; transition: opacity .3s;
   }
-  .row + .row { border-top: 1px solid var(--divider-color, color-mix(in srgb, var(--primary-text-color) 12%, transparent)); border-radius: 0; }
+  /* Haarlinie, eingerückt ab dem Text (Icon 36px + Abstand 12px), sehr hell */
+  .row { position: relative; }
+  .row + .row::before {
+    content: ""; position: absolute; top: 0; left: 48px; right: 0; height: 1px; pointer-events: none;
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+  }
   @media (hover: hover) { .rows .row:hover .r-icon { background: color-mix(in srgb, currentColor 32%, transparent); } }
   .row:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .r-icon {
