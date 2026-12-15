@@ -288,6 +288,10 @@ Fahrzeug (Elektro oder Verbrenner) im Stil der anderen Karten, in zwei Stilen:
 - **Kompakt** (`style: compact`, 2 Zeilen): Reichweite und Standort im Untertitel, Balken direkt darunter,
   eine Zeile mit Akku/Ladeinfo links und runden Icon-Tasten rechts (was keinen Platz hat, wird ausgeblendet).
 
+**Beim Laden** wird die Karte grün (`charging_color`, übersteuert Kartenfarbe und das Rot bei niedrigem Akku) und animiert:
+Energie fliesst als Streifen durch den Balken, dessen Spitze pulsiert; das Kopf-Icon bekommt einen Puls-Ring und eine
+Blitz-Plakette. Mit `animate: false` bleibt nur die Farbe.
+
 ```yaml
 type: custom:ha-moon-vehicle-card
 style: full
@@ -325,6 +329,7 @@ buttons:
 | `charge_limit_entity`   | –          | Ladeziel in % (Markierung im Balken)                             |
 | `charging_entity`       | –          | Ladestatus-Sensor (`starting`/`charging` = lädt, `complete`, `stopped` …) oder binär; leer = Ladeleistung > 0 |
 | `charging_power_entity` | –          | Ladeleistung („Lädt 11 kW“)                                      |
+| `charging_color`        | `green`    | Farbe beim Laden (übersteuert alle anderen Farben)               |
 | `charge_end_entity`     | –          | Ladeende als Zeitstempel oder Restdauer („bis …“)                |
 | `plugged_entity`        | –          | Ladekabel angeschlossen („Angeschlossen“ bzw. Ladestatus statt Ladeinfo); leer = aus dem Ladestatus (alles ausser `disconnected`) |
 | `buttons`               | –          | Schnellaktionen (`entity`, `name`, `icon`, `tap_action`), Vollständig: flache Tasten mit Namen, Kompakt: runde Icon-Tasten. Tippen: Schalter/Klappe/Klimaanlage umschalten, Taste drücken, Skript/Szene starten oder eigene Aktion; Gedrückthalten: Detailansicht. Aktiv in der Kartenfarbe, offene Klappen/Schlösser orange, Klimaanlage mit Zieltemperatur |

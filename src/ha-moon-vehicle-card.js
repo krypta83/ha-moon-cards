@@ -25,13 +25,14 @@
  */
 
 import {
-  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, cssColor,
 } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   style: "full",
   vehicle_type: "electric",
   color: "green",
+  charging_color: "green",
   show_progress: true,
   show_summary: true,
   summary_columns: "auto",
@@ -325,6 +326,9 @@ class HaMoonVehicleCard extends MoonCardBase {
     const charging = this._isCharging();
     const plugged = this._isPlugged();
     card.classList.toggle("charging", charging);
+    // Beim Laden immer die Ladefarbe (übersteuert Kartenfarbe und „niedrig“-Rot)
+    card.style.setProperty("--moon-charge", cssColor(c.charging_color || DEFAULTS.charging_color));
+    card.classList.toggle("still", c.animate === false);
 
     // Werte
     const level = num(h.states[c.battery_entity]);
@@ -585,14 +589,40 @@ const STYLE = `
     background: var(--moon-color); transition: width .9s cubic-bezier(.2, .8, .2, 1);
   }
   .progress.low .fill { background: var(--error-color, #db4437); }
-  /* Beim Laden: dezenter Glanz */
-  ha-card.charging .fill::after {
-    content: ""; position: absolute; inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent);
-    transform: translateX(-100%); animation: moon-shine 2.2s ease-in-out infinite;
+  /* ---------- Laden: Ladefarbe (Standard grün) übersteuert alle anderen Farben ---------- */
+  ha-card.charging { --moon-color: var(--moon-charge, var(--green-color, #4caf50)) !important; }
+  ha-card.charging .progress.low .fill { background: var(--moon-color); }
+  /* Balken: Energie fliesst als Streifen nach rechts, die Spitze leuchtet */
+  ha-card.charging .fill {
+    overflow: visible;
+    background:
+      repeating-linear-gradient(-45deg, transparent 0 6px, rgba(255, 255, 255, .28) 6px 12px) 0 0 / 17px 100%,
+      var(--moon-color);
+    animation: moon-flow .9s linear infinite;
+    box-shadow: 0 0 8px color-mix(in srgb, var(--moon-color) 55%, transparent);
   }
-  @keyframes moon-shine { to { transform: translateX(100%); } }
-  @media (prefers-reduced-motion: reduce) { ha-card.charging .fill::after { animation: none; } }
+  ha-card.charging .fill::after {
+    content: ""; position: absolute; right: -3px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%;
+    background: var(--moon-color); box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 60%, transparent);
+    animation: moon-tip 1.6s ease-out infinite;
+  }
+  @keyframes moon-flow { to { background-position: 17px 0, 0 0; } }
+  @keyframes moon-tip { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+  /* Kopf-Icon: Puls-Ring und Blitz-Plakette */
+  ha-card.charging .icon-wrap { animation: moon-ring 2s ease-out infinite; }
+  @keyframes moon-ring {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 55%, transparent); }
+    100% { box-shadow: 0 0 0 10px transparent; }
+  }
+  ha-card.charging .icon-wrap::after {
+    content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M11 15H6l7-14v8h5l-7 14v-8z'/%3E%3C/svg%3E") center / 12px no-repeat, var(--moon-color);
+    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
+    animation: moon-bolt 1.6s ease-in-out infinite;
+  }
+  @keyframes moon-bolt { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+  ha-card.charging.still *, ha-card.charging.still *::after { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { ha-card.charging *, ha-card.charging *::after { animation: none !important; } }
   .limit {
     position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px;
     background: var(--primary-text-color); opacity: .45;
@@ -704,6 +734,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       charge_limit_entity: "Ladeziel (%)",
       charging_entity: "Ladezustand",
       charging_power_entity: "Ladeleistung",
+      charging_color: "Farbe beim Laden (übersteuert alle anderen)",
       charge_end_entity: "Ladeende (Zeit oder Restdauer)",
       plugged_entity: "Ladekabel angeschlossen",
       style: "Stil",
@@ -833,6 +864,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
             schema: [
               { name: "icon", selector: { icon: {} } },
               { name: "color", selector: { ui_color: { default_color: "green" } } },
+              { name: "charging_color", selector: { ui_color: { default_color: "green" } } },
               { name: "show_progress", selector: { boolean: {} } },
               { name: "animate", selector: { boolean: {} } },
             ],
