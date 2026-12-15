@@ -51,6 +51,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const tileOf = (e) => (typeof e === "string" ? { entity: e } : e || {});
 
 class HaMoonStatTilesCard extends MoonCardBase {
+  /** Ripple auf der einzelnen Kachel, nicht auf der ganzen Karte */
+  get _rippleHit() {
+    return ".tile";
+  }
+
   constructor() {
     super();
     this._sizeByContent = true;

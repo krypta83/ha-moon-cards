@@ -88,6 +88,11 @@ const GENERIC_NAME =
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 class HaMoonDevicesCard extends MoonCardBase {
+  /** Ripple auf der einzelnen Zeile, nicht auf der ganzen Karte */
+  get _rippleHit() {
+    return ".row";
+  }
+
   constructor() {
     super();
     this._sizeByContent = true;

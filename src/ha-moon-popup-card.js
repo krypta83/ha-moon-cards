@@ -24,7 +24,7 @@
  *
  * Im Dashboard ist die Karte unsichtbar, nur im Bearbeiten-Modus erscheint ein Platzhalter.
  */
-import { VERSION, BASE_STYLE, HEADER_HTML, MoonEditorBase, cssColor } from "./ha-moon-common.js";
+import { VERSION, BASE_STYLE, HEADER_HTML, MoonEditorBase, cssColor, attachRipple } from "./ha-moon-common.js";
 
 const DIALOG_TAG = "ha-moon-popup-dialog";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -167,6 +167,7 @@ class HaMoonPopupDialog extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    attachRipple(this.shadowRoot);
     this._cards = [];
   }
 
@@ -327,6 +328,7 @@ class HaMoonPopupCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    attachRipple(this.shadowRoot);
     // Bleibt verbunden, auch wenn HA die Karte ausblendet – sonst hört sie den Hash nicht
     this.connectedWhileHidden = true;
   }

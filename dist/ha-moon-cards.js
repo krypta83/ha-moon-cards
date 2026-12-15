@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.43.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.44.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.43.0";
+const VERSION = "1.44.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -382,12 +382,82 @@ const HEADER_HTML = `
     <div class="header-end"></div>
   </div>`;
 
+
+/* ---------------- Ripple wie bei HA (ha-ripple / md-ripple) ----------------
+ * Ein Listener pro Shadow-Root: Beim Drücken auf ein klickbares Element (Button, .clickable,
+ * oder alles mit cursor:pointer) wächst ein Kreis vom Druckpunkt aus. Farbe und Deckkraft
+ * kommen aus den HA-Variablen --ha-ripple-color / --ha-ripple-pressed-opacity.
+ * Ausnahmen: Eingabefelder, Slider und alles mit .no-ripple.
+ */
+const RIPPLE_SKIP = "input, textarea, select, ha-slider, ha-textfield, ha-selector, [contenteditable], .no-ripple";
+const RIPPLE_HIT = "button, a[href], [role=button], .clickable, ha-card.clickable";
+
+function rippleTarget(path, root) {
+  // Karten können eigene klickbare Elemente nennen (get _rippleHit), z.B. Zeilen in einer klickbaren Karte
+  const extra = root.host?._rippleHit;
+  for (const el of path) {
+    if (!(el instanceof Element)) continue;
+    if (el.getRootNode() !== root) continue;
+    if (el.matches(RIPPLE_SKIP)) return null;
+    if (el.disabled) return null;
+    if (el.matches(RIPPLE_HIT) || (extra && el.matches(extra))) return el;
+    if (getComputedStyle(el).cursor === "pointer") {
+      const p = el.parentElement;
+      if (!p || getComputedStyle(p).cursor !== "pointer") return el;
+    }
+    if (el.tagName === "HA-CARD") return null;
+  }
+  return null;
+}
+
+function attachRipple(root) {
+  root.addEventListener("pointerdown", (ev) => {
+    if (ev.button > 0 || ev.__moonRipple) return;
+    const el = rippleTarget(ev.composedPath(), root);
+    if (!el) return;
+    ev.__moonRipple = true;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const cs = getComputedStyle(el);
+    if (cs.position === "static") el.style.position = "relative";
+    const host = document.createElement("span");
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText =
+      "position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit;z-index:0;contain:strict";
+    const size = Math.hypot(r.width, r.height) * 2;
+    const x = ev.clientX - r.left, y = ev.clientY - r.top;
+    const dot = document.createElement("span");
+    const hcs = getComputedStyle(root.host || el);
+    const color = hcs.getPropertyValue("--ha-ripple-color").trim() || "var(--secondary-text-color, currentColor)";
+    const op = parseFloat(hcs.getPropertyValue("--ha-ripple-pressed-opacity")) || 0.12;
+    dot.style.cssText =
+      `position:absolute;left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;` +
+      `border-radius:50%;background:radial-gradient(closest-side, ${color} max(calc(100% - 70px), 65%), transparent 100%);` +
+      `opacity:${op};transform:scale(.2);transition:transform 450ms cubic-bezier(.2,0,0,1), opacity 375ms linear;`;
+    host.appendChild(dot);
+    el.appendChild(host);
+    requestAnimationFrame(() => (dot.style.transform = "scale(1)"));
+    const t0 = performance.now();
+    const end = () => {
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      setTimeout(() => {
+        dot.style.opacity = "0";
+        setTimeout(() => host.remove(), 400);
+      }, Math.max(0, 225 - (performance.now() - t0)));
+    };
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+  }, true); // Capture: Zeilen und Buttons stoppen pointerdown (Halten-Aktion)
+}
+
 /* ---------------- Basisklasse ---------------- */
 
 class MoonCardBase extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    attachRipple(this.shadowRoot);
     this._width = 0;
     this._height = 0;
   }
@@ -4950,6 +5020,11 @@ const GENERIC_NAME =
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 class HaMoonDevicesCard extends MoonCardBase {
+  /** Ripple auf der einzelnen Zeile, nicht auf der ganzen Karte */
+  get _rippleHit() {
+    return ".row";
+  }
+
   constructor() {
     super();
     this._sizeByContent = true;
@@ -9033,6 +9108,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const tileOf = (e) => (typeof e === "string" ? { entity: e } : e || {});
 
 class HaMoonStatTilesCard extends MoonCardBase {
+  /** Ripple auf der einzelnen Kachel, nicht auf der ganzen Karte */
+  get _rippleHit() {
+    return ".tile";
+  }
+
   constructor() {
     super();
     this._sizeByContent = true;
@@ -12337,6 +12417,7 @@ class HaMoonPopupDialog extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    attachRipple(this.shadowRoot);
     this._cards = [];
   }
 
@@ -12497,6 +12578,7 @@ class HaMoonPopupCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    attachRipple(this.shadowRoot);
     // Bleibt verbunden, auch wenn HA die Karte ausblendet – sonst hört sie den Hash nicht
     this.connectedWhileHidden = true;
   }
