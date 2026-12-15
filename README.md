@@ -526,6 +526,50 @@ buttons:                     # eigene Knöpfe unten links
 
 Mit fester Zeilenzahl im Raster scrollt die Timeline innerhalb der Karte.
 
+## HA Moon People Card
+
+`type: custom:ha-moon-people-card`
+
+Wer ist zu Hause: Personen nebeneinander mit Bild (oder Icon), **Status-Punkt** (grün = zu Hause,
+rot = unterwegs bzw. in einer anderen Zone, grau = unbekannt) und **Akkustand des Handys** als kleine Batterie
+oben rechts (orange ab 35 %, rot ab 15 %, grün mit Blitz beim Laden). Zwei Varianten:
+
+- **normal**: Kopf mit „2 von 3 zu Hause · aktualisiert vor 3 Min.“ und Karten-Knopf, unter dem Namen
+  „Zu Hause · 19:47“ bzw. „Unterwegs · Schule“, Akku mit Prozent
+- **compact**: ohne Kopf, nur Name und Ort, Akku als Symbol
+
+Der Akku wird automatisch über das Handy der Person gefunden (Geräte-Tracker der Companion App → Akku-Sensor
+und Ladezustand desselben Geräts); pro Person lassen sich die Sensoren auch selbst wählen. Ohne Bild erscheint
+die Initiale. Ein Tipp auf eine Person öffnet ihre Detailansicht.
+
+```yaml
+type: custom:ha-moon-people-card
+layout: normal               # compact = ohne Kopf
+avatar: picture              # icon = Icon statt Bild
+people:                      # leer = alle Personen
+  - person.marta
+  - entity: person.pau
+    battery: sensor.iphone_pau_battery_level
+    battery_state: sensor.iphone_pau_battery_state
+  - entity: person.ona
+    avatar: icon
+    icon: mdi:face-woman
+    color: purple
+```
+
+| Option               | Standard | Beschreibung                                                          |
+| -------------------- | -------- | --------------------------------------------------------------------- |
+| `layout`             | `normal` | `normal` oder `compact`                                               |
+| `avatar`             | `picture`| `picture` = Bild der Person (sonst Initiale), `icon` = Icon           |
+| `people`             | alle     | Liste: `entity`, `name`, `avatar`, `icon`, `color`, `image` (eigene Bild-URL), `battery`, `battery_state`, `tap_action`, `hold_action` |
+| `show_battery`       | `true`   | Akku des Handys anzeigen                                              |
+| `show_header`        | normal: `true`, kompakt: `false` | Kopf anzeigen                                 |
+| `title`, `subtitle`, `icon`, `color` | – | Kopf (leer = „Wer ist zu Hause“ bzw. Anzahl zu Hause)          |
+| `show_map_button`, `map_tap_action` | `true`, Karte öffnen | Knopf rechts im Kopf                     |
+| `animate`            | `true`   | Einblenden und Lade-Animation                                         |
+
+Farben der Status-Punkte lassen sich im Theme mit `--moon-home` und `--moon-away` ändern.
+
 ## HA Moon Popup Card
 
 `type: custom:ha-moon-popup-card`
