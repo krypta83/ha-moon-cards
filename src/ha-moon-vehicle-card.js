@@ -306,10 +306,22 @@ class HaMoonVehicleCard extends MoonCardBase {
     const created = this._ensureCard(
       STYLE,
       `${HEADER_HTML}
-      <div class="main"><div class="range"></div><div class="meta"></div></div>
+      <div class="values main">
+        <div class="val-block r-block">
+          <div class="stat-label r-label"></div>
+          <div class="kpi-value range"></div>
+          <div class="sub r-sub"></div>
+        </div>
+        <div class="val-block right l-block">
+          <div class="stat-label l-label"></div>
+          <div class="kpi-value level"></div>
+          <div class="sub l-sub"></div>
+        </div>
+      </div>
       <div class="progress"><div class="fill"></div><div class="limit"></div></div>
       <div class="spacer"></div>
-      <div class="footer"><div class="c-val"></div><div class="acts"></div></div>`
+      <div class="footer"><div class="c-val"></div><div class="acts"></div></div>
+      <div class="spacer end"></div>`
     );
     const root = this.shadowRoot;
     if (created) {
@@ -383,14 +395,24 @@ class HaMoonVehicleCard extends MoonCardBase {
       end.innerHTML = btnHtml;
     }
 
-    // Vollständig: Reichweite gross links, Ladeinfo und Akku rechts
+    // Vollständig (wie die Geräte-Karte): Reichweite gross links, Akku/Tank gross rechts,
+    // darunter klein Kilometerstand bzw. Ladeziel oder Ladeinfo
     const main = root.querySelector(".main");
     main.hidden = compact || (!hasRange && !hasLevel);
     if (!compact) {
-      root.querySelector(".range").innerHTML = hasRange ? this._valueHtml(c.range_entity, 0) : "";
-      const meta = chargeHtml ? [chargeHtml] : [odoTxt, limit != null ? `${t.target} ${this._fmt(limit, 0)} %` : ""].filter(Boolean).map(esc);
-      if (levelHtml) meta.push(levelHtml);
-      root.querySelector(".meta").innerHTML = meta.join(" · ");
+      const set = (sel, html) => {
+        const el = root.querySelector(sel);
+        if (el.innerHTML !== html) el.innerHTML = html;
+      };
+      root.querySelector(".r-block").hidden = !hasRange;
+      root.querySelector(".l-block").hidden = !hasLevel;
+      set(".r-label", esc(t.range));
+      set(".range", hasRange ? this._valueHtml(c.range_entity, 0) : "");
+      set(".r-sub", esc(odoTxt));
+      set(".l-label", esc(c.vehicle_type === "combustion" ? t.tank : t.battery));
+      set(".level", hasLevel ? `${this._fmt(level, 0)} <span class="unit">%</span>` : "");
+      set(".l-sub", chargeHtml || (limit != null ? esc(`${t.target} ${this._fmt(limit, 0)} %`) : ""));
+      main.classList.toggle("nosub", !odoTxt && !chargeHtml && limit == null);
     }
     // Kompakt: Akku und Ladeinfo bzw. Innentemperatur links neben den Tasten
     const cval = root.querySelector(".c-val");
@@ -472,6 +494,7 @@ class HaMoonVehicleCard extends MoonCardBase {
       this.shadowRoot.querySelector("ha-card").style.removeProperty("--moon-surface");
     }
     this._tileMode = tiles;
+    this.shadowRoot.querySelector("ha-card").classList.toggle("tile-mode", tiles);
     this._actCount = items.length;
     this._updateActCols();
     const sig = JSON.stringify([compact, tiles, items.map((it) => [it.i, it.b, it.on, it.warn, it.label, it.st.attributes?.icon, tiles ? it.st.state : ""])]);
@@ -605,22 +628,25 @@ const STYLE = `
   [hidden] { display: none !important; }
   b { color: var(--primary-text-color); font-weight: var(--ha-font-weight-medium, 500); }
 
-  /* Vollständig: Reichweite links, Ladeinfo · Akku rechts */
-  .main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 4px; min-width: 0; }
-  .range {
-    font-size: var(--ha-font-size-xl, 22px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.25;
-    color: var(--primary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums;
+  /* Vollständig: Kennzahlen wie die Geräte-Karte – Label, grosser Wert, darunter klein Zusatzinfo */
+  .values { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  .val-block { min-width: 0; }
+  .val-block.right { text-align: right; margin-left: auto; }
+  .kpi-value {
+    font-size: var(--ha-font-size-3xl, 28px); font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 1.2; color: var(--primary-text-color); white-space: nowrap; font-variant-numeric: tabular-nums;
   }
-  .range .unit { font-size: var(--ha-font-size-s, 13px); }
-  .meta {
-    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
-    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color);
+  .kpi-value .unit { font-size: var(--ha-font-size-m, 14px); }
+  .sub {
+    font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); margin-top: 2px; min-height: 1.2em;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .meta b:last-child { font-size: var(--ha-font-size-m, 15px); }
+  .sub b { font-weight: var(--ha-font-weight-medium, 500); }
+  .values.nosub .sub { display: none; }
 
   /* Balken (dünn) mit Ladeziel */
   .progress {
-    position: relative; height: 6px; margin-top: 8px; border-radius: var(--ha-border-radius-pill, 9999px);
+    position: relative; height: 8px; margin-top: 14px; border-radius: var(--ha-border-radius-pill, 9999px);
     background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); flex: none;
   }
   ha-card.st-compact .progress { margin-top: 0; }
@@ -670,6 +696,9 @@ const STYLE = `
 
   /* Ist die Karte höher als der Inhalt, bleiben die Schnellaktionen unten */
   .spacer { flex: 1 0 0; }
+  /* Kacheln: übriger Platz verteilt sich über und unter den Kacheln (wie die Geräte-Karte) */
+  .spacer.end { display: none; }
+  ha-card.tile-mode .spacer.end { display: block; }
   ha-card > .spacer:has(+ .footer) { margin-bottom: 12px; }
   ha-card.st-compact > .spacer:has(+ .footer) { margin-bottom: 10px; }
   .footer { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0; background: none !important; border-radius: 0; }
