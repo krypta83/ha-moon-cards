@@ -10,6 +10,8 @@
   .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
   .grid > * { width: 420px; display:block; }
   .grid > .six { width: 240px; }
+  .grid > .mob { width: 360px; }
+  .grid > .half { width: 176px; }
 </style>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
@@ -30,6 +32,10 @@
   <ha-moon-appliance-card data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"teal","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}]}'></ha-moon-appliance-card>
   <ha-moon-appliance-card class="six" data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"teal","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}]}'></ha-moon-appliance-card>
   <ha-moon-appliance-card class="six" data-cfg='{"entity":"sensor.washer_state","remaining_entity":"sensor.washer_remaining","total_entity":"sensor.washer_total","program_entity":"select.washer_program","energy_entity":"sensor.washer_energy","power_entity":"switch.washer","entities":[{"entity":"binary_sensor.detergent","name":"Waschmittel nachfüllen","icon":"mdi:water-outline"}]}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="mob" data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"green","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}]}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="mob" data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"green","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}],"details_style":"plain"}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="mob" data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"green","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}],"summary_color":"green"}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="half" data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"green","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}]}'></ha-moon-appliance-card>
   <ha-moon-appliance-card data-cfg='{"entity":"sensor.dryer_state","appliance_type":"dryer","power_entity":"switch.dryer"}'></ha-moon-appliance-card>
 </div>
 <script type="module">

@@ -270,6 +270,8 @@ entities:
 | `water_entity`     | –             | Wasser (Details); leer = verstrichene Zeit                    |
 | `entities`         | –             | Hinweise als Chips (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
 | `show_summary`     | `true`        | Details anzeigen                                                      |
+| `details_style`    | `tiles`       | `tiles` (Kacheln, leicht schattiert, nebeneinander) oder `plain`      |
+| `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe der Kacheln wie bei den anderen Karten |
 | `animate`          | `true`        | Animation im Kopf, solange das Gerät läuft (Trommel, Sprüharm bzw. Trockner) und Fortschritt |
 | `power_entity`     | –             | Schalter für die Ein/Aus-Taste oben rechts                            |
 | `active_states`    | automatisch   | Liste der Zustände, in denen das Gerät aktiv ist (z.B. `run`)         |
