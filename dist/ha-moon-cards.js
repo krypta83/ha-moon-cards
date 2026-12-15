@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.41.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.41.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.41.0";
+const VERSION = "1.41.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -322,7 +322,7 @@ const TILE_STYLE = `
   .moon-tile:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .mt-in { display: flex; align-items: center; gap: 10px; padding: 6px 0; min-width: 0; }
   .moon-tiles.tiles .moon-tile {
-    display: flex; align-items: center; padding: 10px;
+    display: flex; align-items: center; padding: 8px;
     background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
   }
   .moon-tiles.tiles .mt-in { padding: 0; width: 100%; }
@@ -357,10 +357,15 @@ const TILE_STYLE = `
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   /* Schmale Karte (Handy): weniger Innenabstand, damit die Karte nicht unnötig eine Rasterzeile höher wird */
-  @container (max-width: 400px) { .moon-tiles.tiles .moon-tile { padding: 8px 10px; } }
   @container (max-width: 250px) { .moon-tiles.tiles .moon-tile { padding: 8px; } }
-  /* Schmale Kachel (z.B. Handy): Icon über dem Text, etwas kleiner */
-  @container (max-width: 132px) {
+  /* Schmale Kachel (z.B. Handy): kleineres Icon, noch links – die Kachel bleibt eine Icon-Höhe hoch */
+  @container (max-width: 119px) {
+    .mt-in { gap: 8px; }
+    .mt-icon { width: 28px; height: 28px; --mdc-icon-size: 16px; }
+    .mt-value { font-size: 13px; }
+  }
+  /* Sehr schmale Kachel (halbe Breite): Icon über dem Text */
+  @container (max-width: 83px) {
     .mt-in { flex-direction: column; align-items: flex-start; gap: 4px; }
     .mt-main { width: 100%; }
     .mt-icon { width: 30px; height: 30px; --mdc-icon-size: 17px; }
@@ -5839,13 +5844,10 @@ class HaMoonApplianceCard extends MoonCardBase {
     clearInterval(this._timer);
   }
 
-  /** Startgrösse, bis gemessen ist: Kopf 56px, Zeiten 96px, Details als Reihe nebeneinander ~70px */
+  /** Startgrösse, bis gemessen ist: 4 Reihen, mit Hinweisen 5 (eine Reihe Details als Kacheln) */
   getCardSize() {
-    if (!this._active) return 1;
-    const c = this._config || {};
-    const n = this._rowCount ?? [c.program_entity, c.energy_entity, c.water_entity || c.elapsed_entity].filter(Boolean).length;
-    const rows = n ? Math.ceil(n / Math.max(1, this._cols || n)) : 0;
-    return Math.max(3, Math.ceil((56 + 96 + (rows ? 6 + rows * 70 : 0) + 12 - 2) / 64));
+    if (this._active === false) return 1;
+    return this._chipCount ? 5 : 4;
   }
 
   getGridOptions() {
@@ -6121,6 +6123,7 @@ class HaMoonApplianceCard extends MoonCardBase {
     }
     const chipsEl = root.querySelector(".chips");
     chipsEl.hidden = !chips.length;
+    this._chipCount = chips.length;
     const chipHtml = chips
       .map(
         (ch) =>
@@ -6613,12 +6616,13 @@ class HaMoonVehicleCard extends MoonCardBase {
     return this._config?.style === "compact" ? "compact" : "full";
   }
 
+  /* Standard: Kompakt 2 Reihen, Vollständig 4 Reihen (Kennzahlen, Balken, eine Reihe Schnellaktionen) */
   getCardSize() {
-    return this._style === "compact" ? 2 : 3;
+    return this._style === "compact" ? 2 : 4;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this._gridRows(this._style === "compact" ? 2 : 3), min_columns: 4, min_rows: 2 };
+    return { columns: 6, rows: this._gridRows(this.getCardSize()), min_columns: 4, min_rows: 2 };
   }
 
   get _buttonList() {

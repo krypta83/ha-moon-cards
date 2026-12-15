@@ -215,13 +215,10 @@ class HaMoonApplianceCard extends MoonCardBase {
     clearInterval(this._timer);
   }
 
-  /** Startgrösse, bis gemessen ist: Kopf 56px, Zeiten 96px, Details als Reihe nebeneinander ~70px */
+  /** Startgrösse, bis gemessen ist: 4 Reihen, mit Hinweisen 5 (eine Reihe Details als Kacheln) */
   getCardSize() {
-    if (!this._active) return 1;
-    const c = this._config || {};
-    const n = this._rowCount ?? [c.program_entity, c.energy_entity, c.water_entity || c.elapsed_entity].filter(Boolean).length;
-    const rows = n ? Math.ceil(n / Math.max(1, this._cols || n)) : 0;
-    return Math.max(3, Math.ceil((56 + 96 + (rows ? 6 + rows * 70 : 0) + 12 - 2) / 64));
+    if (this._active === false) return 1;
+    return this._chipCount ? 5 : 4;
   }
 
   getGridOptions() {
@@ -497,6 +494,7 @@ class HaMoonApplianceCard extends MoonCardBase {
     }
     const chipsEl = root.querySelector(".chips");
     chipsEl.hidden = !chips.length;
+    this._chipCount = chips.length;
     const chipHtml = chips
       .map(
         (ch) =>

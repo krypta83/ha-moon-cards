@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.41.0";
+export const VERSION = "1.41.1";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -321,7 +321,7 @@ export const TILE_STYLE = `
   .moon-tile:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
   .mt-in { display: flex; align-items: center; gap: 10px; padding: 6px 0; min-width: 0; }
   .moon-tiles.tiles .moon-tile {
-    display: flex; align-items: center; padding: 10px;
+    display: flex; align-items: center; padding: 8px;
     background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
   }
   .moon-tiles.tiles .mt-in { padding: 0; width: 100%; }
@@ -356,10 +356,15 @@ export const TILE_STYLE = `
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   /* Schmale Karte (Handy): weniger Innenabstand, damit die Karte nicht unnötig eine Rasterzeile höher wird */
-  @container (max-width: 400px) { .moon-tiles.tiles .moon-tile { padding: 8px 10px; } }
   @container (max-width: 250px) { .moon-tiles.tiles .moon-tile { padding: 8px; } }
-  /* Schmale Kachel (z.B. Handy): Icon über dem Text, etwas kleiner */
-  @container (max-width: 132px) {
+  /* Schmale Kachel (z.B. Handy): kleineres Icon, noch links – die Kachel bleibt eine Icon-Höhe hoch */
+  @container (max-width: 119px) {
+    .mt-in { gap: 8px; }
+    .mt-icon { width: 28px; height: 28px; --mdc-icon-size: 16px; }
+    .mt-value { font-size: 13px; }
+  }
+  /* Sehr schmale Kachel (halbe Breite): Icon über dem Text */
+  @container (max-width: 83px) {
     .mt-in { flex-direction: column; align-items: flex-start; gap: 4px; }
     .mt-main { width: 100%; }
     .mt-icon { width: 30px; height: 30px; --mdc-icon-size: 17px; }

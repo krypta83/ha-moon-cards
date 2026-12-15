@@ -177,12 +177,13 @@ class HaMoonVehicleCard extends MoonCardBase {
     return this._config?.style === "compact" ? "compact" : "full";
   }
 
+  /* Standard: Kompakt 2 Reihen, Vollständig 4 Reihen (Kennzahlen, Balken, eine Reihe Schnellaktionen) */
   getCardSize() {
-    return this._style === "compact" ? 2 : 3;
+    return this._style === "compact" ? 2 : 4;
   }
 
   getGridOptions() {
-    return { columns: 6, rows: this._gridRows(this._style === "compact" ? 2 : 3), min_columns: 4, min_rows: 2 };
+    return { columns: 6, rows: this._gridRows(this.getCardSize()), min_columns: 4, min_rows: 2 };
   }
 
   get _buttonList() {
