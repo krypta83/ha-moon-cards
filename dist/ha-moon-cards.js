@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.42.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.43.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.42.0";
+const VERSION = "1.43.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -8690,9 +8690,12 @@ class HaMoonWeatherCard extends MoonCardBase {
     const wrap = this.shadowRoot.querySelector(".icon-wrap");
     const st = this._hass?.states[c?.entity];
     const icon = c?.icon || (st ? this._icon(st.state, st.state === "clear-night") : "mdi:weather-partly-cloudy");
-    if (wrap && wrap.dataset.icon !== icon) {
-      wrap.dataset.icon = icon;
-      wrap.innerHTML = `<ha-icon icon="${esc(icon)}"></ha-icon>`;
+    // Ohne eigenes Icon: animiertes Wetter-Icon wie in der Tagesvorschau
+    const anim = !c?.icon && st ? animIcon(st.state) : null;
+    const key = anim ? `anim:${st.state}` : icon;
+    if (wrap && wrap.dataset.icon !== key) {
+      wrap.dataset.icon = key;
+      wrap.innerHTML = anim || `<ha-icon icon="${esc(icon)}"></ha-icon>`;
     }
   }
 }
@@ -8735,9 +8738,8 @@ function animIcon(cond) {
 
 const STYLE = `
   /* Kopf: Icon der Wetterlage, Wetterlage gross, Ort · Höchst / Tiefst, Temperatur rechts */
-  .header { height: auto; padding-top: 10px; gap: 12px; }
-  .header .icon-wrap { width: 48px; height: 48px; --mdc-icon-size: 28px; }
-  .header .title { font-size: 18px; line-height: 1.3; }
+  /* Kopf wie bei allen Moon-Karten: Zeile 56px, Icon 36px / 24px */
+  .header .icon-wrap svg.wx { width: 24px; height: 24px; }
   .header .subtitle { color: var(--secondary-text-color); }
   .header .subtitle[hidden] { display: none; }
   .header-end { flex: none; }
