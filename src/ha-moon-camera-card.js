@@ -755,7 +755,8 @@ const STYLE = `
   /* Timeline: gleiche Zeilen wie die Listen-Karten */
   .list { display: flex; flex-direction: column; margin-top: 8px; }
   .list[hidden] { display: none; }
-  ha-card.fit .list { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  ha-card.fit .list { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+  ha-card { overflow-x: clip; }
   .row {
     position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 0;
     cursor: pointer; -webkit-tap-highlight-color: transparent; outline: none;
@@ -792,8 +793,8 @@ const STYLE = `
   @media (hover: hover) {
     .row:hover .ico:not(.thumb) { color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 14%, transparent); }
     .row.active:hover .ico:not(.thumb) { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 32%, transparent); }
-    .row:hover .chev { transform: translateX(2px); }
-    .row.active:hover .chev { transform: rotate(90deg); }
+    .row:hover .chev { color: var(--primary-text-color); }
+    .row.active:hover .chev { color: var(--moon-color); }
   }
   .empty { padding: 16px 0 6px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
   .empty.err { color: var(--error-color, #db4437); }
