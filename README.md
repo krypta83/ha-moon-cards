@@ -570,6 +570,43 @@ people:                      # leer = alle Personen
 
 Farben der Status-Punkte lassen sich im Theme mit `--moon-home` und `--moon-away` ändern.
 
+## HA Moon Waste Card
+
+`type: custom:ha-moon-waste-card`
+
+Die nächsten Abfuhrtermine aus dem Abfallkalender – passt mit 2 Terminen in eine Zelle von 6×2.
+Zwei Darstellungen:
+
+- **list** (Standard): Zeilen mit Icon im farbigen Kreis, Abfallart und Datum, rechts „Morgen“ bzw. „in 4 Tagen“
+- **tiles**: getönte Kacheln nebeneinander mit grossem „Morgen“
+
+Termine von heute und morgen werden in der Farbe der Abfallart hervorgehoben (`highlight_days`). Farbe und Icon
+kommen aus dem Titel des Termins: Papier, Karton, Grüngut/Bio, Kehricht/Restmüll, Plastik/Wertstoff, Glas,
+Metall, Sperrgut, Sonderabfall, Christbaum. Eigene Arten ergänzen oder übersteuern das:
+
+```yaml
+type: custom:ha-moon-waste-card
+entity: calendar.abfall
+layout: list                 # tiles = Kacheln
+count: 2
+types:
+  - match: Altmetall         # Text im Titel oder /Regex/
+    name: Metall             # optional: angezeigter Name
+    icon: mdi:wrench
+    color: blue-grey
+```
+
+| Option               | Standard | Beschreibung                                                          |
+| -------------------- | -------- | --------------------------------------------------------------------- |
+| `entity`, `entities` | –        | Abfallkalender (mehrere möglich; doppelte Termine erscheinen einmal)  |
+| `layout`             | `list`   | `list` = Zeilen, `tiles` = Kacheln                                    |
+| `count`              | `2`      | Anzahl Termine                                                        |
+| `days`               | `60`     | So weit voraus wird gesucht                                           |
+| `highlight_days`     | `1`      | Hervorheben ab so vielen Tagen vorher (0 = nur heute)                 |
+| `types`              | –        | Eigene Abfallarten: `match`, `name`, `icon`, `color`                  |
+| `title`, `subtitle`, `icon` | – | Optionaler Kopf (ohne Titel kein Kopf)                             |
+| `animate`            | `true`   | Einblenden                                                            |
+
 ## HA Moon Popup Card
 
 `type: custom:ha-moon-popup-card`
