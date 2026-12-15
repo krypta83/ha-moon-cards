@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.39.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.40.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.39.0";
+const VERSION = "1.40.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -283,6 +283,90 @@ function statHtml(key, withIcon = true) {
     </div>`;
 }
 
+/* ---------- Kacheln der Zusammenfassung (Geräte-, Fahrzeugkarte …) ----------
+ * summary_style: tiles = leicht schattierte Kacheln (Farbe über summary_color …), plain = ohne Hintergrund.
+ * Spalten: summary_columns fest (2–5) oder automatisch nach Breite (mind. 64px pro Kachel), immer nebeneinander.
+ */
+const TILE_MIN_WIDTH = 64;
+
+/** Spaltenzahl: fest oder so viele, wie nebeneinander Platz haben (höchstens n bzw. max) */
+function summaryCols(width, n, columns, max = 4) {
+  const fixed = Math.round(Number(columns));
+  if (fixed >= 2 && fixed <= 5) return fixed;
+  const count = Math.max(1, n || 0);
+  const fit = width ? Math.max(1, Math.floor((width + 8) / (TILE_MIN_WIDTH + 8))) : count;
+  return Math.max(1, Math.min(count, max, fit));
+}
+
+/** Eine Kachel: Icon im farbigen Kreis, Wert, darunter die Bezeichnung.
+ * tag: div oder button; attrs: weitere Attribute (data-…); cls: zusätzliche Klassen (on, off, warn) */
+function tileHtml({ tag = "div", attrs = "", cls = "", icon = "", value = "", label = "", title = "" }) {
+  return `<${tag} class="moon-tile${cls ? ` ${cls}` : ""}"${attrs}${title ? ` title="${title}"` : ""}><div class="mt-in">
+    <div class="mt-icon">${icon}</div>
+    <div class="mt-main"><div class="mt-value">${value}</div><div class="mt-label">${label}</div></div>
+  </div></${tag}>`;
+}
+
+const TILE_STYLE = `
+  .moon-tiles[hidden] { display: none; }
+  .moon-tiles {
+    display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px;
+    container-type: inline-size; align-content: center;
+  }
+  .moon-tile {
+    min-width: 0; cursor: pointer; container-type: inline-size; outline: none;
+    border: none; margin: 0; padding: 0; font: inherit; color: inherit; text-align: left; background: none;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+    border-radius: var(--ha-card-border-radius, 12px); transition: filter .2s, background .2s, transform .15s;
+  }
+  .moon-tile:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
+  .mt-in { display: flex; align-items: center; gap: 10px; padding: 6px 0; min-width: 0; }
+  .moon-tiles.tiles .moon-tile {
+    display: flex; align-items: center; padding: 10px;
+    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
+  }
+  .moon-tiles.tiles .mt-in { padding: 0; width: 100%; }
+  .moon-tile:active { transform: scale(.98); }
+  @media (hover: hover) {
+    .moon-tile:hover .mt-icon { background: color-mix(in srgb, var(--tc) 32%, transparent); }
+    .moon-tiles.tiles .moon-tile:hover { filter: brightness(0.96); }
+  }
+  .mt-icon {
+    --tc: var(--moon-color);
+    width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    --mdc-icon-size: 20px; color: var(--tc);
+    background: color-mix(in srgb, var(--tc) 20%, transparent); transition: background .2s, color .2s;
+  }
+  .moon-tile.off .mt-icon { --tc: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+  .moon-tile.warn .mt-icon { --tc: var(--warning-color, #ffa600); }
+  .moon-tile.off:hover .mt-icon { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); }
+  .mt-icon ha-icon, .mt-icon ha-state-icon {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
+  }
+  .mt-main { flex: 1; min-width: 0; }
+  .mt-value {
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.4;
+    color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .mt-value .unit { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
+  .mt-label {
+    font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* Schmale Karte (Handy): weniger Innenabstand, damit die Karte nicht unnötig eine Rasterzeile höher wird */
+  @container (max-width: 400px) { .moon-tiles.tiles .moon-tile { padding: 8px 10px; } }
+  @container (max-width: 250px) { .moon-tiles.tiles .moon-tile { padding: 8px; } }
+  /* Schmale Kachel (z.B. Handy): Icon über dem Text, etwas kleiner */
+  @container (max-width: 132px) {
+    .mt-in { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .mt-main { width: 100%; }
+    .mt-icon { width: 30px; height: 30px; --mdc-icon-size: 17px; }
+  }
+`;
+
 const HEADER_HTML = `
   <div class="header">
     <div class="icon-wrap"></div>
@@ -519,6 +603,20 @@ class MoonCardBase extends HTMLElement {
       else footer.style.removeProperty("background");
     }
     this._renderHeader();
+  }
+
+  /** Kacheln der Zusammenfassung: Stil (tiles | plain) setzen, Kachelfarbe aus summary_color …
+   * Gibt true zurück, wenn Kacheln mit Hintergrund gezeichnet werden */
+  _applyTiles(el, def = "tiles") {
+    const c = this._config || {};
+    const style = c.summary_style || def;
+    const tiles = style !== "plain";
+    el?.classList.toggle("tiles", tiles);
+    const card = this.shadowRoot.querySelector("ha-card");
+    const bg = tiles ? this._summaryBg() : null;
+    if (bg) card.style.setProperty("--moon-surface", bg);
+    else card.style.removeProperty("--moon-surface");
+    return tiles;
   }
 
   /** Hintergrund der Zusammenfassung (summary_color …) oder null = Standard.
@@ -827,6 +925,43 @@ function summaryColorSchema() {
   ];
 }
 
+/** Gestaltung der Kacheln: Stil, Spalten, Farbe (für alle Karten mit Kachel-Zusammenfassung gleich) */
+function summaryStyleSchema() {
+  return [
+    {
+      type: "grid",
+      name: "",
+      schema: [
+        {
+          name: "summary_style",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "tiles", label: "Kacheln" },
+                { value: "plain", label: "Schlicht" },
+              ],
+            },
+          },
+        },
+        {
+          name: "summary_columns",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "auto", label: "Automatisch" },
+                ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
+              ],
+            },
+          },
+        },
+      ],
+    },
+    ...summaryColorSchema(),
+  ];
+}
+
 // Felder, die im Editor als RGB-Farbwähler erscheinen, aber als HEX gespeichert werden
 const HEX_KEYS = ["summary_color_custom"];
 const hexToRgb = (hex) => {
@@ -850,6 +985,8 @@ const COMMON_LABELS = {
   summary_color: "Hintergrundfarbe",
   summary_color_custom: "Eigene Farbe (HEX)",
   summary_opacity: "Deckkraft des Hintergrunds",
+  summary_style: "Stil",
+  summary_columns: "Spalten",
   tap_action: "Verhalten bei Antippen",
   icon_tap_action: "Verhalten bei Antippen des Symbols",
   hold_action: "Verhalten bei Gedrückthalten",
@@ -859,6 +996,8 @@ const COMMON_LABELS = {
 const COMMON_HELPERS = {
   summary_color_custom: "Hat Vorrang vor der Hintergrundfarbe.",
   summary_opacity: "Leer = Vorgabe (neutral 7 %, HA-Farbe 18 %, eigene Farbe 100 %).",
+  summary_style: "Kacheln: leicht schattiert (Farbe unten wählbar). Schlicht: ohne Hintergrund.",
+  summary_columns: "Automatisch: so viele nebeneinander, wie Platz haben.",
 };
 
 // MDI-Pfade für die Editor-Schaltflächen
@@ -5503,7 +5642,8 @@ console.info(`%c HA-MOON-DEVICES-CARD %c v${VERSION} `, "background:#ffc107;colo
  * energy_entity: sensor.waschmaschine_energie
  * water_entity: sensor.waschmaschine_wasser
  * power_entity: switch.waschmaschine               # optional – Ein/Aus-Taste oben rechts
- * details_style: tiles                             # tiles (Kacheln mit Hintergrund) | plain
+ * summary_style: tiles                             # tiles (Kacheln mit Hintergrund) | plain
+ * summary_columns: auto                            # auto | 2–5
  * summary_color: teal                              # Farbe der Kacheln (leer = neutral), summary_color_custom, summary_opacity
  * entities:                                        # optional – weitere Zeilen
  *   - entity: binary_sensor.waschmittel_nachfuellen
@@ -5517,7 +5657,8 @@ const DEFAULTS = {
   show_progress: true,
   show_finish_time: true,
   show_summary: true,
-  details_style: "tiles",
+  summary_style: "tiles",
+  summary_columns: "auto",
   animate: true,
 };
 
@@ -5675,7 +5816,9 @@ class HaMoonApplianceCard extends MoonCardBase {
 
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
-    this._config = { ...DEFAULTS, ...config };
+    // details_style (1.39.0) heisst jetzt wie bei den anderen Karten summary_style
+    const { details_style, ...rest } = config;
+    this._config = { ...DEFAULTS, ...(details_style && !rest.summary_style ? { summary_style: details_style } : {}), ...rest };
     this._animDone = false;
     this._render();
   }
@@ -5856,7 +5999,7 @@ class HaMoonApplianceCard extends MoonCardBase {
           </div>
         </div>
         <div class="progress"><div class="fill"></div></div>
-        <div class="details"></div>
+        <div class="details moon-tiles"></div>
         <div class="chips"></div>
       </div>`
     );
@@ -5881,12 +6024,8 @@ class HaMoonApplianceCard extends MoonCardBase {
     }
     this._applyCommon();
     const card = root.querySelector("ha-card");
-    // Kacheln der Details: Stil und Farbe wie die Zusammenfassung der anderen Karten (summary_color …)
-    const tiles = this._config.details_style !== "plain";
-    root.querySelector(".details").classList.toggle("tiles", tiles);
-    const bg = tiles ? this._summaryBg() : null;
-    if (bg) card.style.setProperty("--moon-surface", bg);
-    else card.style.removeProperty("--moon-surface");
+    // Kacheln der Details: Stil und Farbe wie die Zusammenfassung der anderen Karten (summary_style, summary_color …)
+    this._applyTiles(root.querySelector(".details"));
     if (!this._hass) return;
     const h = this._hass;
 
@@ -6010,10 +6149,12 @@ class HaMoonApplianceCard extends MoonCardBase {
     const html = show
       ? items
           .map(
-            (it) => `<div class="d-row"${it.entity ? ` data-entity="${esc(it.entity)}"` : ""}><div class="d-in">
-              <div class="d-icon"><ha-icon icon="${esc(it.icon)}"></ha-icon></div>
-              <div class="d-main"><div class="d-value">${it.value}</div><div class="d-label">${esc(it.label)}</div></div>
-            </div></div>`
+            (it) => tileHtml({
+              attrs: it.entity ? ` data-entity="${esc(it.entity)}"` : "",
+              icon: `<ha-icon icon="${esc(it.icon)}"></ha-icon>`,
+              value: it.value,
+              label: esc(it.label),
+            })
           )
           .join("")
       : "";
@@ -6024,14 +6165,12 @@ class HaMoonApplianceCard extends MoonCardBase {
     this._onResize();
   }
 
-  /** Details immer nebeneinander: so viele Spalten, wie mit mind. 64px pro Kachel Platz haben */
+  /** Details immer nebeneinander: Spalten fest oder so viele, wie Platz haben */
   _onResize() {
     const details = this.shadowRoot?.querySelector(".details");
     if (!details) return;
-    const n = Math.max(1, this._rowCount || 0);
     const w = details.clientWidth || Math.max(0, (this._width || 0) - 24);
-    const fit = w ? Math.max(1, Math.floor((w + 8) / (64 + 8))) : n;
-    this._cols = Math.min(n, fit);
+    this._cols = summaryCols(w, this._rowCount, this._config?.summary_columns);
     details.style.setProperty("--cols", String(this._cols));
   }
 
@@ -6126,58 +6265,11 @@ const STYLE = `
   .chip ha-icon { display: flex; color: var(--secondary-text-color); }
   .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
   .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
-  /* Details (Programm, Energie, Wasser) nebeneinander – Spaltenzahl je nach Breite (--cols).
-     Stil „Kacheln“: leicht schattierter Hintergrund wie die Kennzahlen-Karte; „Schlicht“: ohne Hintergrund */
-  .details[hidden] { display: none; }
-  .details {
-    display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px;
-    margin-top: 14px; flex: 1 0 auto; align-content: space-evenly;
-  }
-  .d-row { min-width: 0; cursor: pointer; container-type: inline-size; -webkit-tap-highlight-color: transparent; }
-  .d-in { display: flex; align-items: center; gap: 10px; padding: 6px 0; min-width: 0; }
-  .details.tiles { align-content: stretch; }
-  .details.tiles .d-row {
-    display: flex; align-items: center; padding: 10px; border-radius: var(--ha-card-border-radius, 12px);
-    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
-    transition: filter .2s, background .2s;
-  }
-  .details.tiles .d-in { padding: 0; width: 100%; }
-  @media (hover: hover) {
-    .d-row:hover .d-icon { background: color-mix(in srgb, var(--moon-color) 32%, transparent); }
-    .details.tiles .d-row:hover { filter: brightness(0.96); }
-  }
-  .d-icon {
-    width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
-    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
-    --mdc-icon-size: 20px; color: var(--moon-color);
-    background: color-mix(in srgb, var(--moon-color) 20%, transparent); transition: background .2s;
-  }
-  .d-icon ha-icon {
-    display: flex; align-items: center; justify-content: center; flex: none;
-    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
-  }
-  .d-main { flex: 1; min-width: 0; }
-  .d-value {
-    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.4;
-    color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-  .d-value .unit { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
-  .d-label {
-    font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  /* Schmale Karte: weniger Innenabstand in den Kacheln, damit mehr Text Platz hat */
-  .details { container-type: inline-size; }
-  @container (max-width: 250px) { .details.tiles .d-row { padding: 8px; } }
-  /* Schmale Kachel (z.B. Handy): Icon über dem Text, etwas kleiner */
-  @container (max-width: 132px) {
-    .d-in { flex-direction: column; align-items: flex-start; gap: 6px; }
-    .d-main { width: 100%; }
-    .d-icon { width: 30px; height: 30px; --mdc-icon-size: 17px; }
-  }
+  /* Details (Programm, Energie, Wasser) als Kacheln nebeneinander – Stil und Raster aus TILE_STYLE.
+     Ist die Karte höher als der Inhalt, verteilt sich der Platz über und unter den Kacheln */
+  .details { margin-top: 14px; flex: 1 0 auto; }
   ha-card > .body:last-child .details:not(.tiles):last-child { margin-bottom: -6px; }
-`;
+${TILE_STYLE}`;
 
 /* ---------------- Editor ---------------- */
 
@@ -6223,7 +6315,8 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       show_finish_time: "Fertig-Zeit anzeigen",
       animate: "Animationen (Gerät im Kopf, Fortschritt)",
       show_summary: "Details anzeigen",
-      details_style: "Stil der Details",
+      summary_style: "Stil der Details",
+      summary_columns: "Details nebeneinander",
     };
   }
 
@@ -6235,7 +6328,6 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       total_entity: "Leer = verbleibend + verstrichen, sonst aus dem Fortschritt bzw. beim Start gemerkt.",
       water_entity: "Leer = in den Details erscheint die verstrichene Zeit.",
       progress_entity: "Leer = berechnet aus Gesamtdauer und Restzeit.",
-      details_style: "Kacheln: leicht schattiert, Farbe darunter wählbar. Schlicht: ohne Hintergrund.",
       active_states: "Leer = automatisch. Sonst gilt das Gerät nur in diesen Zuständen als aktiv (z.B. run).",
     };
   }
@@ -6292,19 +6384,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
           },
           { name: "energy_entity", selector: { entity: { domain: "sensor" } } },
           { name: "water_entity", selector: { entity: { domain: "sensor" } } },
-          {
-            name: "details_style",
-            selector: {
-              select: {
-                mode: "box",
-                options: [
-                  { value: "tiles", label: "Kacheln" },
-                  { value: "plain", label: "Schlicht" },
-                ],
-              },
-            },
-          },
-          ...summaryColorSchema(),
+          ...summaryStyleSchema(),
         ],
       },
       { type: "moon_list", name: "entities" },
@@ -6377,6 +6457,9 @@ console.info(`%c HA-MOON-APPLIANCE-CARD %c v${VERSION} `, "background:#ff6f22;co
  * odometer_entity: sensor.auto_kilometerstand
  * temperature_entity: sensor.auto_innentemperatur
  * location_entity: device_tracker.auto
+ * summary_style: plain                     # Schnellaktionen: plain (Tasten) | tiles (Kacheln mit Zustand)
+ * summary_columns: auto                    # auto | 2–5
+ * summary_color: green                     # Farbe der Kacheln (leer = neutral), summary_color_custom, summary_opacity
  * buttons:                                  # Schnelltasten im Kopf (Standard: schalten bzw. drücken)
  *   - entity: switch.auto_waechter_modus
  *     icon: mdi:cctv
@@ -6392,6 +6475,7 @@ const DEFAULTS = {
   charging_color: "green",
   show_progress: true,
   show_summary: true,
+  summary_style: "plain",
   summary_columns: "auto",
   animate: true,
 };
@@ -6815,11 +6899,18 @@ class HaMoonVehicleCard extends MoonCardBase {
     const acts = footer.querySelector(".acts");
     acts.hidden = !items.length;
     footer.hidden = compact ? !items.length && !footer.querySelector(".c-val").innerHTML : !items.length;
-    // Vollständig: Spalten fest (2–5) oder automatisch (max. 3), weitere in der nächsten Zeile
-    const fixed = Math.round(Number(c.summary_columns));
-    const cols = fixed >= 2 && fixed <= 5 ? fixed : Math.min(3, Math.max(1, items.length));
-    acts.style.setProperty("--cols", String(cols));
-    const sig = JSON.stringify([compact, items.map((it) => [it.i, it.b, it.on, it.warn, it.label, it.st.attributes?.icon])]);
+    // Stil „Kacheln“ (nur Vollständig): Icon, Name und Zustand wie die Details der Geräte-Karte
+    const tiles = !compact && (c.summary_style || DEFAULTS.summary_style) === "tiles";
+    acts.classList.toggle("moon-tiles", tiles);
+    if (tiles) this._applyTiles(acts);
+    else {
+      acts.classList.remove("tiles");
+      this.shadowRoot.querySelector("ha-card").style.removeProperty("--moon-surface");
+    }
+    this._tileMode = tiles;
+    this._actCount = items.length;
+    this._updateActCols();
+    const sig = JSON.stringify([compact, tiles, items.map((it) => [it.i, it.b, it.on, it.warn, it.label, it.st.attributes?.icon, tiles ? it.st.state : ""])]);
     if (acts.dataset.sig === sig) return;
     acts.dataset.sig = sig;
     acts.innerHTML = items
@@ -6828,6 +6919,17 @@ class HaMoonVehicleCard extends MoonCardBase {
           ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
           : `<span class="state-ico"></span>`;
         const cls = `${it.on ? " on" : ""}${it.warn ? " warn" : ""}`;
+        if (tiles) {
+          return tileHtml({
+            tag: "button",
+            attrs: ` data-qa="${it.i}"`,
+            cls: it.warn ? "warn" : it.on ? "on" : "off",
+            title: esc(it.name),
+            icon,
+            value: esc(it.name),
+            label: esc(it.label !== it.name ? it.label : this._stateText(it.b.entity)),
+          });
+        }
         return compact
           ? `<button class="qa${cls}" data-qa="${it.i}" title="${esc(it.label)}">${icon}</button>`
           : `<button class="feat${cls}" data-qa="${it.i}" title="${esc(it.name)}">${icon}<span>${esc(it.label)}</span></button>`;
@@ -6845,6 +6947,23 @@ class HaMoonVehicleCard extends MoonCardBase {
         el.outerHTML = `<ha-icon icon="mdi:gesture-tap-button"></ha-icon>`;
       }
     });
+  }
+
+  /** Spalten der Schnellaktionen: Kacheln nach Breite, Tasten fest (2–5) oder automatisch (max. 3) */
+  _updateActCols() {
+    const acts = this.shadowRoot?.querySelector(".acts");
+    if (!acts) return;
+    const c = this._config || {};
+    const n = this._actCount || 0;
+    const fixed = Math.round(Number(c.summary_columns));
+    const cols = this._tileMode
+      ? summaryCols(acts.clientWidth || Math.max(0, (this._width || 0) - 24), n, c.summary_columns)
+      : fixed >= 2 && fixed <= 5 ? fixed : Math.min(3, Math.max(1, n));
+    acts.style.setProperty("--cols", String(cols));
+  }
+
+  _onResize() {
+    this._updateActCols();
   }
 
   /** Tippen = Aktion, Gedrückthalten = Detailansicht */
@@ -7043,6 +7162,9 @@ const STYLE = `
   }
   .feat:active, .qa:active { transform: scale(.96); }
   .feat:focus-visible, .qa:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  /* Stil „Kacheln“: Raster und Kacheln aus TILE_STYLE (gleich wie Geräte-Karte) */
+  ha-card.st-full .acts.moon-tiles { align-content: stretch; }
+${TILE_STYLE}
 `;
 
 /* ---------------- Editor ---------------- */
@@ -7098,6 +7220,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       lock_entity: "Schloss (Taste oben rechts)",
       show_summary: "Schnellaktionen anzeigen",
       summary_columns: "Schnellaktionen nebeneinander",
+      summary_style: "Stil der Schnellaktionen",
       location_entity: "Standort (Untertitel)",
       temperature_entity: "Innentemperatur (Untertitel)",
       odometer_entity: "Kilometerstand",
@@ -7112,6 +7235,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       plugged_entity: "Leer = aus dem Ladestatus (alles ausser „disconnected“ gilt als angeschlossen).",
       lock_entity: "Die Taste öffnet die Detailansicht – entriegelt wird dort bewusst.",
       summary_columns: "Nur Stil „Vollständig“. Weitere Schnellaktionen rutschen in die nächste Zeile.",
+      summary_style: "Nur Stil „Vollständig“. Schlicht: Tasten mit Namen. Kacheln: Icon, Name und Zustand, leicht schattiert.",
       style: "Vollständig: Reichweite gross, Tasten mit Namen (3 Zeilen). Kompakt: alles in 2 Zeilen, Tasten nur mit Icon.",
       show_summary: "Tippen = schalten bzw. drücken, Gedrückthalten = Detailansicht.",
       temperature_entity: "Leer = aktuelle Temperatur einer Klimaanlage in den Schnellaktionen.",
@@ -7194,18 +7318,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
         icon: "mdi:gesture-tap-button",
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
-          {
-            name: "summary_columns",
-            selector: {
-              select: {
-                mode: "dropdown",
-                options: [
-                  { value: "auto", label: "Automatisch (bis 3 in einer Zeile)" },
-                  ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
-                ],
-              },
-            },
-          },
+          ...summaryStyleSchema(),
         ],
       },
       { type: "moon_list", name: "buttons" },

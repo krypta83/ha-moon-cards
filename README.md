@@ -270,7 +270,8 @@ entities:
 | `water_entity`     | –             | Wasser (Details); leer = verstrichene Zeit                    |
 | `entities`         | –             | Hinweise als Chips (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
 | `show_summary`     | `true`        | Details anzeigen                                                      |
-| `details_style`    | `tiles`       | `tiles` (Kacheln, leicht schattiert, nebeneinander) oder `plain`      |
+| `summary_style`    | `tiles`       | `tiles` (Kacheln, leicht schattiert, nebeneinander) oder `plain` (früher `details_style`) |
+| `summary_columns`  | `auto`        | Details nebeneinander: `auto` (so viele wie Platz haben) oder `2`–`5` |
 | `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe der Kacheln wie bei den anderen Karten |
 | `animate`          | `true`        | Animation im Kopf, solange das Gerät läuft (Trommel, Sprüharm bzw. Trockner) und Fortschritt |
 | `power_entity`     | –             | Schalter für die Ein/Aus-Taste oben rechts                            |
@@ -335,7 +336,9 @@ buttons:
 | `charge_end_entity`     | –          | Ladeende als Zeitstempel oder Restdauer („bis …“)                |
 | `plugged_entity`        | –          | Ladekabel angeschlossen („Angeschlossen“ bzw. Ladestatus statt Ladeinfo); leer = aus dem Ladestatus (alles ausser `disconnected`) |
 | `buttons`               | –          | Schnellaktionen (`entity`, `name`, `icon`, `tap_action`), Vollständig: flache Tasten mit Namen, Kompakt: runde Icon-Tasten. Tippen: Schalter/Klappe/Klimaanlage umschalten, Taste drücken, Skript/Szene starten oder eigene Aktion; Gedrückthalten: Detailansicht. Aktiv in der Kartenfarbe, offene Klappen/Schlösser orange, Klimaanlage mit Zieltemperatur |
-| `summary_columns`       | `auto`     | Nur Vollständig: Tasten nebeneinander, `auto` (bis 3) oder `2`–`5`, weitere in der nächsten Zeile |
+| `summary_style`         | `plain`    | Nur Vollständig: `plain` (Tasten mit Namen) oder `tiles` (Kacheln mit Icon, Name und Zustand, wie die Geräte-Karte) |
+| `summary_columns`       | `auto`     | Nur Vollständig: nebeneinander, `auto` (Tasten bis 3, Kacheln nach Breite) oder `2`–`5` |
+| `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe der Kacheln wie bei den anderen Karten |
 | `show_summary`          | `true`     | Schnellaktionen anzeigen                                         |
 | `lock_entity`           | –          | Schloss: Taste im Kopf (orange wenn entriegelt) öffnet die Detailansicht |
 | `location_entity`, `temperature_entity` | – | Untertitel: Standort · Innentemperatur (sonst von einer Klimaanlage in `buttons`) |

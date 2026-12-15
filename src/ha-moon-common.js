@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.39.0";
+export const VERSION = "1.40.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -282,6 +282,90 @@ export function statHtml(key, withIcon = true) {
     </div>`;
 }
 
+/* ---------- Kacheln der Zusammenfassung (Geräte-, Fahrzeugkarte …) ----------
+ * summary_style: tiles = leicht schattierte Kacheln (Farbe über summary_color …), plain = ohne Hintergrund.
+ * Spalten: summary_columns fest (2–5) oder automatisch nach Breite (mind. 64px pro Kachel), immer nebeneinander.
+ */
+export const TILE_MIN_WIDTH = 64;
+
+/** Spaltenzahl: fest oder so viele, wie nebeneinander Platz haben (höchstens n bzw. max) */
+export function summaryCols(width, n, columns, max = 4) {
+  const fixed = Math.round(Number(columns));
+  if (fixed >= 2 && fixed <= 5) return fixed;
+  const count = Math.max(1, n || 0);
+  const fit = width ? Math.max(1, Math.floor((width + 8) / (TILE_MIN_WIDTH + 8))) : count;
+  return Math.max(1, Math.min(count, max, fit));
+}
+
+/** Eine Kachel: Icon im farbigen Kreis, Wert, darunter die Bezeichnung.
+ * tag: div oder button; attrs: weitere Attribute (data-…); cls: zusätzliche Klassen (on, off, warn) */
+export function tileHtml({ tag = "div", attrs = "", cls = "", icon = "", value = "", label = "", title = "" }) {
+  return `<${tag} class="moon-tile${cls ? ` ${cls}` : ""}"${attrs}${title ? ` title="${title}"` : ""}><div class="mt-in">
+    <div class="mt-icon">${icon}</div>
+    <div class="mt-main"><div class="mt-value">${value}</div><div class="mt-label">${label}</div></div>
+  </div></${tag}>`;
+}
+
+export const TILE_STYLE = `
+  .moon-tiles[hidden] { display: none; }
+  .moon-tiles {
+    display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px;
+    container-type: inline-size; align-content: center;
+  }
+  .moon-tile {
+    min-width: 0; cursor: pointer; container-type: inline-size; outline: none;
+    border: none; margin: 0; padding: 0; font: inherit; color: inherit; text-align: left; background: none;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+    border-radius: var(--ha-card-border-radius, 12px); transition: filter .2s, background .2s, transform .15s;
+  }
+  .moon-tile:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); }
+  .mt-in { display: flex; align-items: center; gap: 10px; padding: 6px 0; min-width: 0; }
+  .moon-tiles.tiles .moon-tile {
+    display: flex; align-items: center; padding: 10px;
+    background: var(--moon-surface, color-mix(in srgb, var(--primary-text-color) 5%, transparent));
+  }
+  .moon-tiles.tiles .mt-in { padding: 0; width: 100%; }
+  .moon-tile:active { transform: scale(.98); }
+  @media (hover: hover) {
+    .moon-tile:hover .mt-icon { background: color-mix(in srgb, var(--tc) 32%, transparent); }
+    .moon-tiles.tiles .moon-tile:hover { filter: brightness(0.96); }
+  }
+  .mt-icon {
+    --tc: var(--moon-color);
+    width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
+    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    --mdc-icon-size: 20px; color: var(--tc);
+    background: color-mix(in srgb, var(--tc) 20%, transparent); transition: background .2s, color .2s;
+  }
+  .moon-tile.off .mt-icon { --tc: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+  .moon-tile.warn .mt-icon { --tc: var(--warning-color, #ffa600); }
+  .moon-tile.off:hover .mt-icon { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); }
+  .mt-icon ha-icon, .mt-icon ha-state-icon {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--mdc-icon-size); height: var(--mdc-icon-size); line-height: 0;
+  }
+  .mt-main { flex: 1; min-width: 0; }
+  .mt-value {
+    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.4;
+    color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .mt-value .unit { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); font-weight: var(--ha-font-weight-normal, 400); }
+  .mt-label {
+    font-size: var(--ha-font-size-s, 12px); line-height: 1.3; color: var(--secondary-text-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* Schmale Karte (Handy): weniger Innenabstand, damit die Karte nicht unnötig eine Rasterzeile höher wird */
+  @container (max-width: 400px) { .moon-tiles.tiles .moon-tile { padding: 8px 10px; } }
+  @container (max-width: 250px) { .moon-tiles.tiles .moon-tile { padding: 8px; } }
+  /* Schmale Kachel (z.B. Handy): Icon über dem Text, etwas kleiner */
+  @container (max-width: 132px) {
+    .mt-in { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .mt-main { width: 100%; }
+    .mt-icon { width: 30px; height: 30px; --mdc-icon-size: 17px; }
+  }
+`;
+
 export const HEADER_HTML = `
   <div class="header">
     <div class="icon-wrap"></div>
@@ -518,6 +602,20 @@ export class MoonCardBase extends HTMLElement {
       else footer.style.removeProperty("background");
     }
     this._renderHeader();
+  }
+
+  /** Kacheln der Zusammenfassung: Stil (tiles | plain) setzen, Kachelfarbe aus summary_color …
+   * Gibt true zurück, wenn Kacheln mit Hintergrund gezeichnet werden */
+  _applyTiles(el, def = "tiles") {
+    const c = this._config || {};
+    const style = c.summary_style || def;
+    const tiles = style !== "plain";
+    el?.classList.toggle("tiles", tiles);
+    const card = this.shadowRoot.querySelector("ha-card");
+    const bg = tiles ? this._summaryBg() : null;
+    if (bg) card.style.setProperty("--moon-surface", bg);
+    else card.style.removeProperty("--moon-surface");
+    return tiles;
   }
 
   /** Hintergrund der Zusammenfassung (summary_color …) oder null = Standard.
@@ -826,6 +924,43 @@ export function summaryColorSchema() {
   ];
 }
 
+/** Gestaltung der Kacheln: Stil, Spalten, Farbe (für alle Karten mit Kachel-Zusammenfassung gleich) */
+export function summaryStyleSchema() {
+  return [
+    {
+      type: "grid",
+      name: "",
+      schema: [
+        {
+          name: "summary_style",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "tiles", label: "Kacheln" },
+                { value: "plain", label: "Schlicht" },
+              ],
+            },
+          },
+        },
+        {
+          name: "summary_columns",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "auto", label: "Automatisch" },
+                ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
+              ],
+            },
+          },
+        },
+      ],
+    },
+    ...summaryColorSchema(),
+  ];
+}
+
 // Felder, die im Editor als RGB-Farbwähler erscheinen, aber als HEX gespeichert werden
 const HEX_KEYS = ["summary_color_custom"];
 const hexToRgb = (hex) => {
@@ -849,6 +984,8 @@ export const COMMON_LABELS = {
   summary_color: "Hintergrundfarbe",
   summary_color_custom: "Eigene Farbe (HEX)",
   summary_opacity: "Deckkraft des Hintergrunds",
+  summary_style: "Stil",
+  summary_columns: "Spalten",
   tap_action: "Verhalten bei Antippen",
   icon_tap_action: "Verhalten bei Antippen des Symbols",
   hold_action: "Verhalten bei Gedrückthalten",
@@ -858,6 +995,8 @@ export const COMMON_LABELS = {
 export const COMMON_HELPERS = {
   summary_color_custom: "Hat Vorrang vor der Hintergrundfarbe.",
   summary_opacity: "Leer = Vorgabe (neutral 7 %, HA-Farbe 18 %, eigene Farbe 100 %).",
+  summary_style: "Kacheln: leicht schattiert (Farbe unten wählbar). Schlicht: ohne Hintergrund.",
+  summary_columns: "Automatisch: so viele nebeneinander, wie Platz haben.",
 };
 
 // MDI-Pfade für die Editor-Schaltflächen

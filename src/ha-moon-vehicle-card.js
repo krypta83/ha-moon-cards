@@ -17,6 +17,9 @@
  * odometer_entity: sensor.auto_kilometerstand
  * temperature_entity: sensor.auto_innentemperatur
  * location_entity: device_tracker.auto
+ * summary_style: plain                     # Schnellaktionen: plain (Tasten) | tiles (Kacheln mit Zustand)
+ * summary_columns: auto                    # auto | 2–5
+ * summary_color: green                     # Farbe der Kacheln (leer = neutral), summary_color_custom, summary_opacity
  * buttons:                                  # Schnelltasten im Kopf (Standard: schalten bzw. drücken)
  *   - entity: switch.auto_waechter_modus
  *     icon: mdi:cctv
@@ -26,6 +29,7 @@
 
 import {
   VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, cssColor,
+  summaryStyleSchema, TILE_STYLE, tileHtml, summaryCols,
 } from "./ha-moon-common.js";
 
 const DEFAULTS = {
@@ -35,6 +39,7 @@ const DEFAULTS = {
   charging_color: "green",
   show_progress: true,
   show_summary: true,
+  summary_style: "plain",
   summary_columns: "auto",
   animate: true,
 };
@@ -458,11 +463,18 @@ class HaMoonVehicleCard extends MoonCardBase {
     const acts = footer.querySelector(".acts");
     acts.hidden = !items.length;
     footer.hidden = compact ? !items.length && !footer.querySelector(".c-val").innerHTML : !items.length;
-    // Vollständig: Spalten fest (2–5) oder automatisch (max. 3), weitere in der nächsten Zeile
-    const fixed = Math.round(Number(c.summary_columns));
-    const cols = fixed >= 2 && fixed <= 5 ? fixed : Math.min(3, Math.max(1, items.length));
-    acts.style.setProperty("--cols", String(cols));
-    const sig = JSON.stringify([compact, items.map((it) => [it.i, it.b, it.on, it.warn, it.label, it.st.attributes?.icon])]);
+    // Stil „Kacheln“ (nur Vollständig): Icon, Name und Zustand wie die Details der Geräte-Karte
+    const tiles = !compact && (c.summary_style || DEFAULTS.summary_style) === "tiles";
+    acts.classList.toggle("moon-tiles", tiles);
+    if (tiles) this._applyTiles(acts);
+    else {
+      acts.classList.remove("tiles");
+      this.shadowRoot.querySelector("ha-card").style.removeProperty("--moon-surface");
+    }
+    this._tileMode = tiles;
+    this._actCount = items.length;
+    this._updateActCols();
+    const sig = JSON.stringify([compact, tiles, items.map((it) => [it.i, it.b, it.on, it.warn, it.label, it.st.attributes?.icon, tiles ? it.st.state : ""])]);
     if (acts.dataset.sig === sig) return;
     acts.dataset.sig = sig;
     acts.innerHTML = items
@@ -471,6 +483,17 @@ class HaMoonVehicleCard extends MoonCardBase {
           ? `<ha-icon icon="${esc(it.b.icon || it.st.attributes.icon)}"></ha-icon>`
           : `<span class="state-ico"></span>`;
         const cls = `${it.on ? " on" : ""}${it.warn ? " warn" : ""}`;
+        if (tiles) {
+          return tileHtml({
+            tag: "button",
+            attrs: ` data-qa="${it.i}"`,
+            cls: it.warn ? "warn" : it.on ? "on" : "off",
+            title: esc(it.name),
+            icon,
+            value: esc(it.name),
+            label: esc(it.label !== it.name ? it.label : this._stateText(it.b.entity)),
+          });
+        }
         return compact
           ? `<button class="qa${cls}" data-qa="${it.i}" title="${esc(it.label)}">${icon}</button>`
           : `<button class="feat${cls}" data-qa="${it.i}" title="${esc(it.name)}">${icon}<span>${esc(it.label)}</span></button>`;
@@ -488,6 +511,23 @@ class HaMoonVehicleCard extends MoonCardBase {
         el.outerHTML = `<ha-icon icon="mdi:gesture-tap-button"></ha-icon>`;
       }
     });
+  }
+
+  /** Spalten der Schnellaktionen: Kacheln nach Breite, Tasten fest (2–5) oder automatisch (max. 3) */
+  _updateActCols() {
+    const acts = this.shadowRoot?.querySelector(".acts");
+    if (!acts) return;
+    const c = this._config || {};
+    const n = this._actCount || 0;
+    const fixed = Math.round(Number(c.summary_columns));
+    const cols = this._tileMode
+      ? summaryCols(acts.clientWidth || Math.max(0, (this._width || 0) - 24), n, c.summary_columns)
+      : fixed >= 2 && fixed <= 5 ? fixed : Math.min(3, Math.max(1, n));
+    acts.style.setProperty("--cols", String(cols));
+  }
+
+  _onResize() {
+    this._updateActCols();
   }
 
   /** Tippen = Aktion, Gedrückthalten = Detailansicht */
@@ -686,6 +726,9 @@ const STYLE = `
   }
   .feat:active, .qa:active { transform: scale(.96); }
   .feat:focus-visible, .qa:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  /* Stil „Kacheln“: Raster und Kacheln aus TILE_STYLE (gleich wie Geräte-Karte) */
+  ha-card.st-full .acts.moon-tiles { align-content: stretch; }
+${TILE_STYLE}
 `;
 
 /* ---------------- Editor ---------------- */
@@ -741,6 +784,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       lock_entity: "Schloss (Taste oben rechts)",
       show_summary: "Schnellaktionen anzeigen",
       summary_columns: "Schnellaktionen nebeneinander",
+      summary_style: "Stil der Schnellaktionen",
       location_entity: "Standort (Untertitel)",
       temperature_entity: "Innentemperatur (Untertitel)",
       odometer_entity: "Kilometerstand",
@@ -755,6 +799,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       plugged_entity: "Leer = aus dem Ladestatus (alles ausser „disconnected“ gilt als angeschlossen).",
       lock_entity: "Die Taste öffnet die Detailansicht – entriegelt wird dort bewusst.",
       summary_columns: "Nur Stil „Vollständig“. Weitere Schnellaktionen rutschen in die nächste Zeile.",
+      summary_style: "Nur Stil „Vollständig“. Schlicht: Tasten mit Namen. Kacheln: Icon, Name und Zustand, leicht schattiert.",
       style: "Vollständig: Reichweite gross, Tasten mit Namen (3 Zeilen). Kompakt: alles in 2 Zeilen, Tasten nur mit Icon.",
       show_summary: "Tippen = schalten bzw. drücken, Gedrückthalten = Detailansicht.",
       temperature_entity: "Leer = aktuelle Temperatur einer Klimaanlage in den Schnellaktionen.",
@@ -837,18 +882,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
         icon: "mdi:gesture-tap-button",
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
-          {
-            name: "summary_columns",
-            selector: {
-              select: {
-                mode: "dropdown",
-                options: [
-                  { value: "auto", label: "Automatisch (bis 3 in einer Zeile)" },
-                  ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
-                ],
-              },
-            },
-          },
+          ...summaryStyleSchema(),
         ],
       },
       { type: "moon_list", name: "buttons" },

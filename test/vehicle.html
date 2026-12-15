@@ -9,6 +9,8 @@
     --card-background-color:#fff; }
   .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
   .grid > * { width: 420px; display:block; }
+  .grid > .mob { width: 360px; }
+  .grid > .half { width: 200px; }
 </style>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
@@ -23,6 +25,9 @@
   <ha-moon-vehicle-card data-cfg='{"title":"ID.4","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"sensor.car_status","buttons":[{"entity":"climate.car","name":"Klima","icon":"mdi:fan"},{"entity":"switch.car_cool","name":"Kühlen","icon":"mdi:snowflake"},{"entity":"button.car_defrost","name":"Entfrosten","icon":"mdi:car-defrost-front"},{"entity":"switch.car_sentry","name":"Wächter","icon":"mdi:cctv"},{"entity":"cover.car_trunk","name":"Kofferraum","icon":"mdi:car-back"},{"entity":"cover.car_frunk","name":"Frunk","icon":"mdi:car-door"},{"entity":"cover.car_port","name":"Ladeklappe","icon":"mdi:ev-plug-type2"},{"entity":"button.car_horn","name":"Hupen","icon":"mdi:bullhorn-outline"}],"charging_power_entity":"sensor.car_power","charge_end_entity":"sensor.car_end","lock_entity":"lock.car","odometer_entity":"sensor.car_odo","location_entity":"device_tracker.car"}'></ha-moon-vehicle-card>
   <ha-moon-vehicle-card data-cfg='{"title":"Lila beim Laden grün","color":"purple","style":"compact","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charging_entity":"sensor.car_status","charging_power_entity":"sensor.car_power"}'></ha-moon-vehicle-card>
   <ha-moon-vehicle-card data-cfg='{"title":"Golf","vehicle_type":"combustion","color":"blue","battery_entity":"sensor.golf_tank","range_entity":"sensor.golf_range","lock_entity":"lock.golf","odometer_entity":"sensor.golf_odo","temperature_entity":"sensor.golf_temp"}'></ha-moon-vehicle-card>
+  <ha-moon-vehicle-card class="mob" data-cfg='{"title":"ID.4 Kacheln","summary_style":"tiles","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"sensor.car_status","buttons":[{"entity":"climate.car","name":"Klima","icon":"mdi:fan"},{"entity":"switch.car_sentry","name":"Wächter","icon":"mdi:cctv"},{"entity":"cover.car_trunk","name":"Kofferraum","icon":"mdi:car-back"}],"lock_entity":"lock.car","location_entity":"device_tracker.car"}'></ha-moon-vehicle-card>
+  <ha-moon-vehicle-card class="mob" data-cfg='{"title":"ID.4 Kacheln","summary_style":"tiles","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"sensor.car_status","buttons":[{"entity":"climate.car","name":"Klima","icon":"mdi:fan"},{"entity":"switch.car_sentry","name":"Wächter","icon":"mdi:cctv"},{"entity":"cover.car_trunk","name":"Kofferraum","icon":"mdi:car-back"}],"lock_entity":"lock.car","location_entity":"device_tracker.car","summary_color":"green"}'></ha-moon-vehicle-card>
+  <ha-moon-vehicle-card class="half" data-cfg='{"title":"ID.4 Kacheln","summary_style":"tiles","battery_entity":"sensor.car_soc","range_entity":"sensor.car_range","charge_limit_entity":"number.car_limit","charging_entity":"sensor.car_status","buttons":[{"entity":"climate.car","name":"Klima","icon":"mdi:fan"},{"entity":"switch.car_sentry","name":"Wächter","icon":"mdi:cctv"},{"entity":"cover.car_trunk","name":"Kofferraum","icon":"mdi:car-back"}],"lock_entity":"lock.car","location_entity":"device_tracker.car"}'></ha-moon-vehicle-card>
 </div>
 <script type="module">
   const st = (v, attrs = {}) => ({ state: String(v), attributes: attrs });
