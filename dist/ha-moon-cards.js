@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.41.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.41.2 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.41.1";
+const VERSION = "1.41.2";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6310,7 +6310,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       water_entity: "Wasser",
       progress_entity: "Fortschritt in % (optional)",
       program_entity: "Programm",
-      program_icon: "Icon für das Programm",
+      program_icon: "Icon des Programms (leer = passend zum Gerätetyp)",
       energy_entity: "Energie",
       power_entity: "Ein/Aus-Schalter (optional)",
       active_states: "Aktive Zustände (optional)",
@@ -6377,14 +6377,8 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
         icon: "mdi:format-list-bulleted",
         schema: [
           { name: "show_summary", selector: { boolean: {} } },
-          {
-            type: "grid",
-            name: "",
-            schema: [
-              { name: "program_entity", selector: { entity: {} } },
-              { name: "program_icon", selector: { icon: {} } },
-            ],
-          },
+          { name: "program_entity", selector: { entity: {} } },
+          { name: "program_icon", selector: { icon: {} } },
           { name: "energy_entity", selector: { entity: { domain: "sensor" } } },
           { name: "water_entity", selector: { entity: { domain: "sensor" } } },
           ...summaryStyleSchema(),
