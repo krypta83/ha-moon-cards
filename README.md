@@ -475,6 +475,54 @@ tiles:
 | `tiles[].bars`       | –        | Mini-Balken: `24h`, `7d`, `30d` oder `12m`                            |
 | `tiles[].bars_stat`  | `auto`   | Wert je Balken: `auto` (Summen-Sensoren: Änderung, sonst Durchschnitt), `change`, `mean`, `max`, `min` |
 
+## HA Moon Popup Card
+
+`type: custom:ha-moon-popup-card`
+
+Karten in einem **nativen Home-Assistant-Popup** (Dialog auf dem Desktop, Bottom-Sheet auf dem Handy) – im gleichen
+Raster wie eine Section des Dashboards: 12 Spalten je Section, Zeilen à 56 px, und pro Karte die gleichen Optionen
+(`grid_options` mit Spalten/Zeilen, Sichtbarkeit), weil jede Karte wie im Dashboard über HAs `hui-card` geladen wird.
+
+Die Karte selbst ist im Dashboard **unsichtbar** und nimmt keinen Platz ein; im Bearbeiten-Modus erscheint ein
+Platzhalter mit „Öffnen“. Geöffnet wird das Popup über die Adresse `#popup_id` – also von jeder Karte, jedem Button
+oder Badge aus:
+
+```yaml
+# Popup (irgendwo in derselben Ansicht)
+type: custom:ha-moon-popup-card
+popup_id: wohnzimmer
+title: Wohnzimmer
+subtitle: Licht, Klima und Geräte
+column_span: 1
+cards:
+  - type: tile
+    entity: light.wohnzimmer
+    grid_options: { columns: 6 }
+  - type: custom:ha-moon-entities-card
+    entities: [sensor.temperatur, sensor.feuchte]
+
+# Auslöser, z.B. eine Kachel
+type: tile
+entity: light.wohnzimmer
+tap_action:
+  action: navigate
+  navigation_path: "#wohnzimmer"
+```
+
+Alternativ: `tap_action: { action: fire-dom-event, moon_popup: wohnzimmer }`. Die Zurück-Taste (auch auf dem Handy)
+schliesst das Popup; ein Link mit `#wohnzimmer` öffnet es direkt.
+
+| Option        | Standard | Beschreibung                                                                  |
+|---------------|----------|-------------------------------------------------------------------------------|
+| `popup_id`    | –        | Name des Popups, geöffnet mit `#popup_id` (Pflicht)                           |
+| `title`, `subtitle` | –  | Titel und Untertitel im Kopf des Popups (ohne Titel: ohne Kopf)              |
+| `column_span` | `1`      | Breite in Sections (1–4), wie die Breite einer Section: 1 = 12, 2 = 24 Spalten |
+| `width`       | `auto`   | Breite des Popups: `auto` (nach `column_span`), `small`, `medium`, `large`, `full` |
+| `cards`       | –        | Karten wie in einer Section; im Editor mit HAs Karten-Editor (wie beim Stapel) |
+| `icon`, `color` | –      | Icon und Farbe des Platzhalters im Bearbeiten-Modus                           |
+
+Das Popup muss in derselben Ansicht liegen wie der Auslöser.
+
 ## HA Moon Chart Card
 
 `type: custom:ha-moon-chart-card`

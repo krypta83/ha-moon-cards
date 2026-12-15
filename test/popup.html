@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Popup Card – Test</title>
+<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --primary-color:#03a9f4; }
+  .bar { display:flex; gap:8px; margin-bottom:16px; flex-wrap: wrap; }
+  button.t { padding:10px 14px; border-radius:12px; border:1px solid #e4ded3; background:#fff; cursor:pointer; font: inherit; }
+  .container { display:grid; grid-template-columns: repeat(12, minmax(0,1fr)); gap:8px; width: 500px; }
+  .card { grid-column: span 6; }
+  .card.hidden { display: none; }
+  #log { margin-top: 16px; font: 12px monospace; color: #7a7168; white-space: pre; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes(){ return ["icon"]; }
+    attributeChangedCallback(){ const i=this.getAttribute("icon"); this.innerHTML=`<iconify-icon icon="${i}" width="${getComputedStyle(this).getPropertyValue("--mdc-icon-size")||24}"></iconify-icon>`; }
+  });
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="bar">
+  <button class="t" id="nav">Aktion „Navigieren“ zu #wohnzimmer</button>
+  <button class="t" id="dom">Aktion fire-dom-event (moon_popup: energie)</button>
+  <button class="t" id="edit">Bearbeiten-Modus umschalten</button>
+</div>
+<div class="container" id="g"></div>
+<div id="log"></div>
+<script type="module">
+  const st = (v, a = {}) => ({ state: String(v), attributes: a });
+  const hass = {
+    locale: { language: "de-CH", number_format: "language" }, language: "de",
+    states: {
+      "sensor.dev1": st(1450, { unit_of_measurement: "W", device_class: "power", friendly_name: "Wärmepumpe" }),
+      "sensor.dev2": st(320, { unit_of_measurement: "W", device_class: "power", friendly_name: "Waschmaschine" }),
+      "sensor.house": st(2400, { unit_of_measurement: "W", device_class: "power" }),
+      "sensor.pv_power": st(3.2, { unit_of_measurement: "kW", device_class: "power", friendly_name: "Solarleistung", icon: "mdi:white-balance-sunny" }),
+      "sensor.temp": st(21.4, { unit_of_measurement: "°C", device_class: "temperature", friendly_name: "Temperatur" }),
+      "sensor.hum": st(48, { unit_of_measurement: "%", device_class: "humidity", friendly_name: "Feuchte" }),
+      "sensor.car_soc": st(62, { unit_of_measurement: "%" }), "sensor.car_range": st(254, { unit_of_measurement: "km" }),
+      "sensor.car_status": st("charging"), "sensor.car_power": st(11, { unit_of_measurement: "kW" }),
+    },
+    entities: {}, devices: {}, areas: {},
+    async callWS() { return {}; },
+  };
+  const popups = [
+    { type: "custom:ha-moon-popup-card", popup_id: "wohnzimmer", title: "Wohnzimmer", subtitle: "2 Geräte aktiv", icon: "mdi:sofa", cards: [
+      { type: "custom:ha-moon-stat-tiles-card", title: "Klima", tiles: ["sensor.temp", "sensor.hum"], grid_options: { columns: 12 } },
+      { type: "custom:ha-moon-devices-card", mode: "manual", entities: ["sensor.dev1", "sensor.dev2"], home_entity: "sensor.house", grid_options: { columns: 6 } },
+      { type: "custom:ha-moon-entities-card", title: "Werte", entities: ["sensor.temp", "sensor.hum"], grid_options: { columns: 6 } },
+    ] },
+    { type: "custom:ha-moon-popup-card", popup_id: "energie", title: "Energie", column_span: 2, cards: [
+      { type: "custom:ha-moon-vehicle-card", title: "ID.4", style: "compact", battery_entity: "sensor.car_soc", range_entity: "sensor.car_range", charging_entity: "sensor.car_status", charging_power_entity: "sensor.car_power" },
+      { type: "custom:ha-moon-devices-card", mode: "manual", entities: ["sensor.dev1", "sensor.dev2"], home_entity: "sensor.house" },
+    ] },
+  ];
+  const g = document.getElementById("g");
+  const cells = [];
+  for (const cfg of [...popups, { tile: "Kachel daneben" }]) {
+    const cell = document.createElement("div");
+    cell.className = "card";
+    if (cfg.tile) { cell.innerHTML = `<ha-card style="padding:16px">${cfg.tile}</ha-card>`; g.append(cell); continue; }
+    const el = document.createElement("ha-moon-popup-card");
+    el.setConfig(cfg); el.hass = hass;
+    // wie hui-card: ausblenden, solange die Karte hidden meldet
+    const vis = () => cell.classList.toggle("hidden", el.hidden);
+    el.addEventListener("card-visibility-changed", vis);
+    cell.append(el); g.append(cell); cells.push(el); vis();
+  }
+  const nav = (path) => { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed")); };
+  document.getElementById("nav").onclick = () => nav("#wohnzimmer");
+  document.getElementById("dom").onclick = (ev) => ev.target.dispatchEvent(new CustomEvent("ll-custom", { bubbles: true, composed: true, detail: { action: "fire-dom-event", moon_popup: "energie" } }));
+  document.getElementById("edit").onclick = () => {
+    const edit = new URLSearchParams(location.search).get("edit") === "1";
+    history.replaceState(null, "", location.pathname + (edit ? "" : "?edit=1") + location.hash);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
+  };
+  const log = document.getElementById("log");
+  setInterval(() => (log.textContent = `URL: ${location.search}${location.hash}   history.length: ${history.length}`), 300);
+</script>
+</body>
+</html>
