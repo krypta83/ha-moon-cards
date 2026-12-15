@@ -240,8 +240,8 @@ Ein Klick auf eine Zeile öffnet die Detailansicht des Sensors.
 `type: custom:ha-moon-appliance-card`
 
 Waschmaschine, Geschirrspüler oder Trockner. Inaktiv nur die Kopfzeile (Standardhöhe einer Kachel),
-aktiv mit Restzeit, Gesamtdauer, Fertig-Zeit, Fortschrittsbalken, Hinweisen und Details (Programm, Energie, Wasser) untereinander wie in der Entitäten-Karte
-(Programm, Energie, Wasser bzw. verstrichene Zeit) wie bei den anderen Karten.
+aktiv mit Restzeit, Gesamtdauer, Fertig-Zeit, Fortschrittsbalken und Details (Programm, Energie, Wasser bzw. verstrichene Zeit) als Kacheln.
+Hinweise (z.B. Salz, Klarspüler) stehen als Füllstand-Ringe im Kopf – auch wenn das Gerät aus ist.
 
 ```yaml
 type: custom:ha-moon-appliance-card
@@ -255,6 +255,9 @@ power_entity: switch.waschmaschine
 entities:
   - entity: binary_sensor.waschmaschine_waschmittel
     name: Waschmittel nachfüllen
+  - entity: sensor.geschirrspueler_klarspueler
+    icon: mdi:water-opacity
+    warn_below: 15
 ```
 
 | Option             | Standard      | Beschreibung                                                          |
@@ -268,7 +271,7 @@ entities:
 | `program_entity`, `program_icon` | – | Programm (Details)                                              |
 | `energy_entity`    | –             | Energie des Durchlaufs (Details)                              |
 | `water_entity`     | –             | Wasser (Details); leer = verstrichene Zeit                    |
-| `entities`         | –             | Hinweise als Chips (`entity`, `name`, `icon`); binäre Sensoren nur wenn „an“ |
+| `entities`         | –             | Hinweise als Ringe im Kopf (`entity`, `name`, `icon`, `warn_below`): Wert in % = Füllstand, orange ab `warn_below` (Standard 20); binärer Sensor „an“ = Warnung. Antippen öffnet die Details |
 | `show_summary`     | `true`        | Details anzeigen                                                      |
 | `summary_style`    | `tiles`       | `tiles` (Kacheln, leicht schattiert, nebeneinander) oder `plain` (früher `details_style`) |
 | `summary_columns`  | `auto`        | Details nebeneinander: `auto` (so viele wie Platz haben) oder `2`–`5` |

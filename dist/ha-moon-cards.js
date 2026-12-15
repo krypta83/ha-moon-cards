@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.41.2 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.42.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.41.2";
+const VERSION = "1.42.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -5650,7 +5650,7 @@ console.info(`%c HA-MOON-DEVICES-CARD %c v${VERSION} `, "background:#ffc107;colo
  * summary_style: tiles                             # tiles (Kacheln mit Hintergrund) | plain
  * summary_columns: auto                            # auto | 2–5
  * summary_color: teal                              # Farbe der Kacheln (leer = neutral), summary_color_custom, summary_opacity
- * entities:                                        # optional – weitere Zeilen
+ * entities:                                        # optional – Hinweise als Füllstand-Ringe im Kopf
  *   - entity: binary_sensor.waschmittel_nachfuellen
  *     name: Waschmittel nachfüllen
  */
@@ -5798,6 +5798,7 @@ class HaMoonApplianceCard extends MoonCardBase {
   constructor() {
     super();
     this._sizeByContent = true;
+    this._compactBelow = 340; // schmale Karte: kleinere Hinweis-Ringe
   }
 
   static get defaults() {
@@ -5844,10 +5845,10 @@ class HaMoonApplianceCard extends MoonCardBase {
     clearInterval(this._timer);
   }
 
-  /** Startgrösse, bis gemessen ist: 4 Reihen, mit Hinweisen 5 (eine Reihe Details als Kacheln) */
+  /** Startgrösse, bis gemessen ist: 4 Reihen (Hinweise stehen im Kopf) */
   getCardSize() {
     if (this._active === false) return 1;
-    return this._chipCount ? 5 : 4;
+    return 4;
   }
 
   getGridOptions() {
@@ -6002,18 +6003,26 @@ class HaMoonApplianceCard extends MoonCardBase {
         </div>
         <div class="progress"><div class="fill"></div></div>
         <div class="details moon-tiles"></div>
-        <div class="chips"></div>
       </div>`
     );
     const root = this.shadowRoot;
     if (created) {
       root.querySelector(".header-end").addEventListener("click", (ev) => {
+        // Hinweis-Ring: Detailansicht
+        const hint = ev.composedPath().find((n) => n.classList?.contains("hint"));
+        if (hint) {
+          ev.stopPropagation();
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: hint.dataset.entity } })
+          );
+          return;
+        }
         if (!ev.composedPath().some((el) => el.classList?.contains("power"))) return;
         ev.stopPropagation();
         this._hass?.callService("homeassistant", "toggle", { entity_id: this._config.power_entity });
       });
-      // Klick auf eine Kennzahl oder einen Hinweis öffnet deren Detailansicht
-      for (const sel of [".details", ".chips"]) {
+      // Klick auf eine Kennzahl öffnet deren Detailansicht
+      for (const sel of [".details"]) {
         root.querySelector(sel).addEventListener("click", (ev) => {
           const el = ev.composedPath().find((n) => n.dataset?.entity);
           if (!el) return;
@@ -6066,6 +6075,7 @@ class HaMoonApplianceCard extends MoonCardBase {
     } else if (btn) {
       btn.remove();
     }
+    this._renderHints(end);
 
     const details = root.querySelector(".details");
     if (!active) {
@@ -6109,28 +6119,6 @@ class HaMoonApplianceCard extends MoonCardBase {
     }
     this._animDone = true;
 
-    // Hinweise (eigene Zeilen): binäre Sensoren nur wenn „an“, sonst mit Wert
-    const chips = [];
-    for (const r of this._rowsList) {
-      const st = h.states[r.entity];
-      if (!st) continue;
-      const name = r.name || st.attributes?.friendly_name || r.entity;
-      if (r.entity.startsWith("binary_sensor.")) {
-        if (st.state === "on") chips.push({ entity: r.entity, icon: r.icon || "mdi:alert-circle-outline", text: name, warn: true });
-      } else {
-        chips.push({ entity: r.entity, icon: r.icon || "mdi:information-outline", text: `${name} ${this._stateText(r.entity)}` });
-      }
-    }
-    const chipsEl = root.querySelector(".chips");
-    chipsEl.hidden = !chips.length;
-    this._chipCount = chips.length;
-    const chipHtml = chips
-      .map(
-        (ch) =>
-          `<span class="chip${ch.warn ? " warn" : ""}" data-entity="${esc(ch.entity)}"><ha-icon icon="${esc(ch.icon)}"></ha-icon>${esc(ch.text)}</span>`
-      )
-      .join("");
-    if (chipsEl.innerHTML !== chipHtml) chipsEl.innerHTML = chipHtml;
 
     // Zusammenfassung wie bei den anderen Karten: Programm, Energie, Wasser bzw. verstrichene Zeit
     const items = [];
@@ -6175,6 +6163,55 @@ class HaMoonApplianceCard extends MoonCardBase {
     const w = details.clientWidth || Math.max(0, (this._width || 0) - 24);
     this._cols = summaryCols(w, this._rowCount, this._config?.summary_columns);
     details.style.setProperty("--cols", String(this._cols));
+  }
+
+  /** Hinweise als Füllstand-Ringe im Kopf (links neben Animation und Ein/Aus-Taste).
+   * Zahl in %: Ring zeigt den Füllstand, ab warn_below (Standard 20 %) orange.
+   * Binärer Sensor: „an“ = Warnung (z.B. Salz nachfüllen). Sonst voller Ring, Wert im Tooltip. */
+  _renderHints(end) {
+    const h = this._hass;
+    const items = [];
+    for (const r of this._rowsList) {
+      const st = h.states[r.entity];
+      if (!st) continue;
+      const name = r.name || st.attributes?.friendly_name || r.entity;
+      const isBin = r.entity.startsWith("binary_sensor.");
+      const v = parseFloat(st.state);
+      const pctUnit = st.attributes?.unit_of_measurement === "%";
+      let pct = 100;
+      let warn = false;
+      if (isBin) warn = st.state === "on";
+      else if (Number.isFinite(v) && pctUnit) {
+        pct = Math.max(0, Math.min(100, v));
+        const lim = Number(r.warn_below ?? 20);
+        warn = Number.isFinite(lim) && v <= lim;
+      }
+      const icon = r.icon || st.attributes?.icon || (isBin ? "mdi:alert-circle-outline" : "mdi:information-outline");
+      const text = isBin ? (warn ? name : `${name}: OK`) : `${name} ${this._stateText(r.entity)}`;
+      items.push({ entity: r.entity, icon, pct, warn, text });
+    }
+    const C = 2 * Math.PI * 15;
+    const html = items
+      .map(
+        (it) => `<button class="hint${it.warn ? " warn" : ""}" data-entity="${esc(it.entity)}" title="${esc(it.text)}" aria-label="${esc(it.text)}">
+          <svg viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15" stroke-dasharray="${((C * it.pct) / 100).toFixed(1)} ${C.toFixed(1)}"/></svg>
+          <ha-icon icon="${esc(it.icon)}"></ha-icon></button>`
+      )
+      .join("");
+    let wrap = end.querySelector(".hints");
+    if (!html) {
+      wrap?.remove();
+      return;
+    }
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "hints";
+      end.prepend(wrap);
+    }
+    if (wrap.dataset.sig !== html) {
+      wrap.dataset.sig = html;
+      wrap.innerHTML = html;
+    }
   }
 
   /** Wert mit kleiner Einheit (wie in den anderen Zusammenfassungen) */
@@ -6229,7 +6266,7 @@ const STYLE = `
   }
   .power.on { color: var(--moon-color); background: color-mix(in srgb, var(--moon-color) 20%, transparent); }
   .power ha-icon { display: flex; }
-  .body[hidden], .values[hidden], .progress[hidden], .chips[hidden], .fin[hidden] { display: none; }
+  .body[hidden], .values[hidden], .progress[hidden], .fin[hidden] { display: none; }
   .body { display: flex; flex-direction: column; animation: moon-body-in .35s ease-out both; }
   /* Ist die Karte höher als der Inhalt (Raster), steht die Zusammenfassung unten */
   .body { flex: 1 0 auto; }
@@ -6258,16 +6295,32 @@ const STYLE = `
   }
   @keyframes moon-shine { to { transform: translateX(100%); } }
   @media (prefers-reduced-motion: reduce) { .fill::after, .body { animation: none; } }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; cursor: pointer;
-    border-radius: var(--ha-border-radius-pill, 9999px); --mdc-icon-size: 16px;
-    font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
-    color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  /* Hinweise: Füllstand-Ringe im Kopf, Warnung orange mit Punkt */
+  .hints { display: flex; align-items: center; gap: 4px; }
+  .hint {
+    position: relative; width: 36px; height: 36px; flex: none; border: none; margin: 0; padding: 0; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%; background: none;
+    color: var(--secondary-text-color); --mdc-icon-size: 16px; -webkit-tap-highlight-color: transparent;
+    transition: background .2s;
   }
-  .chip ha-icon { display: flex; color: var(--secondary-text-color); }
-  .chip.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); }
-  .chip.warn ha-icon { color: var(--warning-color, #ffa600); }
+  .hint svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .hint circle { fill: none; stroke-width: 3; }
+  .hint .bg { stroke: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .hint .fg { stroke: var(--moon-color); stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+  .hint ha-icon { display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; line-height: 0; }
+  .hint.warn { color: var(--warning-color, #ffa600); }
+  .hint.warn .fg { stroke: var(--warning-color, #ffa600); }
+  .hint.warn::after {
+    content: ""; position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--warning-color, #ffa600); box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
+  }
+  ha-card.inactive .hint:not(.warn) .fg { stroke: var(--secondary-text-color); opacity: .6; }
+  @media (hover: hover) { .hint:hover { background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); } }
+  .hint:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+  /* Schmale Karte: kleinere Ringe, damit der Titel Platz behält */
+  ha-card.compact .hint { width: 30px; height: 30px; --mdc-icon-size: 14px; }
+  ha-card.compact .hint ha-icon { width: 14px; height: 14px; }
+  ha-card.compact .hints { gap: 2px; }
   /* Details (Programm, Energie, Wasser) als Kacheln nebeneinander – Stil und Raster aus TILE_STYLE.
      Ist die Karte höher als der Inhalt, verteilt sich der Platz über und unter den Kacheln */
   .details { margin-top: 14px; flex: 1 0 auto; }
@@ -6282,13 +6335,19 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       entities: {
         title: "Hinweise",
         subTitle: "Hinweis bearbeiten",
-        addLabel: "Hinweis hinzufügen (z.B. Salz nachfüllen)",
+        addLabel: "Hinweis hinzufügen (z.B. Salz, Klarspüler)",
         newItem: (entity) => ({ entity }),
-        labels: { entity: "Entität", name: "Name (leer = Name der Entität)", icon: "Icon (leer = Icon der Entität)" },
+        labels: {
+          entity: "Entität",
+          name: "Name (leer = Name der Entität)",
+          icon: "Icon (leer = Icon der Entität)",
+          warn_below: "Warnung ab (%, Standard 20)",
+        },
         itemSchema: () => [
           { name: "entity", required: true, selector: { entity: {} } },
           { name: "name", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
+          { name: "warn_below", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
         ],
       },
     };
