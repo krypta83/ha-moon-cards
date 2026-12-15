@@ -252,6 +252,24 @@ class HaMoonWasteCard extends MoonCardBase {
     return s;
   }
 
+  /** Datum als HTML: Wochentag separat, damit schmale Kacheln ihn weglassen können */
+  _dateHtml(ev) {
+    const wd = ev.at.toLocaleDateString(this._locale, { weekday: "short" });
+    const full = this._date(ev);
+    const i = full.indexOf(" ");
+    // „Mi. 16.12.“ → Wochentag samt Punkt separat
+    return full.startsWith(wd) && i > 0 ? `<span class="wd">${esc(full.slice(0, i + 1))}</span>${esc(full.slice(i + 1))}` : esc(full);
+  }
+
+  /** Kacheln immer nebeneinander: bis 2 pro Reihe, auf breiten Karten bis 4 */
+  _onResize() {
+    const items = this.shadowRoot.querySelector(".items");
+    if (!items) return;
+    const n = Math.max(1, this._events.length || this._count);
+    const wide = (this._width || 0) >= 420;
+    items.style.setProperty("--cols", String(Math.min(n, wide ? 4 : 2)));
+  }
+
   _render() {
     const c = this._config;
     if (!c) return;
@@ -320,8 +338,11 @@ class HaMoonWasteCard extends MoonCardBase {
         }
       });
       el.querySelector(".name").textContent = type.name || ev.title;
-      el.querySelector(".date").textContent = this._date(ev);
-      el.querySelector(".when").textContent = this._when(n);
+      const dEl = el.querySelector(".date");
+      if (this._tiles) dEl.innerHTML = this._dateHtml(ev);
+      else dEl.textContent = this._date(ev);
+      // „in “ separat: sehr schmale Karten zeigen nur „4 Tagen“
+      el.querySelector(".when").innerHTML = esc(this._when(n)).replace(/^(in )/, '<span class="in">$1</span>');
       el.title = [ev.title, ev.description].filter(Boolean).join("\n");
       if (wrap.children[idx] !== el) wrap.insertBefore(el, wrap.children[idx] || null);
     });
@@ -331,6 +352,7 @@ class HaMoonWasteCard extends MoonCardBase {
         this._rows.delete(key);
       }
     }
+    this._onResize();
   }
 }
 
@@ -363,15 +385,24 @@ const STYLE = `
     transition: background .3s, color .3s;
   }
   .row.soon .when { background: var(--c); color: #fff; }
+  /* Sehr schmale Karten (halbe Breite auf dem Handy): kleinere Pille, Name hat Vorrang */
+  .items { container-type: inline-size; }
+  @container (max-width: 200px) {
+    .row { gap: 8px; }
+    .row .ico { width: 32px; height: 32px; --mdc-icon-size: 18px; }
+    .row + .row::before { left: 40px; }
+    .row .when { padding: 3px 7px; font-size: 11px; }
+    .row .in { display: none; }
+  }
   @media (hover: hover) { .row:hover .ico { background: color-mix(in srgb, var(--c) 32%, transparent); } }
 
   /* ---------- Kacheln nebeneinander ---------- */
   ha-card.tiles { padding: 8px; }
   ha-card.tiles .header { margin: -8px 2px 0; }
-  ha-card.tiles .items { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+  ha-card.tiles .items { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 8px; }
   .tile {
     position: relative; overflow: hidden; min-width: 0; min-height: 88px; box-sizing: border-box;
-    border-radius: calc(var(--ha-card-border-radius, 12px) - 2px); padding: 10px;
+    border-radius: calc(var(--ha-card-border-radius, 12px) - 2px); padding: 10px 8px 8px 10px;
     display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
     background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--primary-text-color);
     transition: background .3s, color .3s;
@@ -390,6 +421,19 @@ const STYLE = `
   .tile.soon .ico { background: rgba(255,255,255,.25); }
   .tile.soon .date, .tile.soon .name { color: rgba(255,255,255,.88); }
   .tile.soon .bg { color: #fff; opacity: .16; }
+  /* Schmale Kacheln (z.B. halbe Breite auf dem Handy): kleiner, Datum ohne Wochentag */
+  .tile { container-type: inline-size; }
+  @container (max-width: 72px) {
+    .tile .date, .tile .in { display: none; }
+  }
+  @container (max-width: 110px) {
+    .tile .ico { width: 24px; height: 24px; --mdc-icon-size: 15px; }
+    .tile .wd { display: none; }
+    .tile .date { font-size: 10px; }
+    .tile .when { font-size: 13px; }
+    .tile .name { font-size: 11px; }
+    .tile .bg { --mdc-icon-size: 48px; }
+  }
 
   .empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
     color: var(--secondary-text-color); font-size: 13px; padding: 8px 0; grid-column: 1 / -1; }
