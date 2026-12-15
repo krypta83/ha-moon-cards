@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Camera Card – Test</title>
+<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --primary-color:#03a9f4; }
+  .wrap { display:flex; gap:24px; flex-wrap: wrap; align-items:flex-start; }
+  .col { width: 420px; }
+  .col.narrow { width: 300px; }
+  .grid { display:grid; grid-template-columns: repeat(12, minmax(0,1fr)); grid-auto-rows: 56px; gap: 8px; width: 420px; }
+  .grid > * { grid-column: span 12; grid-row: span 8; }
+  h3 { font-size: 13px; color:#7a7168; font-weight: 500; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box",transition:"all .3s ease-out"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes(){ return ["icon"]; }
+    attributeChangedCallback(){ const i=this.getAttribute("icon"); this.innerHTML=`<iconify-icon icon="${i}" width="${getComputedStyle(this).getPropertyValue("--mdc-icon-size")||24}"></iconify-icon>`; }
+  });
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="col"><h3>Standard (REST-Schnittstelle)</h3><div id="a"></div></div>
+  <div class="col narrow"><h3>Vorschaubilder, schmal</h3><div id="b"></div></div>
+  <div class="col"><h3>Raster 12×8 (feste Höhe)</h3><div class="grid" id="c"></div></div>
+  <div class="col"><h3>Kalender-Fallback (alte Version)</h3><div id="d"></div></div>
+</div>
+<script type="module">
+  const now = Date.now();
+  const iso = (minAgo) => new Date(now - minAgo * 60000).toISOString();
+  const events = [
+    { uid: "1", title: "Person mit Hund gesehen", description: "Eine Person geht mit einem Hund am Haus vorbei.", start: iso(42), end: iso(41), key_frame: "/media/llmvision/snapshots/frame1.svg", camera_name: "camera.aussenkamera_standardauflosung", category: "", label: "" },
+    { uid: "2", title: "Fahrzeug in der Einfahrt", description: "Ein silbernes Auto parkt in der Einfahrt.", start: iso(180), end: iso(178), key_frame: "/media/local/llmvision/snapshots/frame2.svg", camera_name: "camera.aussenkamera_standardauflosung", category: "vehicle", label: "car" },
+    { uid: "3", title: "Paket zugestellt", description: "Ein Kurier legt ein Paket vor die Tür und geht wieder.", start: iso(60 * 26), end: iso(60 * 26 - 2), key_frame: "/media/llmvision/snapshots/frame3.svg", camera_name: "camera.aussenkamera_standardauflosung", category: "delivery", label: "" },
+    { uid: "4", title: "Keine Aktivität", description: "No activity observed.", start: iso(60 * 30), end: iso(60 * 30), key_frame: "", camera_name: "camera.aussenkamera_standardauflosung" },
+    { uid: "5", title: "Katze im Garten", description: "Eine Katze läuft über den Rasen.", start: iso(60 * 50), end: iso(60 * 50 - 1), key_frame: "/media/llmvision/snapshots/frame1.svg", camera_name: "camera.garten" },
+  ];
+  window.apiCalls = [];
+  const mk = (rest) => ({
+    locale: { language: "de-CH" }, language: "de",
+    states: {
+      "camera.aussenkamera": { entity_id: "camera.aussenkamera", state: "idle", attributes: { friendly_name: "Einfahrt", entity_picture: "img/cam.svg?token=abc", access_token: "abc" } },
+      "calendar.llm_vision_timeline": { entity_id: "calendar.llm_vision_timeline", state: "off", attributes: { title: events[0].title, description: events[0].description, starts: events[0].start, ends: events[0].end, key_frame: events[0].key_frame, camera_name: events[0].camera_name } },
+    },
+    entities: {}, devices: {}, areas: {},
+    async callApi(m, path) {
+      window.apiCalls.push(path);
+      if (path.startsWith("llmvision/")) {
+        if (!rest) throw { status_code: 404 };
+        const p = new URLSearchParams(path.split("?")[1]);
+        const cams = p.get("cameras")?.split(",");
+        return { events: events.filter((e) => !cams || cams.includes(e.camera_name)).slice(0, Number(p.get("limit"))) };
+      }
+      if (path.startsWith("calendars/")) return events.map((e) => ({ summary: e.title, description: e.description, start: { dateTime: e.start }, end: { dateTime: e.end }, uid: e.uid }));
+      throw new Error("404");
+    },
+    async callWS(msg) {
+      window.wsCalls = (window.wsCalls || 0) + 1;
+      if (msg.type === "media_source/resolve_media") return { url: "img/" + msg.media_content_id.split("/").pop() + "?authSig=x" };
+      return {};
+    },
+  });
+  await customElements.whenDefined("ha-moon-camera-card");
+  const add = (id, cfg, rest = true, grid = false) => {
+    const el = document.createElement("ha-moon-camera-card");
+    el.setConfig(cfg);
+    if (grid) el.layout = "grid";
+    el.hass = mk(rest);
+    document.getElementById(id).append(el);
+    window.cards = [...(window.cards || []), el];
+  };
+  add("a", { entity: "camera.aussenkamera", subtitle: "Vor dem Haus · 1080p", cameras: ["camera.aussenkamera_standardauflosung"] });
+  add("b", { entity: "camera.aussenkamera", show_thumbnails: true, max_events: 4, color: "blue" });
+  add("c", { entity: "camera.aussenkamera", max_events: 10, grid_options: { columns: 12, rows: 8 } }, true, true);
+  add("d", { entity: "camera.aussenkamera", title: "Fallback" }, false);
+</script>
+</body>
+</html>

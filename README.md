@@ -475,6 +475,48 @@ tiles:
 | `tiles[].bars`       | –        | Mini-Balken: `24h`, `7d`, `30d` oder `12m`                            |
 | `tiles[].bars_stat`  | `auto`   | Wert je Balken: `auto` (Summen-Sensoren: Änderung, sonst Durchschnitt), `change`, `mean`, `max`, `min` |
 
+## HA Moon Camera Card
+
+`type: custom:ha-moon-camera-card`
+
+Kamerabild oben, Ereignis-**Timeline von [LLM Vision](https://github.com/valentinfrlch/ha-llmvision)** unten.
+Im Bild: „LIVE“ mit pulsierendem Punkt, Uhrzeit, Knöpfe für Live und Vollbild. Ein Tipp auf ein Ereignis zeigt
+dessen Schlüsselbild mit Titel und Beschreibung im Bildbereich; „Live“ oder ein Tipp ins Bild führt zurück.
+Neue Ereignisse erscheinen automatisch (die Karte lädt neu, sobald sich `calendar.llm_vision_timeline` ändert).
+
+Die Ereignisse kommen aus der Schnittstelle von LLM Vision (`/api/llmvision/timeline/events`, mit Schlüsselbild,
+Kamera und Kategorie). Ältere Versionen ohne diese Schnittstelle liest die Karte aus dem Kalender – dort hat
+nur das jüngste Ereignis ein Schlüsselbild. Die Icons ergeben sich aus der Kategorie bzw. aus Stichworten im
+Titel (Person, Fahrzeug, Paket, Hund, Katze, Tier …).
+
+```yaml
+type: custom:ha-moon-camera-card
+entity: camera.aussenkamera
+subtitle: Vor dem Haus · 1080p
+camera_view: auto            # live = Videostream (z.B. über go2rtc)
+cameras:                     # optional: nur Ereignisse dieser Kameras
+  - camera.aussenkamera_standardauflosung
+max_events: 5
+```
+
+| Option               | Standard | Beschreibung                                                          |
+| -------------------- | -------- | --------------------------------------------------------------------- |
+| `entity`             | –        | Kamera-Entität (Bild, Detailansicht über ⋯ bzw. Tipp ins Bild)        |
+| `title`, `subtitle`  | –        | Kopf (leer = Name der Kamera bzw. Zeit des letzten Ereignisses)       |
+| `camera_view`        | `auto`   | `auto` = Standbild, `live` = Videostream                              |
+| `refresh_interval`   | `10`     | Standbild alle n Sekunden neu laden                                   |
+| `show_clock`, `show_controls` | `true` | Uhrzeit bzw. Knöpfe im Bild                                    |
+| `show_timeline`      | `true`   | Timeline anzeigen                                                     |
+| `timeline_entity`    | `calendar.llm_vision_timeline` | Kalender von LLM Vision                         |
+| `cameras`            | –        | Nur Ereignisse dieser Kameras (wie LLM Vision sie speichert)          |
+| `max_events`, `days` | `5`, `7` | Anzahl Ereignisse und Zeitraum in Tagen                               |
+| `show_thumbnails`    | `false`  | Vorschaubilder statt Icons in der Liste                               |
+| `hide_no_activity`   | `true`   | Ereignisse „Keine Aktivität“ ausblenden                               |
+| `icon`, `color`      | –, `deep-orange` | Icon und Farbe (Kopf, gewähltes Ereignis)                     |
+| `animate`            | `true`   | Animationen (Einblenden, Live-Punkt)                                  |
+
+Mit fester Zeilenzahl im Raster scrollt die Timeline innerhalb der Karte.
+
 ## HA Moon Popup Card
 
 `type: custom:ha-moon-popup-card`
