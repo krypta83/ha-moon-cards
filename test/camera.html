@@ -48,6 +48,8 @@
     locale: { language: "de-CH" }, language: "de",
     states: {
       "camera.aussenkamera": { entity_id: "camera.aussenkamera", state: "idle", attributes: { friendly_name: "Einfahrt", entity_picture: "img/cam.svg?token=abc", access_token: "abc" } },
+      "light.scheinwerfer": { entity_id: "light.scheinwerfer", state: "on", attributes: { friendly_name: "Scheinwerfer" } },
+      "switch.sirene": { entity_id: "switch.sirene", state: "off", attributes: { friendly_name: "Sirene" } },
       "calendar.llm_vision_timeline": { entity_id: "calendar.llm_vision_timeline", state: "off", attributes: { title: events[0].title, description: events[0].description, starts: events[0].start, ends: events[0].end, key_frame: events[0].key_frame, camera_name: events[0].camera_name } },
     },
     entities: {}, devices: {}, areas: {},
@@ -77,7 +79,10 @@
     document.getElementById(id).append(el);
     window.cards = [...(window.cards || []), el];
   };
-  add("a", { entity: "camera.aussenkamera", subtitle: "Vor dem Haus · 1080p", cameras: ["camera.aussenkamera_standardauflosung"] });
+  add("a", { entity: "camera.aussenkamera", subtitle: "Vor dem Haus · 1080p", cameras: ["camera.aussenkamera_standardauflosung"],
+    buttons: [{ entity: "light.scheinwerfer", icon: "mdi:car-light-high", name: "Scheinwerfer" }, { entity: "switch.sirene", icon: "mdi:alarm-light", color: "red" }] });
+  window.actions = [];
+  document.addEventListener("hass-action", (e) => window.actions.push(JSON.stringify(e.detail)));
   add("b", { entity: "camera.aussenkamera", show_thumbnails: true, max_events: 4, color: "blue" });
   add("c", { entity: "camera.aussenkamera", max_events: 10, grid_options: { columns: 12, rows: 8 } }, true, true);
   add("d", { entity: "camera.aussenkamera", title: "Fallback" }, false);

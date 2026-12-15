@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.35.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.36.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.35.1";
+const VERSION = "1.36.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -9433,6 +9433,7 @@ const DEFAULTS = {
   show_thumbnails: false,
   show_clock: true,
   show_controls: true,
+  show_zoom: true,
   hide_no_activity: true,
   animate: true,
 };
@@ -9450,6 +9451,8 @@ const STRINGS = {
     last: "Letztes Ereignis",
     back_live: "Zurück zum Livebild",
     fullscreen: "Vollbild",
+    zoom_in: "Vergrössern",
+    zoom_out: "Verkleinern",
     more_info: "Details",
     events: "Ereignisse",
   },
@@ -9465,6 +9468,8 @@ const STRINGS = {
     last: "Last event",
     back_live: "Back to live view",
     fullscreen: "Fullscreen",
+    zoom_in: "Zoom in",
+    zoom_out: "Zoom out",
     more_info: "Details",
     events: "Events",
   },
@@ -9503,6 +9508,20 @@ function eventIcon(ev) {
 }
 
 const MDI_MORE = "mdi:dots-horizontal";
+const ZOOM_MAX = 4;
+const ACTIVE_STATES = new Set(["on", "open", "opening", "unlocked", "playing", "active", "home", "heat", "cool", "heat_cool"]);
+
+/** Eigene Knöpfe im Bild: Liste aus der Konfiguration (Text = nur Entität) */
+const buttonsOf = (c) => (Array.isArray(c?.buttons) ? c.buttons : []).map((b) => (typeof b === "string" ? { entity: b } : b || {}));
+
+/** Standardaktion je Domäne: Taster drücken, Skript/Szene starten, sonst umschalten */
+function defaultTap(entity) {
+  const d = String(entity || "").split(".")[0];
+  if (!entity) return { action: "none" };
+  if (d === "button" || d === "input_button") return { action: "perform-action", perform_action: `${d}.press`, target: { entity_id: entity } };
+  if (d === "script" || d === "scene") return { action: "perform-action", perform_action: `${d}.turn_on`, target: { entity_id: entity } };
+  return { action: "toggle" };
+}
 
 /** Startzeit eines Kalender-Ereignisses (Zeichenkette oder { dateTime | date }) */
 const evTime = (t) => (typeof t === "string" ? t : t?.dateTime || t?.date || "");
@@ -9578,6 +9597,7 @@ class HaMoonCameraCard extends MoonCardBase {
     }
     if (Date.now() - this._loadedAt > RELOAD_MS) this._load();
     if (old.states[c.entity] !== hass.states[c.entity]) this._render();
+    else if (buttonsOf(c).some((b) => b.entity && old.states[b.entity] !== hass.states[b.entity])) this._renderButtons();
     else if (this._stream) this._stream.hass = hass;
   }
 
@@ -9824,13 +9844,20 @@ class HaMoonCameraCard extends MoonCardBase {
         STYLE,
         `${HEADER_HTML}
         <div class="media">
-          <div class="view"></div>
-          <img class="frame" alt="" hidden>
+          <div class="stage">
+            <div class="view"></div>
+            <img class="frame" alt="" hidden>
+          </div>
           <div class="placeholder" hidden></div>
           <div class="shade"></div>
-          <div class="chip state"><span class="dot"></span><span class="state-txt"></span></div>
+          <div class="chip state"><span class="dot"></span><span class="state-txt"></span><span class="zl" hidden></span></div>
           <div class="chip clock"></div>
           <div class="caption" hidden><div class="c-title"></div><div class="c-desc"></div></div>
+          <div class="cbtns" hidden></div>
+          <div class="zoom">
+            <button class="zbtn z-in" type="button"><ha-icon icon="mdi:plus"></ha-icon></button>
+            <button class="zbtn z-out" type="button"><ha-icon icon="mdi:minus"></ha-icon></button>
+          </div>
           <div class="ctrls">
             <button class="btn live-btn" type="button"><ha-icon icon="mdi:record-circle-outline"></ha-icon></button>
             <button class="btn fs-btn" type="button"><ha-icon icon="mdi:arrow-expand"></ha-icon></button>
@@ -9847,6 +9874,8 @@ class HaMoonCameraCard extends MoonCardBase {
     card.classList.toggle("still", c.animate === false);
     root.querySelector(".live-btn").title = t.back_live;
     root.querySelector(".fs-btn").title = t.fullscreen;
+    root.querySelector(".z-in").title = t.zoom_in;
+    root.querySelector(".z-out").title = t.zoom_out;
     this._renderHeaderEnd();
 
     // Kamerabild
@@ -9864,6 +9893,10 @@ class HaMoonCameraCard extends MoonCardBase {
     }
     root.querySelector(".ctrls").hidden = c.show_controls === false;
     root.querySelector(".clock").hidden = c.show_clock === false;
+    root.querySelector(".zoom").hidden = c.show_zoom === false;
+    if (c.show_zoom === false && this._zoom > 1) this._setZoom(1);
+    this._renderButtons();
+    this._applyZoom();
     this._renderSelection();
     this._renderList();
     this._updateClock();
@@ -9916,13 +9949,166 @@ class HaMoonCameraCard extends MoonCardBase {
       if (document.fullscreenElement) document.exitFullscreen?.();
       else (m.requestFullscreen || m.webkitRequestFullscreen)?.call(m);
     });
+    const media = root.querySelector(".media");
+    const zoomBtn = (sel, d) =>
+      root.querySelector(sel).addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this._setZoom((this._zoom || 1) + d);
+      });
+    zoomBtn(".z-in", 0.5);
+    zoomBtn(".z-out", -0.5);
+    // Trackpad-Pinch (Strg + Mausrad) zoomt, normales Scrollen bleibt der Seite
+    media.addEventListener(
+      "wheel",
+      (ev) => {
+        if (!ev.ctrlKey || this._config.show_zoom === false) return;
+        ev.preventDefault();
+        this._setZoom((this._zoom || 1) - Math.sign(ev.deltaY) * 0.5);
+      },
+      { passive: false }
+    );
+    // Gezoomt: Bild mit Maus/Finger verschieben
+    let drag = null;
+    media.addEventListener("pointerdown", (ev) => {
+      if ((this._zoom || 1) <= 1 || ev.button !== 0) return;
+      if (ev.composedPath().some((n) => n.tagName === "BUTTON")) return;
+      drag = { x: ev.clientX, y: ev.clientY, px: this._pan.x, py: this._pan.y, id: ev.pointerId };
+      this._panMoved = false;
+    });
+    media.addEventListener("pointermove", (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (!this._panMoved && Math.hypot(dx, dy) < 4) return;
+      if (!this._panMoved) {
+        this._panMoved = true;
+        media.setPointerCapture?.(ev.pointerId);
+        media.classList.add("panning");
+      }
+      const z = this._zoom;
+      this._pan = { x: drag.px + dx / z, y: drag.py + dy / z };
+      this._applyZoom();
+    });
+    const endDrag = () => {
+      drag = null;
+      media.classList.remove("panning");
+    };
+    media.addEventListener("pointerup", endDrag);
+    media.addEventListener("pointercancel", endDrag);
     // Bild antippen: im Ereignis zurück zu Live, sonst Details der Kamera
-    root.querySelector(".media").addEventListener("click", (ev) => {
+    media.addEventListener("click", (ev) => {
       ev.stopPropagation();
+      if (this._panMoved) return void (this._panMoved = false);
       if (this._selected) this._select(null);
       else this._moreInfo();
     });
     root.querySelector(".frame").addEventListener("load", (ev) => ev.target.classList.add("ready"));
+  }
+
+  /* ---------- Digitaler Zoom ---------- */
+
+  _setZoom(z) {
+    this._zoom = Math.max(1, Math.min(ZOOM_MAX, Math.round(z * 2) / 2));
+    if (this._zoom === 1) this._pan = { x: 0, y: 0 };
+    this._applyZoom();
+  }
+
+  _applyZoom() {
+    const root = this.shadowRoot;
+    const stage = root.querySelector(".stage");
+    const media = root.querySelector(".media");
+    if (!stage) return;
+    const z = this._zoom || 1;
+    const p = this._pan || (this._pan = { x: 0, y: 0 });
+    // Verschieben nur so weit, dass kein Rand sichtbar wird
+    const mx = (media.clientWidth * (z - 1)) / (2 * z);
+    const my = (media.clientHeight * (z - 1)) / (2 * z);
+    p.x = Math.max(-mx, Math.min(mx, p.x));
+    p.y = Math.max(-my, Math.min(my, p.y));
+    stage.style.transform = z > 1 ? `scale(${z}) translate(${p.x}px, ${p.y}px)` : "";
+    media.classList.toggle("zoomed", z > 1);
+    const zl = root.querySelector(".zl");
+    zl.hidden = z <= 1;
+    zl.textContent = `${z.toLocaleString(this._locale)}×`;
+    root.querySelector(".z-in").disabled = z >= ZOOM_MAX;
+    root.querySelector(".z-out").disabled = z <= 1;
+  }
+
+  /* ---------- Eigene Knöpfe (z.B. Scheinwerfer) ---------- */
+
+  _renderButtons() {
+    const wrap = this.shadowRoot.querySelector(".cbtns");
+    if (!wrap) return;
+    const list = buttonsOf(this._config);
+    const sig = JSON.stringify(list);
+    if (wrap._sig !== sig) {
+      wrap._sig = sig;
+      wrap.replaceChildren(...list.map((_, i) => this._makeButton(i)));
+    }
+    wrap.hidden = !list.length;
+    list.forEach((b, i) => {
+      const el = wrap.children[i];
+      const st = b.entity ? this._hass?.states[b.entity] : undefined;
+      el.classList.toggle("on", !!st && ACTIVE_STATES.has(st.state));
+      el.classList.toggle("off", !!st && st.state === "unavailable");
+      el.style.setProperty("--b", cssColor(b.color || "amber"));
+      const label = b.name || st?.attributes?.friendly_name || b.entity || "";
+      el.title = label;
+      el.setAttribute("aria-label", label);
+      const key = `${b.icon || ""}|${st ? "s" : ""}`;
+      if (el.dataset.icon !== key) {
+        el.dataset.icon = key;
+        if (!b.icon && st && customElements.get("ha-state-icon")) el.replaceChildren(document.createElement("ha-state-icon"));
+        else {
+          const hi = document.createElement("ha-icon");
+          const icon = b.icon || st?.attributes?.icon || "mdi:gesture-tap-button";
+          hi.icon = icon;
+          hi.setAttribute("icon", icon);
+          el.replaceChildren(hi);
+        }
+      }
+      const si = el.querySelector("ha-state-icon");
+      if (si) {
+        si.hass = this._hass;
+        si.stateObj = st;
+      }
+    });
+  }
+
+  _makeButton(i) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "btn cbtn";
+    let timer = null, held = false;
+    const fire = (action) => {
+      const b = buttonsOf(this._config)[i];
+      if (!b) return;
+      const config = {
+        entity: b.entity,
+        tap_action: b.tap_action ?? defaultTap(b.entity),
+        hold_action: b.hold_action ?? { action: b.entity ? "more-info" : "none" },
+      };
+      this.dispatchEvent(new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { config, action } }));
+    };
+    el.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+      held = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        held = true;
+        fire("hold");
+      }, HOLD_MS);
+    });
+    const cancel = () => clearTimeout(timer);
+    el.addEventListener("pointerup", cancel);
+    el.addEventListener("pointerleave", cancel);
+    el.addEventListener("pointercancel", cancel);
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      clearTimeout(timer);
+      if (held) return void (held = false);
+      fire("tap");
+    });
+    return el;
   }
 
   _select(id) {
@@ -10095,6 +10281,10 @@ const STYLE = `
     background: #1d1b19; color: #fff; isolation: isolate;
   }
   .view, .frame, .placeholder { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage { position: absolute; inset: 0; transform-origin: 50% 50%; transition: transform .25s cubic-bezier(.2,.8,.2,1); will-change: transform; }
+  .media.zoomed { cursor: grab; touch-action: none; }
+  .media.panning { cursor: grabbing; }
+  .media.panning .stage { transition: none; }
   .view img, .frame { object-fit: cover; display: block; width: 100%; height: 100%; }
   .view ha-camera-stream { display: block; width: 100%; height: 100%; --video-max-height: 100%; }
   .view { opacity: 0; transition: opacity .5s ease; }
@@ -10124,8 +10314,11 @@ const STYLE = `
     font-variant-numeric: tabular-nums; color: #fff;
   }
   .chip[hidden] { display: none; }
-  .state { left: 10px; }
-  .clock { right: 10px; }
+  .state { right: 10px; }
+  .clock { left: 10px; }
+  .zl { opacity: .85; }
+  .zl::before { content: "·"; margin-right: 6px; }
+  .zl[hidden] { display: none; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #f44336; flex: none; }
   ha-card:not(.still) .media:not(.event) .dot { animation: moon-live 1.6s ease-in-out infinite; }
   .media.event .dot { background: var(--moon-color); }
@@ -10156,6 +10349,32 @@ const STYLE = `
   /* Live-Knopf: im Livebild ruhig, bei einem Ereignis farbig als „Zurück zu Live“ */
   .media:not(.event) .live-btn { color: #f44336; }
   .media.event .live-btn { background: var(--moon-color); color: #fff; }
+  /* Eigene Knöpfe unten links (z.B. Scheinwerfer): eingeschaltet in ihrer Farbe */
+  .cbtns { position: absolute; left: 10px; bottom: 10px; z-index: 3; display: flex; gap: 8px; }
+  .cbtns[hidden], .media.event .cbtns { display: none; }
+  .cbtn ha-state-icon { display: flex; }
+  .cbtn.on { background: var(--b); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--b) 35%, transparent), 0 1px 4px rgba(0,0,0,.25); }
+  .cbtn.off { opacity: .5; }
+  /* Zoom rechts, senkrecht über den Knöpfen */
+  .zoom {
+    position: absolute; right: 12px; bottom: 58px; z-index: 3; display: flex; flex-direction: column;
+    border-radius: 18px; overflow: hidden; background: rgba(255,255,255,.88); box-shadow: 0 1px 4px rgba(0,0,0,.25);
+  }
+  .zoom[hidden] { display: none; }
+  .zbtn {
+    width: 36px; height: 34px; border: none; padding: 0; background: none; cursor: pointer; color: #1d1b19;
+    display: flex; align-items: center; justify-content: center; --mdc-icon-size: 18px; transition: background .2s, opacity .2s;
+  }
+  .zbtn + .zbtn { border-top: 1px solid rgba(0,0,0,.1); }
+  .zbtn:hover:not(:disabled) { background: rgba(0,0,0,.06); }
+  .zbtn:disabled { opacity: .35; cursor: default; }
+  .zbtn ha-icon { display: flex; }
+  /* Schmale Karten: kleinerer Zoom, damit er nicht an das Live-Label stösst */
+  .media { container-type: inline-size; }
+  @container (max-width: 340px) {
+    .zoom { bottom: 54px; right: 14px; border-radius: 16px; }
+    .zbtn { width: 32px; height: 28px; --mdc-icon-size: 16px; }
+  }
   .media:fullscreen { border-radius: 0; aspect-ratio: auto; }
   .media:fullscreen .view img, .media:fullscreen .frame { object-fit: contain; }
 
@@ -10216,6 +10435,40 @@ const STYLE = `
 /* ---------------- Editor ---------------- */
 
 class HaMoonCameraCardEditor extends MoonEditorBase {
+  get _lists() {
+    return {
+      buttons: {
+        title: "Eigene Knöpfe im Bild",
+        subTitle: "Knopf bearbeiten",
+        addLabel: "Knopf hinzufügen (z.B. Scheinwerfer)",
+        newItem: (entity) => ({ entity }),
+        swatch: (item) => cssColor(item.color || "amber"),
+        labels: {
+          entity: "Entität",
+          name: "Name (leer = Name der Entität)",
+          icon: "Icon (leer = Icon der Entität)",
+          color: "Farbe, wenn eingeschaltet",
+          tap_action: "Verhalten bei Antippen (leer = umschalten bzw. drücken)",
+          hold_action: "Verhalten bei Gedrückthalten (leer = Details)",
+        },
+        itemSchema: () => [
+          { name: "entity", required: true, selector: { entity: {} } },
+          { name: "name", selector: { text: {} } },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "icon", selector: { icon: {} } },
+              { name: "color", selector: { ui_color: { default_color: "amber" } } },
+            ],
+          },
+          { name: "tap_action", selector: { ui_action: { default_action: "toggle" } } },
+          { name: "hold_action", selector: { ui_action: { default_action: "more-info" } } },
+        ],
+      },
+    };
+  }
+
   get _defaults() {
     const { icon, color, ...rest } = DEFAULTS;
     return rest;
@@ -10231,6 +10484,7 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
       refresh_interval: "Standbild aktualisieren alle",
       show_clock: "Uhrzeit im Bild",
       show_controls: "Knöpfe im Bild (Live, Vollbild)",
+      show_zoom: "Zoom-Knöpfe (+ / −)",
       show_timeline: "Timeline anzeigen",
       timeline_entity: "LLM Vision Timeline",
       cameras: "Nur Ereignisse dieser Kameras",
@@ -10287,10 +10541,12 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
             schema: [
               { name: "show_clock", selector: { boolean: {} } },
               { name: "show_controls", selector: { boolean: {} } },
+              { name: "show_zoom", selector: { boolean: {} } },
             ],
           },
         ],
       },
+      { type: "moon_list", name: "buttons" },
       {
         type: "expandable",
         name: "",
@@ -10339,6 +10595,7 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
 
   _commit(config) {
     if (Array.isArray(config.cameras) && !config.cameras.length) delete config.cameras;
+    if (Array.isArray(config.buttons) && !config.buttons.length) delete config.buttons;
     super._commit(config);
   }
 }

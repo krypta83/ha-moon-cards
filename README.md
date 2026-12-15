@@ -480,7 +480,9 @@ tiles:
 `type: custom:ha-moon-camera-card`
 
 Kamerabild oben, Ereignis-**Timeline von [LLM Vision](https://github.com/valentinfrlch/ha-llmvision)** unten.
-Im Bild: „LIVE“ mit pulsierendem Punkt, Uhrzeit, Knöpfe für Live und Vollbild. Ein Tipp auf ein Ereignis zeigt
+Im Bild: Uhrzeit links, „LIVE“ mit pulsierendem Punkt rechts, Knöpfe für Live und Vollbild, **Zoom + / −**
+(gezoomt lässt sich das Bild mit Maus oder Finger verschieben; auch Trackpad-Pinch) und **eigene Knöpfe**
+unten links – z.B. für den Scheinwerfer, eingeschaltet in ihrer Farbe. Ein Tipp auf ein Ereignis zeigt
 dessen Schlüsselbild mit Titel und Beschreibung im Bildbereich; „Live“ oder ein Tipp ins Bild führt zurück.
 Neue Ereignisse erscheinen automatisch (die Karte lädt neu, sobald sich `calendar.llm_vision_timeline` ändert).
 
@@ -497,6 +499,12 @@ camera_view: auto            # live = Videostream (z.B. über go2rtc)
 cameras:                     # optional: nur Ereignisse dieser Kameras
   - camera.aussenkamera_standardauflosung
 max_events: 5
+buttons:                     # eigene Knöpfe unten links
+  - entity: light.scheinwerfer
+    icon: mdi:car-light-high
+  - entity: switch.sirene
+    icon: mdi:alarm-light
+    color: red
 ```
 
 | Option               | Standard | Beschreibung                                                          |
@@ -505,7 +513,8 @@ max_events: 5
 | `title`, `subtitle`  | –        | Kopf (leer = Name der Kamera bzw. Zeit des letzten Ereignisses)       |
 | `camera_view`        | `auto`   | `auto` = Standbild, `live` = Videostream                              |
 | `refresh_interval`   | `10`     | Standbild alle n Sekunden neu laden                                   |
-| `show_clock`, `show_controls` | `true` | Uhrzeit bzw. Knöpfe im Bild                                    |
+| `show_clock`, `show_controls`, `show_zoom` | `true` | Uhrzeit, Knöpfe (Live, Vollbild) bzw. Zoom im Bild |
+| `buttons`            | –        | Eigene Knöpfe: `entity`, `name`, `icon`, `color` (wenn eingeschaltet), `tap_action` (Standard: umschalten, Taster drücken, Skript starten), `hold_action` (Standard: Details) |
 | `show_timeline`      | `true`   | Timeline anzeigen                                                     |
 | `timeline_entity`    | `calendar.llm_vision_timeline` | Kalender von LLM Vision                         |
 | `cameras`            | –        | Nur Ereignisse dieser Kameras (wie LLM Vision sie speichert)          |
