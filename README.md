@@ -520,6 +520,8 @@ buttons:                     # eigene Knöpfe unten links
 | `entity`             | –        | Kamera-Entität (Bild, Detailansicht über ⋯ bzw. Tipp ins Bild)        |
 | `title`, `subtitle`  | –        | Kopf (leer = Name der Kamera bzw. Zeit des letzten Ereignisses)       |
 | `camera_view`        | `auto`   | `auto` = Standbild, `live` = Videostream                              |
+| `aspect_ratio`       | `16:9`   | Bildformat: `16:9`, `4:3`, `3:2`, `1:1`, `21:9`, `9:16`, eigene Werte wie `16:10` oder `56%` (Höhe in % der Breite), `auto` = wie die Kamera |
+| `fit_mode`           | `cover`  | `cover` = Bild füllt den Rahmen (wird beschnitten), `contain` = ganzes Bild sichtbar |
 | `refresh_interval`   | `10`     | Standbild alle n Sekunden neu laden                                   |
 | `show_clock`, `show_controls`, `show_zoom` | `true` | Uhrzeit, Knöpfe (Live, Vollbild) bzw. Zoom im Bild |
 | `buttons`            | –        | Eigene Knöpfe: `entity`, `name`, `icon`, `color` (wenn eingeschaltet), `tap_action` (Standard: umschalten, Taster drücken, Skript starten), `hold_action` (Standard: Details) |

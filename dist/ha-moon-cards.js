@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.46.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.47.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.46.0";
+const VERSION = "1.47.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -9683,6 +9683,8 @@ console.info(`%c HA-MOON-STAT-TILES-CARD %c v${VERSION} `, "background:#ffc107;c
  * type: custom:ha-moon-camera-card
  * entity: camera.aussenkamera
  * camera_view: auto              # auto = Standbild alle 10 s, live = Videostream
+ * aspect_ratio: "16:9"           # Bildformat: 16:9, 4:3, 1:1 … oder auto (wie die Kamera)
+ * fit_mode: cover                # cover = ausfüllen (beschneiden), contain = ganzes Bild
  * timeline_entity: calendar.llm_vision_timeline
  * cameras: [camera.aussenkamera_standardauflosung]   # optional: nur Ereignisse dieser Kameras
  * max_events: 5
@@ -9694,6 +9696,8 @@ const DEFAULTS = {
   icon: "",
   color: "deep-orange",
   camera_view: "auto",
+  aspect_ratio: "16:9",
+  fit_mode: "cover",
   refresh_interval: 10,
   timeline_entity: "calendar.llm_vision_timeline",
   max_events: 5,
@@ -9706,6 +9710,27 @@ const DEFAULTS = {
   hide_no_activity: true,
   animate: true,
 };
+
+/** Bildformat aus „16:9“, „16/9“, „1.78“ oder „56.25%“ (Höhe in % der Breite, wie die HA-Bildkarten).
+ * Gibt eine CSS-aspect-ratio zurück, null bei ungültiger Angabe oder „auto“ */
+function parseRatio(v) {
+  // YAML 1.1 liest unquotiertes 16:9 als Sexagesimalzahl (16·60+9 = 969): zurückrechnen
+  if (typeof v === "number" && v >= 60 && Number.isInteger(v)) return `${Math.floor(v / 60)} / ${v % 60 || 1}`;
+  const s = String(v ?? "").trim().toLowerCase();
+  if (!s || s === "auto") return null;
+  let m = /^(\d+(?:[.,]\d+)?)\s*[:/x]\s*(\d+(?:[.,]\d+)?)$/.exec(s);
+  if (m) {
+    const w = parseFloat(m[1].replace(",", ".")), h = parseFloat(m[2].replace(",", "."));
+    return w > 0 && h > 0 ? `${w} / ${h}` : null;
+  }
+  m = /^(\d+(?:[.,]\d+)?)\s*%$/.exec(s);
+  if (m) {
+    const pct = parseFloat(m[1].replace(",", "."));
+    return pct > 0 ? `100 / ${pct}` : null;
+  }
+  const n = parseFloat(s.replace(",", "."));
+  return n > 0 ? `${n} / 1` : null;
+}
 
 const STRINGS = {
   de: {
@@ -10147,7 +10172,9 @@ class HaMoonCameraCard extends MoonCardBase {
     root.querySelector(".z-out").title = t.zoom_out;
     this._renderHeaderEnd();
 
-    // Kamerabild
+    // Kamerabild: Format und Füllung
+    this._applyRatio();
+    root.querySelector(".media").classList.toggle("contain", c.fit_mode === "contain");
     const st = this._cam;
     const ok = st && st.state !== "unavailable";
     const ph = root.querySelector(".placeholder");
@@ -10169,6 +10196,36 @@ class HaMoonCameraCard extends MoonCardBase {
     this._renderSelection();
     this._renderList();
     this._updateClock();
+  }
+
+  /** Bildformat setzen; „auto“ misst das Standbild der Kamera einmal (Seitenverhältnis wie die Kamera) */
+  _applyRatio() {
+    const media = this.shadowRoot.querySelector(".media");
+    const c = this._config;
+    const auto = String(c.aspect_ratio ?? "").trim().toLowerCase() === "auto";
+    let ratio = auto ? null : parseRatio(c.aspect_ratio);
+    if (auto) {
+      const key = c.entity;
+      if (this._nativeRatio?.key === key) ratio = this._nativeRatio.ratio;
+      else if (this._measuringRatio !== key && this._hass) {
+        const url = this._snapshotUrl(false);
+        if (url) {
+          this._measuringRatio = key;
+          const img = new Image();
+          img.onload = () => {
+            this._measuringRatio = null;
+            if (img.naturalWidth && img.naturalHeight) {
+              this._nativeRatio = { key, ratio: `${img.naturalWidth} / ${img.naturalHeight}` };
+              if (this._config?.entity === key) this._applyRatio();
+            }
+          };
+          img.onerror = () => (this._measuringRatio = null);
+          img.src = url;
+        }
+      }
+    }
+    const val = ratio || "16 / 9";
+    if (media.style.aspectRatio !== val) media.style.aspectRatio = val;
   }
 
   _renderHeaderEnd() {
@@ -10543,7 +10600,7 @@ const STYLE = `
   .round:hover { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); }
   .round ha-icon, .btn ha-icon { display: flex; }
 
-  /* Kamerabild 16:9, abgerundet wie die Zusammenfassung */
+  /* Kamerabild (Standard 16:9, Option aspect_ratio), abgerundet wie die Zusammenfassung */
   .media {
     position: relative; flex: none; aspect-ratio: 16 / 9; overflow: hidden; cursor: pointer;
     border-radius: calc(var(--moon-radius) - 2px);
@@ -10555,6 +10612,8 @@ const STYLE = `
   .media.panning { cursor: grabbing; }
   .media.panning .stage { transition: none; }
   .view img, .frame { object-fit: cover; display: block; width: 100%; height: 100%; }
+  /* fit_mode: contain – ganzes Bild, Rand bleibt dunkel */
+  .media.contain .view img, .media.contain .frame { object-fit: contain; }
   .view ha-camera-stream { display: block; width: 100%; height: 100%; --video-max-height: 100%; }
   .view { opacity: 0; transition: opacity .5s ease; }
   .view.ready { opacity: 1; }
@@ -10750,6 +10809,8 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
       subtitle: "Untertitel (leer = letztes Ereignis)",
       icon: "Icon",
       camera_view: "Kamerabild",
+      aspect_ratio: "Bildformat",
+      fit_mode: "Bild einpassen",
       refresh_interval: "Standbild aktualisieren alle",
       show_clock: "Uhrzeit im Bild",
       show_controls: "Knöpfe im Bild (Live, Vollbild)",
@@ -10767,6 +10828,7 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
   get _helpers() {
     return {
       camera_view: "Live braucht einen Stream (z.B. go2rtc); sonst wird das Standbild gezeigt.",
+      aspect_ratio: "Auch eigene Werte wie 16:10 oder 56% (Höhe in % der Breite). Automatisch = wie die Kamera.",
       cameras: "Leer = alle Kameras. Kamera-Entitäten, wie sie LLM Vision speichert.",
     };
   }
@@ -10800,6 +10862,42 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
                 ],
               },
             },
+          },
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              {
+                name: "aspect_ratio",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    custom_value: true,
+                    options: [
+                      { value: "16:9", label: "16:9 (Breitbild)" },
+                      { value: "4:3", label: "4:3" },
+                      { value: "3:2", label: "3:2" },
+                      { value: "1:1", label: "1:1 (Quadrat)" },
+                      { value: "21:9", label: "21:9 (Kino)" },
+                      { value: "9:16", label: "9:16 (Hochformat)" },
+                      { value: "auto", label: "Automatisch (wie die Kamera)" },
+                    ],
+                  },
+                },
+              },
+              {
+                name: "fit_mode",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "cover", label: "Ausfüllen (beschneiden)" },
+                      { value: "contain", label: "Ganzes Bild" },
+                    ],
+                  },
+                },
+              },
+            ],
           },
           ...(config.camera_view === "live"
             ? []
