@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.45.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.45.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.45.0";
+const VERSION = "1.45.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -11980,17 +11980,23 @@ class HaMoonWasteCard extends MoonCardBase {
     return s;
   }
 
+  /** Nur Wochentag und Datum, ohne Uhrzeit (für die schmale Zeile unter dem Ring) */
+  _dayDate(ev) {
+    return ev.at.toLocaleDateString(this._locale, { weekday: "short", day: "numeric", month: "numeric" }).replace(/\.,/, ".");
+  }
+
   /** Spalten: Kacheln fest (summary_columns) oder nach Breite; Ringe nach Breite */
   _onResize() {
     const items = this.shadowRoot.querySelector(".items");
     if (!items) return;
     const n = Math.max(1, Math.min(this._count, this._events.length || this._count));
     const w = items.clientWidth || this._width || 0;
+    // Breite noch unbekannt (Karte nicht im DOM): alle zeigen, der ResizeObserver korrigiert
     let cols;
-    if (this._rings) cols = Math.min(n, Math.max(1, Math.floor((w + 4) / (RING_MIN + 4))) || n);
+    if (this._rings) cols = w ? Math.min(n, Math.max(1, Math.floor((w + 4) / (RING_MIN + 4)))) : n;
     else {
       const fixed = Math.round(Number(this._config.summary_columns));
-      cols = fixed >= 1 && fixed <= 5 ? fixed : Math.min(n, 4, Math.max(1, Math.floor((w + 8) / (TILE_MIN + 8))) || 1);
+      cols = fixed >= 1 && fixed <= 5 ? fixed : w ? Math.min(n, 4, Math.max(1, Math.floor((w + 8) / (TILE_MIN + 8)))) : 1;
     }
     items.style.setProperty("--cols", String(cols));
     // Ringe immer in einer Reihe: was nicht Platz hat, fällt weg (wie die Tage der Wetterkarte)
@@ -12053,7 +12059,7 @@ class HaMoonWasteCard extends MoonCardBase {
         <circle class="fg" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${(p * RING_L).toFixed(2)} ${RING_L.toFixed(2)}"/>
       </svg><div class="num">${center}</div></div>
       <div class="r-name">${esc(soon ? this._when(n) : name)}</div>
-      <div class="r-date">${esc(soon ? name : this._date(ev).replace(/,.*$/, ""))}</div>
+      <div class="r-date">${esc(soon ? name : this._dayDate(ev))}</div>
     </div>`;
   }
 
@@ -12067,7 +12073,8 @@ class HaMoonWasteCard extends MoonCardBase {
       return;
     }
     if (!this._events.length) return;
-    const hl = Number(this._config.highlight_days ?? 1);
+    const hlRaw = this._config.highlight_days;
+    const hl = hlRaw === "" || hlRaw == null || !Number.isFinite(Number(hlRaw)) ? 1 : Number(hlRaw);
     const html = this._events
       .slice(0, this._count)
       .map((ev) => {
@@ -12245,6 +12252,11 @@ class HaMoonWasteCardEditor extends MoonEditorBase {
       },
       interactionsSchema(),
     ];
+  }
+
+  setConfig(config) {
+    // Frühere Darstellungen (list) zeigt die Karte als Kacheln – im Editor ebenso
+    super.setConfig(config?.layout && config.layout !== "rings" && config.layout !== "tiles" ? { ...config, layout: "tiles" } : config);
   }
 
   _commit(config) {
