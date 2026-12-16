@@ -29,12 +29,40 @@
   <ha-moon-chart-card data-cfg='{"title":"Balken 48h","span":"48h","chart":"bar","series":[{"entity":"sensor.house_consumption","color":"home"}]}'></ha-moon-chart-card>
   <ha-moon-solar-card data-cfg='{}'></ha-moon-solar-card>
 </div>
+<h3>Mit Datumsauswahl (collection_key: energy_weather)</h3>
+<div class="pick">
+  <button data-p="today">Heute</button><button data-p="yday">Gestern</button>
+  <button data-p="week">Diese Woche</button><button data-p="month">Letzter Monat</button>
+</div>
+<div class="grid">
+  <ha-moon-chart-card id="linked" data-cfg='{"title":"Verknüpft","span":"yesterday+today","collection_key":"energy_weather","series":[{"entity":"sensor.pv_power","color":"solar"},{"entity":"sensor.house_consumption","color":"home"}]}'></ha-moon-chart-card>
+  <ha-moon-chart-card id="linkedbar" data-cfg='{"title":"Verknüpft Balken","chart":"bar","collection_key":"energy_weather","series":[{"entity":"sensor.house_consumption","color":"home"}]}'></ha-moon-chart-card>
+</div>
 <script type="module">
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const curve = (h) => Math.max(0, Math.cos(((h - 12.5) / 4.2) * Math.PI / 2));
-  const pv = (t) => { const h = (t - today) / 3600e3; return 1400 * curve(h) * (0.8 + 0.2 * Math.sin(t / 9e5)); };
+  const pv = (t) => { const h = (((t - today) / 3600e3) % 24 + 24) % 24; return 1400 * curve(h) * (0.8 + 0.2 * Math.sin(t / 9e5)); };
   const house = (t) => 260 + 60 * Math.sin(t / 2.1e6) + (Math.sin(t / 3.3e5) > 0.93 ? 280 : 0);
+  // Nachbildung der HA-Energie-Sammlung, wie sie die Datumsauswahl-Karte anlegt (erst nach 1.5 s)
+  const subs = new Set();
+  const coll = {
+    start: new Date(today), end: new Date(today.getTime() + 86400e3 - 1),
+    subscribe(cb) { subs.add(cb); setTimeout(() => cb({ start: coll.start, end: coll.end }), 0); return () => subs.delete(cb); },
+    setPeriod(s, e) { coll.start = s; coll.end = e; subs.forEach((cb) => cb({ start: s, end: e })); },
+  };
+  window.coll = coll; window.subs = subs;
+  const conn = {};
+  setTimeout(() => (conn._energy_weather = coll), 1500);
+  const D = (o, n) => new Date(today.getTime() + n * 86400e3);
+  document.querySelectorAll(".pick button").forEach((b) => b.onclick = () => {
+    const p = b.dataset.p, dow = (today.getDay() + 6) % 7;
+    if (p === "today") coll.setPeriod(D(0, 0), new Date(D(0, 1) - 1));
+    if (p === "yday") coll.setPeriod(D(0, -1), new Date(D(0, 0) - 1));
+    if (p === "week") coll.setPeriod(D(0, -dow), new Date(D(0, 7 - dow) - 1));
+    if (p === "month") { const s = new Date(today.getFullYear(), today.getMonth() - 1, 1), e = new Date(today.getFullYear(), today.getMonth(), 1); coll.setPeriod(s, new Date(e - 1)); }
+  });
   const hass = {
+    connection: conn,
     locale: { language: "de-CH", number_format: "language" },
     states: {
       "sensor.pv_power": { state: String(Math.round(pv(Date.now()))), attributes: { unit_of_measurement: "W", device_class: "power", friendly_name: "GoodWe PV Power" } },
@@ -54,7 +82,8 @@
       const out = {};
       for (const id of msg.statistic_ids || msg.entity_ids) {
         const rows = [];
-        for (let t = t0; t < t1 - 5 * 60e3; t += 5 * 60e3) {
+        const st = { hour: 3600e3, day: 86400e3 }[msg.period] || 5 * 60e3;
+        for (let t = t0; t < t1 - st; t += st) {
           if (id === "sensor.pv_energie") rows.push({ start: t, change: pv(t + 150e3) / 1000 / 12 });
           else rows.push({ start: t, mean: id === "sensor.pv_power" ? pv(t + 150e3) : house(t + 150e3) });
         }

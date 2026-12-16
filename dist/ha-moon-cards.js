@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.47.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.48.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.47.0";
+const VERSION = "1.48.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -2379,6 +2379,8 @@ console.info(`%c HA-MOON-SOLAR-CARD %c v${VERSION} `, "background:#ffc107;color:
  * type: custom:ha-moon-chart-card
  * title: Aktuell
  * span: today            # today | today+tomorrow | yesterday+today | 24h | 48h
+ * collection_key: energy_weather  # optional: Zeitraum aus einer Datumsauswahl-Karte (energy-date-selection);
+ *                                 # „heute“ oder keine Auswahl = span
  * chart: classic         # classic (geglättet) | line | step | bar (Balken je Stunde)
  * show_tooltip: true     # Tooltip beim Überfahren
  * legend_position: top   # top | bottom
@@ -2461,6 +2463,7 @@ const STRINGS = {
 };
 
 const REFRESH_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 3600e3;
 const LIVE_MS = 60 * 1000;
 
 /** Glatte Kurve ohne Überschwinger (monotone kubische Interpolation) */
@@ -2516,6 +2519,7 @@ class HaMoonChartCard extends MoonCardBase {
     this._lastFetch = 0;
     this._lastLive = 0;
     this._fetching = false;
+    this._period = null; // Zeitraum aus der Datumsauswahl (null = span)
   }
 
   static get defaults() {
@@ -2554,7 +2558,12 @@ class HaMoonChartCard extends MoonCardBase {
     if (!SPANS.includes(this._config.span)) this._config.span = DEFAULTS.span;
     if (!STAT_TYPES.includes(this._config.stat_type)) this._config.stat_type = DEFAULTS.stat_type;
     const key = (c) =>
-      JSON.stringify([c?.span, c?.stat_type, (c?.series || []).map((s) => [s?.entity ?? s, s?.stat_type])]);
+      JSON.stringify([c?.span, c?.stat_type, c?.collection_key, (c?.series || []).map((s) => [s?.entity ?? s, s?.stat_type])]);
+    if (prev && (prev.collection_key || "") !== (this._config.collection_key || "")) {
+      this._unlinkPeriod();
+      this._period = null;
+      this._linkPeriod();
+    }
     if (!prev || key(prev) !== key(this._config)) {
       this._raw = null;
       this._lastFetch = 0;
@@ -2567,6 +2576,7 @@ class HaMoonChartCard extends MoonCardBase {
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
+    if (!old) this._linkPeriod();
     const changed = !old || this._series.some((s) => old.states[s.entity] !== hass.states[s.entity]);
     if (changed && Date.now() - this._lastFetch > REFRESH_MS) this._fetch();
     if (!old) return this._render();
@@ -2582,12 +2592,77 @@ class HaMoonChartCard extends MoonCardBase {
   connectedCallback() {
     super.connectedCallback();
     this._timer = setInterval(() => this._fetch(), REFRESH_MS);
+    this._linkPeriod();
     this._fetch();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     clearInterval(this._timer);
+    this._unlinkPeriod();
+  }
+
+  /* ---------------- Datumsauswahl (collection_key) ---------------- */
+
+  /** Zeitraum-Sammlung der Datumsauswahl-Karte; HA legt sie unter connection["_<key>"] ab */
+  get _collection() {
+    const key = String(this._config?.collection_key || "").trim();
+    const conn = this._hass?.connection;
+    if (!key || !conn) return null;
+    return conn[`_${key}`] || (key.startsWith("energy_") ? null : conn[`_energy_${key}`]) || null;
+  }
+
+  /** Mit der Datumsauswahl verbinden; existiert sie noch nicht (Karte lädt später), erneut versuchen */
+  _linkPeriod() {
+    if (this._collUnsub || this._collRetry || !this.isConnected || !this._config?.collection_key) return;
+    const coll = this._collection;
+    if (!coll?.subscribe) {
+      if (this._hass) this._collRetry = setTimeout(() => {
+        this._collRetry = null;
+        this._linkPeriod();
+      }, 1000);
+      return;
+    }
+    this._coll = coll;
+    const unsub = coll.subscribe(() => this._onPeriod());
+    this._collUnsub = typeof unsub === "function" ? unsub : () => unsub?.then?.((f) => f?.());
+    this._onPeriod();
+  }
+
+  _unlinkPeriod() {
+    clearTimeout(this._collRetry);
+    this._collRetry = null;
+    try {
+      this._collUnsub?.();
+    } catch (e) {
+      /* bereits abgemeldet */
+    }
+    this._collUnsub = null;
+    this._coll = null;
+  }
+
+  /** Gewählten Zeitraum übernehmen; „heute“ (oder nichts gewählt) = eigener span */
+  _onPeriod() {
+    const coll = this._coll;
+    const start = coll?.start ? new Date(coll.start) : null;
+    let period = null;
+    if (start && !isNaN(start)) {
+      let end = coll.end ? new Date(coll.end) : null;
+      // HA liefert das Ende als 23:59:59.999 – auf Mitternacht runden; ohne Ende = bis jetzt
+      if (end && !isNaN(end)) end = new Date(Math.round(end.getTime() / 60e3) * 60e3);
+      else end = new Date();
+      const today = startOfDay(new Date());
+      const isToday = start.getTime() === today.getTime() && end.getTime() <= addDays(today, 1).getTime();
+      if (!isToday && end > start) period = { start, end };
+    }
+    const k = (p) => (p ? `${p.start.getTime()}-${p.end.getTime()}` : "");
+    if (k(period) === k(this._period)) return;
+    this._period = period;
+    this._raw = null;
+    this._lastFetch = 0;
+    this._animDone = false;
+    this._render();
+    this._fetch();
   }
 
   _onResize() {
@@ -2605,6 +2680,7 @@ class HaMoonChartCard extends MoonCardBase {
   /* ---------------- Zeitraum & Daten ---------------- */
 
   get _range() {
+    if (this._period) return { start: this._period.start, end: this._period.end };
     const now = new Date();
     const today = startOfDay(now);
     // Balken über 24/48 h: auf volle Stunden ausrichten (letzter Balken = laufende Stunde)
@@ -2628,8 +2704,16 @@ class HaMoonChartCard extends MoonCardBase {
     if (!this._hass || !this._config || this._fetching || !this.isConnected || !ids.length) return;
     this._fetching = true;
     this._lastFetch = Date.now();
-    const { start } = this._range;
-    const until = new Date(Math.min(Date.now(), this._range.end.getTime()));
+    const { start, end } = this._range;
+    const rangeKey = `${start.getTime()}-${end.getTime()}`;
+    const until = new Date(Math.min(Date.now(), end.getTime()));
+    // Statistik-Raster nach Länge: 5 Minuten (nur ~10 Tage gespeichert), sonst Stunden oder Tage
+    const dur = end - start;
+    const [period, half] =
+      dur <= 3 * DAY_MS && Date.now() - start < 9 * DAY_MS ? ["5minute", 150e3]
+      : dur <= 40 * DAY_MS ? ["hour", 1800e3]
+      : ["day", DAY_MS / 2];
+    let stale = false;
     const typeOf = (id) => this._statType(this._series.find((s) => s.entity === id));
     try {
       const raw = {};
@@ -2640,13 +2724,13 @@ class HaMoonChartCard extends MoonCardBase {
           start_time: start.toISOString(),
           end_time: until.toISOString(),
           statistic_ids: ids,
-          period: "5minute",
+          period,
           types: [...new Set(ids.map(typeOf))],
         });
         for (const id of ids) {
           const k = typeOf(id);
           const rows = (stats?.[id] || []).filter((r) => r[k] != null);
-          if (rows.length) raw[id] = rows.map((r) => ({ t: toMs(r.start) + 150e3, v: r[k] }));
+          if (rows.length) raw[id] = rows.map((r) => ({ t: toMs(r.start) + half, v: r[k] }));
         }
       } catch (e) {
         /* Statistik nicht verfügbar – Verlauf verwenden */
@@ -2669,13 +2753,18 @@ class HaMoonChartCard extends MoonCardBase {
             .filter((p) => Number.isFinite(p.v) && Number.isFinite(p.t));
         }
       }
-      this._raw = raw;
-      this._error = null;
+      // Zeitraum inzwischen gewechselt (Datumsauswahl): Ergebnis verwerfen und neu laden
+      stale = rangeKey !== `${this._range.start.getTime()}-${this._range.end.getTime()}`;
+      if (!stale) {
+        this._raw = raw;
+        this._error = null;
+      }
     } catch (e) {
       this._error = e?.message || String(e);
     } finally {
       this._fetching = false;
-      this._render();
+      if (stale) this._fetch();
+      else this._render();
     }
   }
 
@@ -2714,7 +2803,7 @@ class HaMoonChartCard extends MoonCardBase {
       }
       // Aktueller Zustand als letzter Punkt
       const st = parseFloat(this._hass?.states[s.entity]?.state);
-      if (Number.isFinite(st) && last > 0) vals[last - 1] = st;
+      if (Number.isFinite(st) && last > 0 && now < t1) vals[last - 1] = st;
       out[s.entity] = { vals, current: Number.isFinite(st) ? st : null };
     }
     return { out, t0, t1, bw, last, now };
@@ -2746,9 +2835,19 @@ class HaMoonChartCard extends MoonCardBase {
       root.querySelector("ha-card").style.setProperty("--moon-color", seriesColor(this._series[0]?.color, 0));
     }
     root.querySelector(".header").hidden = c.show_head === false;
-    root.querySelector(".subtitle").textContent = t.span?.[c.span] || "";
+    root.querySelector(".subtitle").textContent = this._period ? this._periodText() : t.span?.[c.span] || "";
     this._renderLegend();
     this._renderChart();
+  }
+
+  /** Gewählter Zeitraum als Text: „Mo., 8.12.“ oder „1.12. – 7.12.“ */
+  _periodText() {
+    const { start, end } = this._period;
+    const last = new Date(end.getTime() - 1);
+    const year = start.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {};
+    const d = (x, o = {}) => x.toLocaleDateString(this._locale, { day: "numeric", month: "numeric", ...year, ...o });
+    if (startOfDay(last).getTime() === start.getTime()) return d(start, { weekday: "short" });
+    return `${d(start)} – ${d(last)}`;
   }
 
   _seriesName(s) {
@@ -2849,7 +2948,15 @@ class HaMoonChartCard extends MoonCardBase {
     if (!b || !geo) return this._hideTooltip();
     const time = new Date(b.t0 + (i + 0.5) * b.bw);
     const multiDay = b.t1 - b.t0 > 26 * 3600e3;
-    const fmt = (d, day) => d.toLocaleString(this._locale, { ...(day ? { weekday: "short" } : {}), hour: "2-digit", minute: "2-digit" });
+    const long = b.t1 - b.t0 > 8 * DAY_MS;
+    const fmt = (d, day) =>
+      b.bw >= DAY_MS - 3600e3 && day
+        ? d.toLocaleDateString(this._locale, { weekday: "short", day: "numeric", month: "numeric" })
+        : d.toLocaleString(this._locale, {
+            ...(day ? { weekday: "short" } : {}),
+            ...(day && long ? { day: "numeric", month: "numeric" } : {}),
+            hour: "2-digit", minute: "2-digit",
+          });
     // Balken: Zeitraum des Balkens („Mo 05:00 – 06:00“), sonst Zeitpunkt
     const label = this._config.chart === "bar"
       ? `${fmt(new Date(b.t0 + i * b.bw), multiDay)} – ${fmt(new Date(b.t0 + (i + 1) * b.bw), false)}`
@@ -2938,8 +3045,9 @@ class HaMoonChartCard extends MoonCardBase {
     if (isBar) {
       // Balken je Stunde (bei wenig Platz je 2, 3 … Stunden), mind. 6 px pro Balkengruppe
       const hours = Math.max(1, Math.round((this._range.end - this._range.start) / 3600e3) || 24);
-      let per = 1;
-      while ((plotW / (hours / per)) < 6 && per < 24) per++;
+      // Runde Abschnitte: 1, 2, 3, 4, 6, 8, 12 Stunden, 1, 2, 3 Tage, 1 Woche
+      const steps = [1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168];
+      const per = steps.find((p) => plotW / (hours / p) >= 6) ?? 168;
       count = Math.max(1, Math.ceil(hours / per));
     }
     const b = this._buckets(count);
@@ -3055,6 +3163,20 @@ class HaMoonChartCard extends MoonCardBase {
 
   _ticks(t0, t1) {
     const hours = (t1 - t0) / 3600e3;
+    this._dayTicks = hours > 50;
+    if (this._dayTicks) {
+      // Mehrere Tage: Tagesgrenzen, höchstens ~7 Beschriftungen
+      const days = Math.round(hours / 24);
+      const stride = Math.max(1, Math.ceil(days / 7));
+      const first = startOfDay(new Date(t0 + DAY_MS / 2));
+      const out = [];
+      for (let k = 0; ; k += stride) {
+        const t = addDays(first, k).getTime();
+        if (t > t1 - 0.04 * (t1 - t0)) break;
+        if (t >= t0) out.push(t);
+      }
+      return out;
+    }
     const stepH = hours <= 26 ? 12 : 24;
     const aligned = new Date(t0).getHours() === 0 && new Date(t0).getMinutes() === 0;
     if (aligned) {
@@ -3079,6 +3201,11 @@ class HaMoonChartCard extends MoonCardBase {
 
   _tickLabel(t) {
     const d = new Date(t);
+    if (this._dayTicks) {
+      return (this._range.end - this._range.start) > 8 * DAY_MS
+        ? d.toLocaleDateString(this._locale, { day: "numeric", month: "numeric" })
+        : d.toLocaleDateString(this._locale, { weekday: "short" });
+    }
     const time = d.toLocaleTimeString(this._locale, { hour: "2-digit", minute: "2-digit" });
     return d.getHours() === 0 && d.getMinutes() === 0
       ? `${d.toLocaleDateString(this._locale, { weekday: "short" })} ${time}`
@@ -3219,6 +3346,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
       show_axis: "Zeitachse anzeigen",
       hover_readouts: "Werte beim Überfahren in der Legende",
       stat_type: "Statistik",
+      collection_key: "Datumsauswahl verknüpfen (collection_key)",
       entity: "Entität für Detailansicht (optional)",
     };
   }
@@ -3227,6 +3355,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
     return {
       decimals: "Leer = Format der Entität aus Home Assistant",
       stat_type: "Welcher Wert pro Zeitabschnitt gezeichnet wird",
+      collection_key: "Optional: derselbe collection_key wie bei der Datumsauswahl-Karte, z.B. energy_weather. Heute oder keine Auswahl = Zeitraum oben.",
     };
   }
 
@@ -3282,6 +3411,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
           },
         ],
       },
+      { name: "collection_key", selector: { text: {} } },
       {
         type: "expandable",
         name: "",

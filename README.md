@@ -698,6 +698,18 @@ series:
     color: home
 ```
 
+**Mit Datumsauswahl:** Die eingebaute Karte „Datumsauswahl“ (`energy-date-selection`) und die Chart-Karte mit demselben `collection_key` verknüpfen. Ist heute gewählt, zeigt die Karte den eingestellten `span`; bei einem anderen Tag, einer Woche oder einem Monat die Werte des gewählten Zeitraums.
+
+```yaml
+- type: energy-date-selection
+  collection_key: energy_weather
+- type: custom:ha-moon-chart-card
+  collection_key: energy_weather
+  span: yesterday+today
+  series:
+    - entity: sensor.aussentemperatur
+```
+
 | Option          | Standard   | Beschreibung                                                             |
 |-----------------|------------|--------------------------------------------------------------------------|
 | `series`        | –          | Liste der Serien (siehe unten)                                           |
@@ -705,6 +717,7 @@ series:
 | `icon`          | eingebaut  | Eigenes Icon                                                             |
 | `color`         | 1. Serie   | Farbe des Icons im Header                                                |
 | `span`          | `today`    | `today`, `today+tomorrow`, `yesterday+today`, `24h`, `48h`               |
+| `collection_key` | –         | Optional: mit einer Datumsauswahl-Karte (`energy-date-selection`) verknüpfen, z.B. `energy_weather`. Heute oder keine Auswahl = `span`, sonst der gewählte Tag/Zeitraum |
 | `chart`         | `classic`  | `classic` (geglättet), `line`, `step` oder `bar` (Balken je Stunde, bei 24/48 h auf volle Stunden ausgerichtet) |
 | `stat_type`     | `mean`     | Statistik pro Zeitabschnitt: `mean` (Durchschnitt), `min`, `max`         |
 | `chart_height`  | `140`      | Höhe des Diagramms in px                                                 |
