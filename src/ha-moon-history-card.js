@@ -14,6 +14,8 @@ import {
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
 } from "./ha-moon-common.js";
 
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
 const DEFAULTS = {
   days: 10,
   show_today: true,
@@ -194,7 +196,7 @@ class HaMoonHistoryCard extends MoonCardBase {
     root.querySelector(".total-label").textContent = c.total_label || t.total;
     root.querySelector(".avg-label").textContent = c.average_label || t.per_day;
 
-    const unit = `<span class="unit">${this._unit}</span>`;
+    const unit = `<span class="unit">${esc(this._unit)}</span>`;
     if (this._data) {
       const all = this._data.filter((d) => d.value != null);
       const full = this._data.filter((d) => d.value != null && !d.today);
@@ -227,7 +229,7 @@ class HaMoonHistoryCard extends MoonCardBase {
     const date = d.date.toLocaleDateString(this._locale, { day: "numeric", month: "long", year: "numeric" });
     this._placeTooltip(
       `<div class="tt-date">${date}</div>
-       <div class="tt-row"><span class="tt-dot"></span>${this._entityName()}: <b>${this._fmt(d.value)} ${this._unit}</b></div>`,
+       <div class="tt-row"><span class="tt-dot"></span>${esc(this._entityName())}: <b>${this._fmt(d.value)} ${esc(this._unit)}</b></div>`,
       i,
       geo.cx(i),
       geo.y(d.value)
@@ -269,7 +271,7 @@ class HaMoonHistoryCard extends MoonCardBase {
 
     const anim = this._animClass();
     let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
-    svg += `<text class="axis-title" transform="translate(10 ${padT + plotH / 2}) rotate(-90)" text-anchor="middle">${this._unit}</text>`;
+    svg += `<text class="axis-title" transform="translate(10 ${padT + plotH / 2}) rotate(-90)" text-anchor="middle">${esc(this._unit)}</text>`;
     for (let v = 0; v <= yMax + 1e-9; v += step) {
       const yy = y(v).toFixed(1);
       svg += `<line class="grid" x1="${padL - 4}" x2="${W - padR}" y1="${yy}" y2="${yy}"/>`;

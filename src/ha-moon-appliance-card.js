@@ -426,7 +426,10 @@ class HaMoonApplianceCard extends MoonCardBase {
       if (!animEl) {
         animEl = document.createElement("div");
         animEl.className = "anim";
-        end.prepend(animEl);
+        // Reihenfolge: Hinweis-Ringe, Animation, Ein/Aus
+        const hints = end.querySelector(".hints");
+        if (hints) hints.after(animEl);
+        else end.prepend(animEl);
       }
       if (animEl.dataset.type !== anim) {
         animEl.dataset.type = anim;
@@ -554,7 +557,7 @@ class HaMoonApplianceCard extends MoonCardBase {
       if (isBin) warn = st.state === "on";
       else if (Number.isFinite(v) && pctUnit) {
         pct = Math.max(0, Math.min(100, v));
-        const lim = Number(r.warn_below ?? 20);
+        const lim = r.warn_below === "" || r.warn_below == null ? 20 : Number(r.warn_below);
         warn = Number.isFinite(lim) && v <= lim;
       }
       const icon = r.icon || st.attributes?.icon || (isBin ? "mdi:alert-circle-outline" : "mdi:information-outline");

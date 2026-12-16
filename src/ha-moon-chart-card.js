@@ -25,6 +25,8 @@ import {
   cssColor, startOfDay, addDays, toMs,
 } from "./ha-moon-common.js";
 
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
 const DEFAULTS = {
   span: "today",
   chart: "classic",
@@ -455,12 +457,12 @@ class HaMoonChartCard extends MoonCardBase {
         (s, i) => `
         <div class="legend-row">
           <span class="swatch" style="--c:${seriesColor(s.color, i)}"></span>
-          <span class="legend-name">${this._seriesName(s)}</span>
+          <span class="legend-name">${esc(this._seriesName(s))}</span>
           ${
             hovering
-              ? `<span class="legend-value hover">${this._valueText(s, this._bk.out[s.entity]?.vals[hover])}</span>`
+              ? `<span class="legend-value hover">${esc(this._valueText(s, this._bk.out[s.entity]?.vals[hover]))}</span>`
               : c.readouts !== false
-                ? `<span class="legend-value">${this._readout(s)}</span>`
+                ? `<span class="legend-value">${esc(this._readout(s))}</span>`
                 : ""
           }
         </div>`
@@ -489,7 +491,7 @@ class HaMoonChartCard extends MoonCardBase {
       if (v == null) return;
       topV = Math.max(topV, v);
       const unit = this._unitOf(s);
-      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${this._seriesName(s)}: <b>${this._valueText(s, v)}</b></div>`;
+      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${esc(this._seriesName(s))}: <b>${esc(this._valueText(s, v))}</b></div>`;
     });
     // Ohne Werte (Zukunft): nur Uhrzeit und gestrichelte Linie
     this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), rows ? geo.y(topV) : geo.top);

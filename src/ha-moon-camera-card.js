@@ -167,7 +167,7 @@ class HaMoonCameraCard extends MoonCardBase {
       this._animDone = false;
     }
     if (prev && (prev.camera_view !== c.camera_view || prev.entity !== c.entity)) this._resetView();
-    if (prev && prev.refresh_interval !== c.refresh_interval) this._startRefresh();
+    if (prev && prev.refresh_interval !== c.refresh_interval && this.isConnected) this._startRefresh();
     this._render();
     if (this._hass) this._load();
   }

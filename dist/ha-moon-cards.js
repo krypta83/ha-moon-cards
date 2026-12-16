@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.45.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.45.2 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.45.1";
+const VERSION = "1.45.2";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -1425,6 +1425,8 @@ class MoonEditorBase extends HTMLElement {
  */
 
 
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
 const DEFAULTS = {
   days: 10,
   show_today: true,
@@ -1605,7 +1607,7 @@ class HaMoonHistoryCard extends MoonCardBase {
     root.querySelector(".total-label").textContent = c.total_label || t.total;
     root.querySelector(".avg-label").textContent = c.average_label || t.per_day;
 
-    const unit = `<span class="unit">${this._unit}</span>`;
+    const unit = `<span class="unit">${esc(this._unit)}</span>`;
     if (this._data) {
       const all = this._data.filter((d) => d.value != null);
       const full = this._data.filter((d) => d.value != null && !d.today);
@@ -1638,7 +1640,7 @@ class HaMoonHistoryCard extends MoonCardBase {
     const date = d.date.toLocaleDateString(this._locale, { day: "numeric", month: "long", year: "numeric" });
     this._placeTooltip(
       `<div class="tt-date">${date}</div>
-       <div class="tt-row"><span class="tt-dot"></span>${this._entityName()}: <b>${this._fmt(d.value)} ${this._unit}</b></div>`,
+       <div class="tt-row"><span class="tt-dot"></span>${esc(this._entityName())}: <b>${this._fmt(d.value)} ${esc(this._unit)}</b></div>`,
       i,
       geo.cx(i),
       geo.y(d.value)
@@ -1680,7 +1682,7 @@ class HaMoonHistoryCard extends MoonCardBase {
 
     const anim = this._animClass();
     let svg = `<svg class="${anim}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`;
-    svg += `<text class="axis-title" transform="translate(10 ${padT + plotH / 2}) rotate(-90)" text-anchor="middle">${this._unit}</text>`;
+    svg += `<text class="axis-title" transform="translate(10 ${padT + plotH / 2}) rotate(-90)" text-anchor="middle">${esc(this._unit)}</text>`;
     for (let v = 0; v <= yMax + 1e-9; v += step) {
       const yy = y(v).toFixed(1);
       svg += `<line class="grid" x1="${padL - 4}" x2="${W - padR}" y1="${yy}" y2="${yy}"/>`;
@@ -2461,6 +2463,8 @@ console.info(`%c HA-MOON-SOLAR-CARD %c v${VERSION} `, "background:#ffc107;color:
  */
 
 
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
 const DEFAULTS = {
   span: "today",
   chart: "classic",
@@ -2891,12 +2895,12 @@ class HaMoonChartCard extends MoonCardBase {
         (s, i) => `
         <div class="legend-row">
           <span class="swatch" style="--c:${seriesColor(s.color, i)}"></span>
-          <span class="legend-name">${this._seriesName(s)}</span>
+          <span class="legend-name">${esc(this._seriesName(s))}</span>
           ${
             hovering
-              ? `<span class="legend-value hover">${this._valueText(s, this._bk.out[s.entity]?.vals[hover])}</span>`
+              ? `<span class="legend-value hover">${esc(this._valueText(s, this._bk.out[s.entity]?.vals[hover]))}</span>`
               : c.readouts !== false
-                ? `<span class="legend-value">${this._readout(s)}</span>`
+                ? `<span class="legend-value">${esc(this._readout(s))}</span>`
                 : ""
           }
         </div>`
@@ -2925,7 +2929,7 @@ class HaMoonChartCard extends MoonCardBase {
       if (v == null) return;
       topV = Math.max(topV, v);
       const unit = this._unitOf(s);
-      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${this._seriesName(s)}: <b>${this._valueText(s, v)}</b></div>`;
+      rows += `<div class="tt-row"><span class="tt-dot" style="--c:${seriesColor(s.color, k)}"></span>${esc(this._seriesName(s))}: <b>${esc(this._valueText(s, v))}</b></div>`;
     });
     // Ohne Werte (Zukunft): nur Uhrzeit und gestrichelte Linie
     this._placeTooltip(`<div class="tt-date">${label}</div>${rows}`, i, geo.cx(i), rows ? geo.y(topV) : geo.top);
@@ -6130,7 +6134,10 @@ class HaMoonApplianceCard extends MoonCardBase {
       if (!animEl) {
         animEl = document.createElement("div");
         animEl.className = "anim";
-        end.prepend(animEl);
+        // Reihenfolge: Hinweis-Ringe, Animation, Ein/Aus
+        const hints = end.querySelector(".hints");
+        if (hints) hints.after(animEl);
+        else end.prepend(animEl);
       }
       if (animEl.dataset.type !== anim) {
         animEl.dataset.type = anim;
@@ -6258,7 +6265,7 @@ class HaMoonApplianceCard extends MoonCardBase {
       if (isBin) warn = st.state === "on";
       else if (Number.isFinite(v) && pctUnit) {
         pct = Math.max(0, Math.min(100, v));
-        const lim = Number(r.warn_below ?? 20);
+        const lim = r.warn_below === "" || r.warn_below == null ? 20 : Number(r.warn_below);
         warn = Number.isFinite(lim) && v <= lim;
       }
       const icon = r.icon || st.attributes?.icon || (isBin ? "mdi:alert-circle-outline" : "mdi:information-outline");
@@ -8083,13 +8090,14 @@ const STYLE = `
     border-radius: 10px; background: color-mix(in srgb, var(--primary-text-color) 22%, transparent);
     transition: background .2s;
   }
-  .tg span {
+  /* Nur der Knopf – nicht der eingefügte Ripple (span[aria-hidden]) */
+  .tg > span:not([aria-hidden]) {
     position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
     background: var(--card-background-color, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.25);
     transition: transform .2s;
   }
   .tg.on { background: var(--row-color); }
-  .tg.on span { transform: translateX(16px); }
+  .tg.on > span:not([aria-hidden]) { transform: translateX(16px); }
   .tg:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .empty { height: 48px; display: flex; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
 `;
@@ -9228,6 +9236,8 @@ class HaMoonStatTilesCard extends MoonCardBase {
     this._barsFetched = true;
     if (!tiles.length) return;
     this._barsBusy = true;
+    const sig = this._barSig;
+    const fresh = {};
     try {
       // Je Zeitraum eine Abfrage für alle Kacheln
       for (const key of [...new Set(tiles.map(({ r }) => r.bars))]) {
@@ -9260,13 +9270,17 @@ class HaMoonStatTilesCard extends MoonCardBase {
             const j = idx(toMs(row.start));
             if (j >= 0 && j < vals.length && row[k] != null) vals[j] = Number(row[k]);
           }
-          this._bars[i] = { key, starts, vals };
+          fresh[i] = { key, starts, vals };
         }
       }
+      // Konfiguration während der Abfrage geändert: Ergebnis gehört zu anderen Kacheln
+      if (sig === this._barSig) Object.assign(this._bars, fresh);
     } finally {
       this._barsBusy = false;
+      if (sig !== this._barSig) this._barsFetched = false;
       this._render();
     }
+    if (!this._barsFetched) this._fetchBars();
   }
 
   _barLabel(key, d, full = false) {
@@ -9909,7 +9923,7 @@ class HaMoonCameraCard extends MoonCardBase {
       this._animDone = false;
     }
     if (prev && (prev.camera_view !== c.camera_view || prev.entity !== c.entity)) this._resetView();
-    if (prev && prev.refresh_interval !== c.refresh_interval) this._startRefresh();
+    if (prev && prev.refresh_interval !== c.refresh_interval && this.isConnected) this._startRefresh();
     this._render();
     if (this._hass) this._load();
   }

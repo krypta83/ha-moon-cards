@@ -171,6 +171,8 @@ class HaMoonStatTilesCard extends MoonCardBase {
     this._barsFetched = true;
     if (!tiles.length) return;
     this._barsBusy = true;
+    const sig = this._barSig;
+    const fresh = {};
     try {
       // Je Zeitraum eine Abfrage für alle Kacheln
       for (const key of [...new Set(tiles.map(({ r }) => r.bars))]) {
@@ -203,13 +205,17 @@ class HaMoonStatTilesCard extends MoonCardBase {
             const j = idx(toMs(row.start));
             if (j >= 0 && j < vals.length && row[k] != null) vals[j] = Number(row[k]);
           }
-          this._bars[i] = { key, starts, vals };
+          fresh[i] = { key, starts, vals };
         }
       }
+      // Konfiguration während der Abfrage geändert: Ergebnis gehört zu anderen Kacheln
+      if (sig === this._barSig) Object.assign(this._bars, fresh);
     } finally {
       this._barsBusy = false;
+      if (sig !== this._barSig) this._barsFetched = false;
       this._render();
     }
+    if (!this._barsFetched) this._fetchBars();
   }
 
   _barLabel(key, d, full = false) {

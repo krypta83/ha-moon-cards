@@ -559,13 +559,14 @@ const STYLE = `
     border-radius: 10px; background: color-mix(in srgb, var(--primary-text-color) 22%, transparent);
     transition: background .2s;
   }
-  .tg span {
+  /* Nur der Knopf – nicht der eingefügte Ripple (span[aria-hidden]) */
+  .tg > span:not([aria-hidden]) {
     position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
     background: var(--card-background-color, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.25);
     transition: transform .2s;
   }
   .tg.on { background: var(--row-color); }
-  .tg.on span { transform: translateX(16px); }
+  .tg.on > span:not([aria-hidden]) { transform: translateX(16px); }
   .tg:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .empty { height: 48px; display: flex; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
 `;
