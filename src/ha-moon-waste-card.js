@@ -1,29 +1,36 @@
 /**
  * HA Moon Waste Card
- * Die nächsten Abfuhrtermine aus einem Kalender – als Zeilen (Standard) oder als Kacheln nebeneinander.
+ * Die nächsten Abfuhrtermine aus einem Kalender – als Moon-Kacheln (Standard) oder als Countdown-Ringe.
  * Farbe und Icon je Abfallart werden aus dem Titel des Termins abgeleitet.
  *
  * type: custom:ha-moon-waste-card
  * entity: calendar.abfall        # oder entities: [calendar.a, calendar.b]
- * layout: list                   # list = Zeilen, tiles = Kacheln nebeneinander
- * count: 2
+ * layout: tiles                  # tiles = Kacheln, rings = Countdown-Ringe
+ * count: 2                       # Kacheln: 2, Ringe: 3
  * types:                         # optional, ergänzt bzw. übersteuert die eingebauten Arten
  *   - match: Altmetall
  *     icon: mdi:wrench
  *     color: blue-grey
  */
 
-import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, cssColor } from "./ha-moon-common.js";
+import { VERSION, HEADER_HTML, TILE_STYLE, tileHtml, MoonCardBase, MoonEditorBase, interactionsSchema, summaryStyleSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   icon: "mdi:trash-can-outline",
   color: "green",
-  layout: "list",
-  count: 2,
+  layout: "tiles",
   days: 60,
   highlight_days: 1,
+  ring_days: 14,
+  summary_style: "tiles",
+  summary_columns: "auto",
   animate: true,
 };
+
+/** Kacheln: mindestens so breit, damit „in 10 Tagen“ und „Papier · Do. 17.12.“ Platz haben */
+const TILE_MIN = 170;
+/** Ringe: Mindestbreite einer Spalte (darunter werden überzählige Ringe ausgeblendet, nie umgebrochen) */
+const RING_MIN = 48;
 
 const STRINGS = {
   de: {
@@ -31,6 +38,9 @@ const STRINGS = {
     today: "Heute",
     tomorrow: "Morgen",
     in_days: (n) => `in ${n} Tagen`,
+    short_days: (n) => `${n} T.`,
+    day: "Tag",
+    days: "Tage",
     none: "Keine Termine",
     no_entity: "Kein Kalender gewählt",
   },
@@ -39,6 +49,9 @@ const STRINGS = {
     today: "Today",
     tomorrow: "Tomorrow",
     in_days: (n) => `in ${n} days`,
+    short_days: (n) => `${n} d`,
+    day: "day",
+    days: "days",
     none: "No upcoming dates",
     no_entity: "No calendar selected",
   },
@@ -60,6 +73,8 @@ const TYPES = [
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const RELOAD_MS = 30 * 60 * 1000;
+const RING_R = 15;
+const RING_L = 2 * Math.PI * RING_R;
 
 /** Start eines Kalender-Termins: ganztägig { date } (lokaler Tag) oder { dateTime } */
 function parseStart(s) {
@@ -77,7 +92,6 @@ class HaMoonWasteCard extends MoonCardBase {
     this._sizeByContent = true;
     this._events = [];
     this._loadedAt = 0;
-    this._rows = new Map();
   }
 
   static get defaults() {
@@ -110,12 +124,15 @@ class HaMoonWasteCard extends MoonCardBase {
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
     const prev = this._config;
-    this._config = { ...DEFAULTS, ...config };
+    const cfg = { ...config };
+    // Frühere Darstellungen (Zeilen, getönte Kacheln) gehen in den neuen Kacheln auf
+    if (cfg.layout !== "rings") cfg.layout = "tiles";
+    this._config = { ...DEFAULTS, ...cfg };
     const c = this._config;
     if (!prev || JSON.stringify([prev.entity, prev.entities, prev.days]) !== JSON.stringify([c.entity, c.entities, c.days])) {
       this._loadedAt = 0;
     }
-    if (prev && prev.layout !== c.layout) this._rows.clear();
+    if (prev && prev.layout !== c.layout) this._sig = null;
     this._animDone = false;
     this._render();
     if (this._hass) this._load();
@@ -150,21 +167,24 @@ class HaMoonWasteCard extends MoonCardBase {
     clearInterval(this._tick);
   }
 
-  get _tiles() {
-    return this._config?.layout === "tiles";
+  get _rings() {
+    return this._config?.layout === "rings";
   }
 
   get _count() {
-    return Math.max(1, Math.min(8, Number(this._config?.count) || 2));
+    const n = Number(this._config?.count);
+    return Math.max(1, Math.min(8, n || (this._rings ? 3 : 2)));
   }
 
   getCardSize() {
-    return this._tiles ? 2 + (this._config?.title ? 1 : 0) : Math.ceil(this._count * 0.8) + (this._config?.title ? 1 : 0);
+    const head = this._config?.title ? 1 : 0;
+    return (this._rings ? 2 : this._count) + head;
   }
 
   getGridOptions() {
     const head = this._config?.title ? 1 : 0;
-    const rows = this._tiles ? 2 * Math.ceil(this._count / 2) : Math.max(2, Math.ceil(this._count * 0.85));
+    // Kacheln in 6 Spalten untereinander: je Kachel knapp eine Zeile; Ringe: zwei Zeilen
+    const rows = this._rings ? 2 : Math.max(2, Math.ceil((this._count * 60 + 8) / 64));
     return { columns: 6, rows: this._gridRows(rows + head), min_columns: 3, min_rows: 1 };
   }
 
@@ -202,8 +222,7 @@ class HaMoonWasteCard extends MoonCardBase {
           seen.add(k);
           return e.at >= start;
         })
-        .sort((a, b) => a.at - b.at)
-        .slice(0, this._count);
+        .sort((a, b) => a.at - b.at);
       this._error = null;
     } catch (err) {
       this._error = String(err?.message || err);
@@ -252,36 +271,39 @@ class HaMoonWasteCard extends MoonCardBase {
     return s;
   }
 
-  /** Datum als HTML: Wochentag separat, damit schmale Kacheln ihn weglassen können */
-  _dateHtml(ev) {
-    const wd = ev.at.toLocaleDateString(this._locale, { weekday: "short" });
-    const full = this._date(ev);
-    const i = full.indexOf(" ");
-    // „Mi. 16.12.“ → Wochentag samt Punkt separat
-    return full.startsWith(wd) && i > 0 ? `<span class="wd">${esc(full.slice(0, i + 1))}</span>${esc(full.slice(i + 1))}` : esc(full);
-  }
-
-  /** Kacheln immer nebeneinander: bis 2 pro Reihe, auf breiten Karten bis 4 */
+  /** Spalten: Kacheln fest (summary_columns) oder nach Breite; Ringe nach Breite */
   _onResize() {
     const items = this.shadowRoot.querySelector(".items");
     if (!items) return;
-    const n = Math.max(1, this._events.length || this._count);
-    const wide = (this._width || 0) >= 420;
-    items.style.setProperty("--cols", String(Math.min(n, wide ? 4 : 2)));
+    const n = Math.max(1, Math.min(this._count, this._events.length || this._count));
+    const w = items.clientWidth || this._width || 0;
+    let cols;
+    if (this._rings) cols = Math.min(n, Math.max(1, Math.floor((w + 4) / (RING_MIN + 4))) || n);
+    else {
+      const fixed = Math.round(Number(this._config.summary_columns));
+      cols = fixed >= 1 && fixed <= 5 ? fixed : Math.min(n, 4, Math.max(1, Math.floor((w + 8) / (TILE_MIN + 8))) || 1);
+    }
+    items.style.setProperty("--cols", String(cols));
+    // Ringe immer in einer Reihe: was nicht Platz hat, fällt weg (wie die Tage der Wetterkarte)
+    if (this._rings) [...items.children].forEach((el, i) => el.classList.toggle("over", i >= cols));
   }
 
   _render() {
     const c = this._config;
     if (!c) return;
-    this._ensureCard(STYLE, `${HEADER_HTML}<div class="items"></div>`);
+    this._ensureCard(STYLE, `${HEADER_HTML}<div class="items moon-tiles"></div>`);
     this._applyCommon();
     const root = this.shadowRoot;
     const card = root.querySelector("ha-card");
-    card.classList.toggle("tiles", this._tiles);
+    const items = root.querySelector(".items");
+    card.classList.toggle("rings", this._rings);
     card.classList.toggle("still", c.animate === false);
     card.classList.toggle("headless", !c.title);
     root.querySelector(".header").hidden = !c.title;
     root.querySelector(".subtitle").textContent = c.subtitle || "";
+    items.classList.toggle("moon-tiles", !this._rings);
+    if (this._rings) items.classList.remove("tiles");
+    else this._applyTiles(items);
     this._renderItems();
   }
 
@@ -292,64 +314,70 @@ class HaMoonWasteCard extends MoonCardBase {
     this._setIcon(root.querySelector(".icon-wrap"), c.icon || DEFAULTS.icon, "");
   }
 
+  /** Eine Kachel: Icon der Abfallart, „Morgen“ / „in 4 Tagen“, darunter Art · Datum */
+  _tile(ev, type, n, soon) {
+    const t = this._t;
+    const when = this._when(n);
+    const short = n <= 1 ? when : t.short_days(n);
+    return tileHtml({
+      cls: `wt${soon ? " soon" : ""}`,
+      attrs: ` style="--c:${esc(type.color)}"`,
+      title: esc([ev.title, ev.description].filter(Boolean).join("\n")),
+      icon: `<ha-icon icon="${esc(type.icon)}"></ha-icon>`,
+      value: `<span class="lg">${esc(when)}</span><span class="sh">${esc(short)}</span>`,
+      label: `<span class="nm">${esc(type.name || ev.title)}</span><span class="dt"> · ${esc(this._date(ev))}</span>`,
+    });
+  }
+
+  /** Ein Ring: füllt sich, je näher der Termin (ring_days = leer); bald fällig zeigt das Icon */
+  _ring(ev, type, n, soon) {
+    const t = this._t;
+    const span = Math.max(2, Number(this._config.ring_days) || 14);
+    const p = Math.max(0.06, Math.min(1, 1 - n / span));
+    const name = type.name || ev.title;
+    const center = soon
+      ? `<ha-icon icon="${esc(type.icon)}"></ha-icon>`
+      : `<b>${n}</b><small>${esc(n === 1 ? t.day : t.days)}</small>`;
+    return `<div class="wr${soon ? " soon" : ""}" style="--c:${esc(type.color)}" title="${esc([ev.title, ev.description].filter(Boolean).join("\n"))}">
+      <div class="ring"><svg viewBox="0 0 36 36" aria-hidden="true">
+        <circle class="bg" cx="18" cy="18" r="${RING_R}"/>
+        <circle class="fg" cx="18" cy="18" r="${RING_R}" stroke-dasharray="${(p * RING_L).toFixed(2)} ${RING_L.toFixed(2)}"/>
+      </svg><div class="num">${center}</div></div>
+      <div class="r-name">${esc(soon ? this._when(n) : name)}</div>
+      <div class="r-date">${esc(soon ? name : this._date(ev).replace(/,.*$/, ""))}</div>
+    </div>`;
+  }
+
   _renderItems() {
     const wrap = this.shadowRoot.querySelector(".items");
     const t = this._t;
     if (!this._calendars.length || this._error || (!this._events.length && this._loadedAt && !this._loading)) {
-      this._rows.clear();
+      this._sig = null;
       const msg = !this._calendars.length ? t.no_entity : this._error || t.none;
       wrap.innerHTML = `<div class="empty">${esc(msg)}</div>`;
       return;
     }
-    wrap.querySelector(".empty")?.remove();
-    const first = !this._animDone && this._events.length;
-    if (first) this._animDone = true;
+    if (!this._events.length) return;
     const hl = Number(this._config.highlight_days ?? 1);
-    const keep = new Set();
-    this._events.forEach((ev, idx) => {
-      const key = `${this._tiles ? "t" : "r"}|${ev.title}|${ev.at.getTime()}`;
-      keep.add(key);
-      let el = this._rows.get(key);
-      if (!el) {
-        el = document.createElement("div");
-        el.className = this._tiles ? "tile" : "row";
-        el.innerHTML = this._tiles
-          ? `<ha-icon class="bg"></ha-icon>
-             <div class="top"><div class="ico"><ha-icon></ha-icon></div><span class="date"></span></div>
-             <div class="bottom"><div class="when"></div><div class="name"></div></div>`
-          : `<div class="ico"><ha-icon></ha-icon></div>
-             <div class="main"><div class="name"></div><div class="date"></div></div>
-             <span class="when"></span>`;
-        if (first && this._config.animate !== false) {
+    const html = this._events
+      .slice(0, this._count)
+      .map((ev) => {
+        const type = this._typeOf(ev.title);
+        const n = this._days(ev.at);
+        return this._rings ? this._ring(ev, type, n, n <= hl) : this._tile(ev, type, n, n <= hl);
+      })
+      .join("");
+    if (html !== this._sig) {
+      const enter = !this._animDone && this._config.animate !== false;
+      this._animDone = true;
+      this._sig = html;
+      wrap.innerHTML = html;
+      if (enter) {
+        [...wrap.children].forEach((el, i) => {
           el.classList.add("enter");
-          el.style.setProperty("--i", idx);
+          el.style.setProperty("--i", i);
           el.addEventListener("animationend", () => el.classList.remove("enter"), { once: true });
-        }
-        this._rows.set(key, el);
-      }
-      const type = this._typeOf(ev.title);
-      const n = this._days(ev.at);
-      el.style.setProperty("--c", type.color);
-      el.classList.toggle("soon", n <= hl);
-      el.querySelectorAll("ha-icon").forEach((hi) => {
-        if (hi.getAttribute("icon") !== type.icon) {
-          hi.icon = type.icon;
-          hi.setAttribute("icon", type.icon);
-        }
-      });
-      el.querySelector(".name").textContent = type.name || ev.title;
-      const dEl = el.querySelector(".date");
-      if (this._tiles) dEl.innerHTML = this._dateHtml(ev);
-      else dEl.textContent = this._date(ev);
-      // „in “ separat: sehr schmale Karten zeigen nur „4 Tagen“
-      el.querySelector(".when").innerHTML = esc(this._when(n)).replace(/^(in )/, '<span class="in">$1</span>');
-      el.title = [ev.title, ev.description].filter(Boolean).join("\n");
-      if (wrap.children[idx] !== el) wrap.insertBefore(el, wrap.children[idx] || null);
-    });
-    for (const [key, el] of this._rows) {
-      if (!keep.has(key)) {
-        el.remove();
-        this._rows.delete(key);
+        });
       }
     }
     this._onResize();
@@ -357,89 +385,68 @@ class HaMoonWasteCard extends MoonCardBase {
 }
 
 const STYLE = `
+  ${TILE_STYLE}
   ha-card.headless { padding-top: 8px; padding-bottom: 8px; }
-  .items { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 0; }
+  ha-card:not(.rings) { padding-left: 8px; padding-right: 8px; }
+  ha-card:not(.rings) .header { margin: 0 2px; }
+  .items { flex: 1 0 auto; min-height: 0; }
   ha-card.fit .items { flex: 1 1 0; overflow: hidden; }
 
-  /* ---------- Zeilen (Standard) ---------- */
-  .row { flex: 1 0 auto; display: flex; align-items: center; gap: 10px; position: relative; min-height: 44px; }
-  .row + .row::before {
-    content: ""; position: absolute; top: 0; left: 46px; right: 0; height: 1px; pointer-events: none;
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
-  }
-  .row .ico {
-    width: 36px; height: 36px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
-    color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); --mdc-icon-size: 20px;
-    transition: background .2s;
-  }
-  .ico ha-icon { display: flex; }
-  .main { flex: 1; min-width: 0; }
-  .row .name {
-    font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.35;
-    color: var(--primary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .row .date { font-size: var(--ha-font-size-s, 12px); color: var(--secondary-text-color); line-height: 1.25; white-space: nowrap; }
-  .row .when {
-    flex: none; font-size: var(--ha-font-size-s, 12px); font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
-    color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
-    transition: background .3s, color .3s;
-  }
-  .row.soon .when { background: var(--c); color: #fff; }
-  /* Sehr schmale Karten (halbe Breite auf dem Handy): kleinere Pille, Name hat Vorrang */
-  .items { container-type: inline-size; }
-  @container (max-width: 200px) {
-    .row { gap: 8px; }
-    .row .ico { width: 32px; height: 32px; --mdc-icon-size: 18px; }
-    .row + .row::before { left: 40px; }
-    .row .when { padding: 3px 7px; font-size: 11px; }
-    .row .in { display: none; }
-  }
-  @media (hover: hover) { .row:hover .ico { background: color-mix(in srgb, var(--c) 32%, transparent); } }
+  /* ---------- Kacheln (Moon-Kacheln wie Geräte-/Fahrzeugkarte) ---------- */
+  .moon-tile.wt { cursor: inherit; }
+  /* Etwas flacher als in den anderen Karten: zwei Kacheln übereinander passen genau in 2 Rasterzeilen */
+  ha-card.headless:not(.rings) { padding: 6px; }
+  .moon-tiles.tiles .moon-tile.wt { padding: 6px 8px; }
+  .wt .mt-icon { --tc: var(--c); }
+  .moon-tiles.tiles .moon-tile.wt.soon { background: color-mix(in srgb, var(--c) 16%, transparent); }
+  .wt.soon .mt-icon { background: var(--c); color: #fff; }
+  .wt.soon .mt-value { color: var(--c); font-weight: var(--ha-font-weight-bold, 600); }
+  @media (hover: hover) { .moon-tile.wt.soon:hover .mt-icon { background: var(--c); } }
+  .wt .sh { display: none; }
+  /* Schmale Kachel: ohne Datum; sehr schmal: „4 T.“ statt „in 4 Tagen“ */
+  @container (max-width: 159px) { .wt .dt { display: none; } }
+  @container (max-width: 109px) { .wt .lg { display: none; } .wt .sh { display: inline; } }
 
-  /* ---------- Kacheln nebeneinander ---------- */
-  ha-card.tiles { padding: 8px; }
-  ha-card.tiles .header { margin: -8px 2px 0; }
-  ha-card.tiles .items { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 8px; }
-  .tile {
-    position: relative; overflow: hidden; min-width: 0; min-height: 88px; box-sizing: border-box;
-    border-radius: calc(var(--ha-card-border-radius, 12px) - 2px); padding: 10px 8px 8px 10px;
-    display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
-    background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--primary-text-color);
-    transition: background .3s, color .3s;
+  /* ---------- Countdown-Ringe ---------- */
+  ha-card.rings .items {
+    display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 4px;
+    align-content: center; align-items: start;
   }
-  .tile .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; position: relative; }
-  .tile .ico {
-    width: 30px; height: 30px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
-    background: var(--c); color: #fff; --mdc-icon-size: 18px;
+  .wr { display: flex; flex-direction: column; align-items: center; min-width: 0; container-type: inline-size; }
+  .wr.over { display: none; }
+  .ring { position: relative; width: 56px; height: 56px; flex: none; }
+  .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .ring circle { fill: none; stroke-width: 3; }
+  .ring .bg { stroke: color-mix(in srgb, var(--c) 18%, transparent); }
+  .ring .fg { stroke: var(--c); stroke-linecap: round; transition: stroke-dasharray .6s cubic-bezier(.2,.8,.2,1); }
+  .ring .num {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    line-height: 1; color: var(--primary-text-color);
   }
-  .tile .date { font-size: 11px; font-weight: 700; color: var(--c); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile .bottom { position: relative; min-width: 0; }
-  .tile .when { font-size: 16px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile .name { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile .bg { position: absolute; right: -10px; bottom: -14px; --mdc-icon-size: 64px; color: var(--c); opacity: .12; pointer-events: none; display: flex; }
-  .tile.soon { background: var(--c); color: #fff; }
-  .tile.soon .ico { background: rgba(255,255,255,.25); }
-  .tile.soon .date, .tile.soon .name { color: rgba(255,255,255,.88); }
-  .tile.soon .bg { color: #fff; opacity: .16; }
-  /* Schmale Kacheln (z.B. halbe Breite auf dem Handy): kleiner, Datum ohne Wochentag */
-  .tile { container-type: inline-size; }
-  @container (max-width: 72px) {
-    .tile .date, .tile .in { display: none; }
-  }
-  @container (max-width: 110px) {
-    .tile .ico { width: 24px; height: 24px; --mdc-icon-size: 15px; }
-    .tile .wd { display: none; }
-    .tile .date { font-size: 10px; }
-    .tile .when { font-size: 13px; }
-    .tile .name { font-size: 11px; }
-    .tile .bg { --mdc-icon-size: 48px; }
+  .ring .num b { font-size: 19px; font-weight: var(--ha-font-weight-medium, 500); font-variant-numeric: tabular-nums; }
+  .ring .num small { font-size: 10px; color: var(--secondary-text-color); margin-top: 1px; }
+  .ring .num ha-icon { --mdc-icon-size: 24px; color: var(--c); display: flex; }
+  .wr.soon .ring .bg { stroke: color-mix(in srgb, var(--c) 30%, transparent); }
+  .r-name, .r-date { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+  .r-name { margin-top: 4px; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.3; color: var(--primary-text-color); }
+  .wr.soon .r-name { color: var(--c); font-weight: var(--ha-font-weight-bold, 600); }
+  .r-date { font-size: 11px; line-height: 1.25; color: var(--secondary-text-color); }
+  /* Schmale Spalte (Handy, halbe Breite): kleinerer Ring */
+  @container (max-width: 59px) {
+    .ring { width: 46px; height: 46px; }
+    .ring .num b { font-size: 16px; }
+    .ring .num small { font-size: 9px; }
+    .ring .num ha-icon { --mdc-icon-size: 20px; }
+    .r-name { font-size: 11px; }
+    .r-date { font-size: 10px; }
   }
 
   .empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
     color: var(--secondary-text-color); font-size: 13px; padding: 8px 0; grid-column: 1 / -1; }
   @keyframes moon-w-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  .row.enter, .tile.enter { animation: moon-w-in .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
-  @media (prefers-reduced-motion: reduce) { .row.enter, .tile.enter { animation: none; } }
+  .enter { animation: moon-w-in .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
+  ha-card.still .enter { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .enter { animation: none; } }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -458,6 +465,7 @@ class HaMoonWasteCardEditor extends MoonEditorBase {
       count: "Anzahl Termine",
       days: "Vorschau (Tage)",
       highlight_days: "Hervorheben ab (Tage vorher)",
+      ring_days: "Ring voll in (Tage)",
       title: "Titel (leer = ohne Kopf)",
       subtitle: "Untertitel",
       icon: "Icon",
@@ -467,11 +475,14 @@ class HaMoonWasteCardEditor extends MoonEditorBase {
   get _helpers() {
     return {
       highlight_days: "0 = nur heute, 1 = heute und morgen.",
+      count: "Leer = 2 Kacheln bzw. 3 Ringe.",
+      ring_days: "Der Ring füllt sich über so viele Tage bis zur Abfuhr.",
       layout: "Farbe und Icon je Abfallart kommen aus dem Titel. Eigene Arten im YAML unter types (match, name, icon, color).",
     };
   }
 
-  _schema() {
+  _schema(config) {
+    const rings = config?.layout === "rings";
     return [
       { name: "entity", required: true, selector: { entity: { domain: "calendar" } } },
       {
@@ -480,8 +491,8 @@ class HaMoonWasteCardEditor extends MoonEditorBase {
           select: {
             mode: "box",
             options: [
-              { value: "list", label: "Zeilen" },
               { value: "tiles", label: "Kacheln" },
+              { value: "rings", label: "Countdown-Ringe" },
             ],
           },
         },
@@ -493,6 +504,15 @@ class HaMoonWasteCardEditor extends MoonEditorBase {
           { name: "count", selector: { number: { min: 1, max: 8, step: 1, mode: "box" } } },
           { name: "highlight_days", selector: { number: { min: 0, max: 7, step: 1, mode: "box" } } },
         ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: rings ? "Ringe" : "Kacheln",
+        icon: "mdi:palette",
+        schema: rings
+          ? [{ name: "ring_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box", unit_of_measurement: "d" } } }]
+          : summaryStyleSchema(),
       },
       {
         type: "expandable",
@@ -531,7 +551,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "ha-moon-waste-card",
   name: "Moon Waste (Abfallkalender)",
-  description: "Die nächsten Abfuhrtermine – als Zeilen oder Kacheln, Farbe und Icon je Abfallart",
+  description: "Die nächsten Abfuhrtermine – als Kacheln oder Countdown-Ringe, Farbe und Icon je Abfallart",
   preview: true,
 });
 

@@ -582,11 +582,13 @@ Farben der Status-Punkte lassen sich im Theme mit `--moon-home` und `--moon-away
 
 `type: custom:ha-moon-waste-card`
 
-Die nächsten Abfuhrtermine aus dem Abfallkalender – passt mit 2 Terminen in eine Zelle von 6×2.
-Zwei Darstellungen:
+Die nächsten Abfuhrtermine aus dem Abfallkalender – im Moon-Stil wie die Geräte- und Fahrzeugkarte. Zwei Darstellungen:
 
-- **list** (Standard): Zeilen mit Icon im farbigen Kreis, Abfallart und Datum, rechts „Morgen“ bzw. „in 4 Tagen“
-- **tiles**: getönte Kacheln nebeneinander mit grossem „Morgen“
+- **tiles** (Standard): Moon-Kacheln mit Icon im farbigen Kreis, „Morgen“ / „in 4 Tagen“ und darunter Abfallart · Datum.
+  In 6×2 passen zwei Kacheln übereinander, auf breiten Karten stehen sie nebeneinander (Spalten automatisch oder fest).
+- **rings**: Countdown-Ringe wie die Hinweis-Ringe der Gerätekarte – je Termin ein Ring mit den verbleibenden Tagen,
+  der sich füllt, je näher die Abfuhr ist (`ring_days`). Bald fällige Termine zeigen das Icon im Ring.
+  Die Ringe stehen immer in einer Reihe; was nicht Platz hat, wird ausgeblendet.
 
 Termine von heute und morgen werden in der Farbe der Abfallart hervorgehoben (`highlight_days`). Farbe und Icon
 kommen aus dem Titel des Termins: Papier, Karton, Grüngut/Bio, Kehricht/Restmüll, Plastik/Wertstoff, Glas,
@@ -595,7 +597,7 @@ Metall, Sperrgut, Sonderabfall, Christbaum. Eigene Arten ergänzen oder überste
 ```yaml
 type: custom:ha-moon-waste-card
 entity: calendar.abfall
-layout: list                 # tiles = Kacheln
+layout: tiles                # rings = Countdown-Ringe
 count: 2
 types:
   - match: Altmetall         # Text im Titel oder /Regex/
@@ -607,10 +609,14 @@ types:
 | Option               | Standard | Beschreibung                                                          |
 | -------------------- | -------- | --------------------------------------------------------------------- |
 | `entity`, `entities` | –        | Abfallkalender (mehrere möglich; doppelte Termine erscheinen einmal)  |
-| `layout`             | `list`   | `list` = Zeilen, `tiles` = Kacheln                                    |
-| `count`              | `2`      | Anzahl Termine                                                        |
+| `layout`             | `tiles`  | `tiles` = Kacheln, `rings` = Countdown-Ringe (frühere `list` → `tiles`) |
+| `count`              | `2` / `3` | Anzahl Termine (Kacheln 2, Ringe 3)                                  |
 | `days`               | `60`     | So weit voraus wird gesucht                                           |
 | `highlight_days`     | `1`      | Hervorheben ab so vielen Tagen vorher (0 = nur heute)                 |
+| `ring_days`          | `14`     | Ringe: über so viele Tage füllt sich der Ring bis zur Abfuhr          |
+| `summary_style`      | `tiles`  | Kacheln: `tiles` = leicht schattiert, `plain` = ohne Hintergrund      |
+| `summary_columns`    | `auto`   | Kacheln: Spalten `auto` (nach Breite) oder fest 2–5                   |
+| `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe der Kacheln (wie bei den anderen Karten) |
 | `types`              | –        | Eigene Abfallarten: `match`, `name`, `icon`, `color`                  |
 | `title`, `subtitle`, `icon` | – | Optionaler Kopf (ohne Titel kein Kopf)                             |
 | `animate`            | `true`   | Einblenden                                                            |
