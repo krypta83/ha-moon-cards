@@ -149,9 +149,27 @@ const GRID_STYLE = `
   .cell:not(.fit-rows) > * { height: auto; }
   .empty { padding: 24px 0; text-align: center; color: var(--secondary-text-color); }
 
+  /* Wie der Mehr-Info-Dialog von HA (haStyleDialogFixedTop): oben fixiert, springt nicht bei Inhaltsänderungen;
+     auf dem Handy Bottom-Sheet fast in voller Höhe */
+  ha-adaptive-dialog, ha-dialog {
+    --vertical-align-dialog: flex-start;
+    --dialog-surface-margin-top: var(--ha-space-10, 40px);
+    --ha-dialog-max-height: calc(100vh - var(--dialog-surface-margin-top) - var(--ha-space-2, 8px) - var(--safe-area-inset-y, 0px));
+    --mdc-dialog-max-height: var(--ha-dialog-max-height);
+    --ha-bottom-sheet-height: calc(100vh - max(var(--safe-area-inset-top, 0px), 48px));
+    --ha-bottom-sheet-max-height: var(--ha-bottom-sheet-height);
+  }
+  @supports (height: 1dvh) {
+    ha-adaptive-dialog, ha-dialog {
+      --ha-dialog-max-height: calc(100dvh - var(--dialog-surface-margin-top) - var(--ha-space-2, 8px) - var(--safe-area-inset-y, 0px));
+      --ha-bottom-sheet-height: calc(100dvh - max(var(--safe-area-inset-top, 0px), 48px));
+    }
+  }
+
   /* Ersatz ohne HA (Testseiten) */
   dialog.fallback {
-    border: none; border-radius: 24px; padding: 0; width: min(var(--w, 580px), 95vw); max-height: 90vh;
+    border: none; border-radius: 24px; padding: 0; width: min(var(--w, 580px), 95vw);
+    margin: 40px auto auto; max-height: calc(100dvh - 48px);
     background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 12px 48px rgba(0,0,0,.25);
   }
   dialog.fallback::backdrop { background: rgba(0, 0, 0, .32); }
