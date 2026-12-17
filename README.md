@@ -333,6 +333,7 @@ buttons:
 | `range_entity`          | –          | Reichweite                                                       |
 | `battery_entity`        | –          | Ladestand bzw. Tankfüllung in % (Balken, ab ≤ 20 % rot)          |
 | `charge_limit_entity`   | –          | Ladeziel in % (Markierung im Balken)                             |
+| `last_known`          | `true`     | Ist ein Wert „unbekannt“ oder „nicht verfügbar“ (z.B. Tesla im Schlafmodus), zeigt die Karte den letzten bekannten Wert mit „Stand 14:32“. Ohne bekannten Wert erscheint ein Platzhalter |
 | `charging_entity`       | –          | Ladestatus-Sensor (`starting`/`charging` = lädt, `complete`, `stopped` …) oder binär; leer = Ladeleistung > 0 |
 | `charging_power_entity` | –          | Ladeleistung („Lädt 11 kW“)                                      |
 | `charging_color`        | `green`    | Farbe beim Laden (übersteuert alle anderen Farben)               |

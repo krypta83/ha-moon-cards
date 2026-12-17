@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.48.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.49.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.48.0";
+const VERSION = "1.49.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6651,6 +6651,7 @@ console.info(`%c HA-MOON-APPLIANCE-CARD %c v${VERSION} `, "background:#ff6f22;co
  * odometer_entity: sensor.auto_kilometerstand
  * temperature_entity: sensor.auto_innentemperatur
  * location_entity: device_tracker.auto
+ * last_known: true                         # unbekannt/nicht verfügbar: letzten bekannten Wert zeigen (sonst Platzhalter)
  * summary_style: plain                     # Schnellaktionen: plain (Tasten) | tiles (Kacheln mit Zustand)
  * summary_columns: auto                    # auto | 2–5
  * summary_color: green                     # Farbe der Kacheln (leer = neutral), summary_color_custom, summary_opacity
@@ -6672,6 +6673,7 @@ const DEFAULTS = {
   summary_style: "plain",
   summary_columns: "auto",
   animate: true,
+  last_known: true,
 };
 
 const TYPES = {
@@ -6697,6 +6699,7 @@ const STRINGS = {
     odometer: "Km-Stand",
     inside: "Innen",
     inside_short: "innen",
+    as_of: "Stand",
     until: "bis",
     location: "Standort",
     lock: "Schloss",
@@ -6718,6 +6721,7 @@ const STRINGS = {
     odometer: "Odometer",
     inside: "Inside",
     inside_short: "inside",
+    as_of: "As of",
     until: "until",
     location: "Location",
     lock: "Lock",
@@ -6741,6 +6745,42 @@ const RAW_TEXT = {
 // Zustände, in denen eine Schnelltaste als „an“ gilt
 const ON_STATES = new Set(["on", "open", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "active", "armed_away", "armed_home"]);
 const TICK_MS = 60 * 1000;
+
+/* ---------- Letzte bekannte Werte (z.B. Tesla im Schlafmodus: „unbekannt“) ---------- */
+const BAD = new Set(["unknown", "unavailable"]);
+// Werte, die auch später noch stimmen; Ladeleistung und Ladeende veralten zu schnell
+const KEEP_KEYS = [
+  "battery_entity", "range_entity", "charge_limit_entity", "charging_entity", "plugged_entity",
+  "lock_entity", "odometer_entity", "temperature_entity", "location_entity",
+];
+const LAST = new Map(); // entity_id → gespeicherter Zustand (gleiches Objekt, solange unverändert)
+const lastKey = (id) => `ha-moon-last:${id}`;
+function lastGet(id) {
+  if (LAST.has(id)) return LAST.get(id);
+  let v = null;
+  try {
+    const raw = JSON.parse(localStorage.getItem(lastKey(id)) || "null");
+    if (raw?.s != null) v = { entity_id: id, state: raw.s, attributes: raw.a || {}, last_updated: raw.t, last_changed: raw.t, stale: true };
+  } catch (e) {
+    /* kein localStorage */
+  }
+  LAST.set(id, v);
+  return v;
+}
+function lastSave(id, st) {
+  const cur = LAST.get(id);
+  if (cur && cur.state === st.state && cur.last_updated === st.last_updated) return;
+  const a = st.attributes || {};
+  const attrs = {};
+  for (const k of ["unit_of_measurement", "device_class", "friendly_name", "icon", "current_temperature"]) if (a[k] != null) attrs[k] = a[k];
+  const t = st.last_updated || new Date().toISOString();
+  LAST.set(id, { entity_id: id, state: st.state, attributes: attrs, last_updated: t, last_changed: t, stale: true });
+  try {
+    localStorage.setItem(lastKey(id), JSON.stringify({ s: st.state, a: attrs, t }));
+  } catch (e) {
+    /* voll oder gesperrt */
+  }
+}
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const num = (st) => {
@@ -6784,13 +6824,50 @@ class HaMoonVehicleCard extends MoonCardBase {
     if (!config) throw new Error("Invalid configuration");
     this._config = { ...DEFAULTS, ...config };
     this._animDone = false;
+    if (this._realHass) this._hass = this._stabilize(this._realHass);
     this._render();
   }
 
   set hass(hass) {
     const old = this._hass;
+    this._realHass = hass;
+    hass = this._stabilize(hass);
     this._hass = hass;
     if (!old || this._watched.some((e) => old.states[e] !== hass.states[e])) this._render();
+  }
+
+  /** Unbekannte Werte durch die zuletzt bekannten ersetzen (Zustände bleiben dieselben Objekte, solange nichts ändert) */
+  _stabilize(hass) {
+    const c = this._config;
+    this._staleAt = null;
+    if (!c || !hass?.states) return hass;
+    const over = {};
+    let any = false;
+    for (const k of KEEP_KEYS) {
+      const id = c[k];
+      if (!id) continue;
+      const st = hass.states[id];
+      if (st && !BAD.has(st.state)) {
+        lastSave(id, st);
+        continue;
+      }
+      if (c.last_known === false) continue;
+      const last = lastGet(id);
+      if (!last) continue;
+      over[id] = last;
+      any = true;
+      const t = Date.parse(last.last_updated);
+      if (Number.isFinite(t) && (this._staleAt == null || t > this._staleAt)) this._staleAt = t;
+    }
+    if (!any) return hass;
+    const states = new Proxy(hass.states, { get: (o, p) => (p in over ? over[p] : o[p]) });
+    return Object.create(hass, { states: { value: states } });
+  }
+
+  /** Wert unbekannt und kein früherer bekannt: Platzhalter */
+  _unknown(id) {
+    const st = id && this._hass?.states[id];
+    return !!st && BAD.has(st.state);
   }
 
   connectedCallback() {
@@ -6868,7 +6945,7 @@ class HaMoonVehicleCard extends MoonCardBase {
     const st = this._hass.states[entity];
     const v = num(st);
     const u = st?.attributes?.unit_of_measurement;
-    if (v == null) return esc(this._stateText(entity) || "–");
+    if (v == null) return BAD.has(st?.state) ? `<span class="skel"></span>` : esc(this._stateText(entity) || "–");
     const dec = decimals ?? (String(st.state).includes(".") ? Math.min(1, String(st.state).split(".")[1].length) : 0);
     return `${this._fmt(v, dec)}${u ? ` <span class="unit">${esc(u)}</span>` : ""}`;
   }
@@ -6982,8 +7059,9 @@ class HaMoonVehicleCard extends MoonCardBase {
     const level = num(h.states[c.battery_entity]);
     const limit = num(h.states[c.charge_limit_entity]);
     const hasRange = !!(c.range_entity && h.states[c.range_entity]);
-    const hasLevel = level != null;
-    const loc = c.location_entity && h.states[c.location_entity] ? this._stateText(c.location_entity) : "";
+    const levelSkel = level == null && this._unknown(c.battery_entity);
+    const hasLevel = level != null || levelSkel;
+    const loc = c.location_entity && h.states[c.location_entity] && !this._unknown(c.location_entity) ? this._stateText(c.location_entity) : "";
     // Innentemperatur: eigener Sensor, sonst Klimaanlage (alte Option climate_entity oder in den Schnellaktionen)
     const clId = c.climate_entity || this._buttonList.find((b) => b.entity?.startsWith("climate."))?.entity;
     const cl = clId && h.states[clId];
@@ -6997,7 +7075,7 @@ class HaMoonVehicleCard extends MoonCardBase {
     const insideTxt = inside ? `${inside} ${t.inside_short}` : "";
     const odo = num(h.states[c.odometer_entity]);
     const odoTxt = odo != null ? `${this._fmt(odo, 0)} ${h.states[c.odometer_entity].attributes?.unit_of_measurement || "km"}` : "";
-    const levelHtml = hasLevel ? `<b>${this._fmt(level, 0)} %</b>` : "";
+    const levelHtml = levelSkel ? `<span class="skel sm"></span>` : hasLevel ? `<b>${this._fmt(level, 0)} %</b>` : "";
     // Laden: „Lädt 11 kW · bis 15:40“, angeschlossen: Ladestatus
     let chargeHtml = "";
     if (charging) {
@@ -7010,15 +7088,23 @@ class HaMoonVehicleCard extends MoonCardBase {
     }
 
     // Kopf: Untertitel und Schloss
-    const rangeTxt = hasRange ? this._stateText(c.range_entity) : "";
+    const rangeTxt = hasRange && !this._unknown(c.range_entity) ? this._stateText(c.range_entity) : "";
     const subParts = compact ? [rangeTxt, loc || insideTxt] : [loc, insideTxt];
+    // Letzte bekannte Werte: „Stand 14:32“ (bzw. Datum, wenn nicht von heute)
+    if (this._staleAt) {
+      const d = new Date(this._staleAt);
+      const today = d.toDateString() === new Date().toDateString();
+      subParts.push(`${t.as_of} ${today ? this._fmtTime(d) : d.toLocaleDateString(this._locale, { day: "numeric", month: "numeric" })}`);
+    }
+    card.classList.toggle("stale", !!this._staleAt);
     root.querySelector(".subtitle").textContent = subParts.filter(Boolean).join(" · ") || t.parked;
     const end = root.querySelector(".header-end");
     let btnHtml = "";
     if (c.lock_entity && h.states[c.lock_entity]) {
       const locked = h.states[c.lock_entity].state === "locked";
-      btnHtml = `<button class="hbtn${locked ? "" : " warn"}" data-btn="lock" title="${esc(locked ? t.locked : t.unlocked)}"><ha-icon icon="${
-        locked ? "mdi:lock" : "mdi:lock-open-variant"
+      const unk = this._unknown(c.lock_entity);
+      btnHtml = `<button class="hbtn${locked || unk ? "" : " warn"}" data-btn="lock" title="${esc(unk ? this._stateText(c.lock_entity) : locked ? t.locked : t.unlocked)}"><ha-icon icon="${
+        unk ? "mdi:lock-question" : locked ? "mdi:lock" : "mdi:lock-open-variant"
       }"></ha-icon></button>`;
     }
     if (end.dataset.sig !== btnHtml) {
@@ -7041,7 +7127,7 @@ class HaMoonVehicleCard extends MoonCardBase {
       set(".range", hasRange ? this._valueHtml(c.range_entity, 0) : "");
       set(".r-sub", esc(odoTxt));
       set(".l-label", esc(c.vehicle_type === "combustion" ? t.tank : t.battery));
-      set(".level", hasLevel ? `${this._fmt(level, 0)} <span class="unit">%</span>` : "");
+      set(".level", levelSkel ? `<span class="skel"></span>` : hasLevel ? `${this._fmt(level, 0)} <span class="unit">%</span>` : "");
       set(".l-sub", chargeHtml || (limit != null ? esc(`${t.target} ${this._fmt(limit, 0)} %`) : ""));
       main.classList.toggle("nosub", !odoTxt && !chargeHtml && limit == null);
     }
@@ -7053,7 +7139,9 @@ class HaMoonVehicleCard extends MoonCardBase {
     // Balken: Ladestand mit Markierung für das Ladeziel
     const prog = root.querySelector(".progress");
     prog.hidden = c.show_progress === false || !hasLevel;
-    if (hasLevel) {
+    prog.classList.toggle("skel-bar", levelSkel);
+    if (levelSkel) root.querySelector(".fill").style.width = "0%";
+    if (level != null) {
       const fill = root.querySelector(".fill");
       const w = `${Math.max(0, Math.min(100, level)).toFixed(1)}%`;
       if (!this._animDone && c.animate !== false) {
@@ -7320,6 +7408,27 @@ const STYLE = `
   @keyframes moon-bolt { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
   ha-card.charging.still *, ha-card.charging.still *::after { animation: none !important; }
   @media (prefers-reduced-motion: reduce) { ha-card.charging *, ha-card.charging *::after { animation: none !important; } }
+  /* Unbekannt ohne früheren Wert: Platzhalter, der sanft schimmert */
+  .skel {
+    display: inline-block; width: 3.4em; height: .78em; vertical-align: middle; border-radius: 6px;
+    background: linear-gradient(90deg,
+      color-mix(in srgb, var(--primary-text-color) 7%, transparent) 25%,
+      color-mix(in srgb, var(--primary-text-color) 15%, transparent) 50%,
+      color-mix(in srgb, var(--primary-text-color) 7%, transparent) 75%) 0 0 / 200% 100%;
+    animation: moon-skel 1.4s ease-in-out infinite;
+  }
+  .skel.sm { width: 2.6em; height: .9em; }
+  .progress.skel-bar { background: linear-gradient(90deg,
+      color-mix(in srgb, var(--primary-text-color) 6%, transparent) 25%,
+      color-mix(in srgb, var(--primary-text-color) 13%, transparent) 50%,
+      color-mix(in srgb, var(--primary-text-color) 6%, transparent) 75%) 0 0 / 200% 100%;
+    animation: moon-skel 1.4s ease-in-out infinite; }
+  .progress.skel-bar .limit { display: none; }
+  @keyframes moon-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  ha-card.still .skel, ha-card.still .skel-bar { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .skel, .skel-bar { animation: none; } }
+  /* Letzte bekannte Werte: leicht zurückgenommen */
+  ha-card.stale .kpi-value, ha-card.stale .c-val, ha-card.stale .progress { opacity: .62; }
   .limit {
     position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px;
     background: var(--primary-text-color); opacity: .45;
@@ -7449,6 +7558,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
       temperature_entity: "Innentemperatur (Untertitel)",
       odometer_entity: "Kilometerstand",
       show_progress: "Ladestand-Balken anzeigen",
+      last_known: "Letzte bekannte Werte statt „unbekannt“",
     };
   }
 
@@ -7561,6 +7671,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
               { name: "charging_color", selector: { ui_color: { default_color: "green" } } },
               { name: "show_progress", selector: { boolean: {} } },
               { name: "animate", selector: { boolean: {} } },
+              { name: "last_known", selector: { boolean: {} } },
             ],
           },
         ],
