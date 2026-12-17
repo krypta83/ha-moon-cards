@@ -92,6 +92,13 @@
       cell.append(el); window.cards.push(el);
     }
   }
+  // Ohne Raster (wie in grid/Popup): size small/medium/large
+  out.insertAdjacentHTML("beforeend", `<h2>Ohne Raster (grid-Karte, size)</h2><div class="wrap" id="w-free" style="display:grid;grid-template-columns:repeat(2,250px);width:508px"></div>`);
+  for (const [size, lay] of [["medium", "album"], ["small", "album"], ["large", "album"], ["medium", "tile"], ["medium", "background"]]) {
+    const el = document.createElement("ha-moon-media-player-card");
+    el.setConfig({ entity: ENT, layout: lay, size, show_chip: false });
+    el.hass = hass; document.getElementById("w-free").append(el); window.cards.push(el);
+  }
 </script>
 </body>
 </html>

@@ -700,6 +700,11 @@ const STYLE = `
   /* ---------- Album: Cover gross ---------- */
   .L-album .mp { flex-direction: row; }
   .L-album .cov { flex: none; align-self: stretch; aspect-ratio: 1; height: auto; }
+  /* Ohne Raster (z.B. in grid/vertical-stack) ist die Höhe nicht fest: Breite aus der Grösse */
+  ha-card:not(.fit).L-album .cov { aspect-ratio: auto; width: 54px; }
+  ha-card:not(.fit).L-album.sz2 .cov { width: 118px; }
+  ha-card:not(.fit).L-album.sz3 .cov { width: 182px; }
+  ha-card:not(.fit).L-album.sz4 .cov { width: 246px; }
   .L-album .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; position: relative; }
   .L-album .body::before {
     content: ""; position: absolute; inset: 0; pointer-events: none;
