@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Media Player Card – Test</title>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 20px 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --primary-color:#03a9f4; }
+  .section { width: 508px; display: grid; grid-template-columns: repeat(12, minmax(0,1fr)); grid-auto-rows: 56px; gap: 8px; --row-height: 56px; --row-gap: 8px; }
+  .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 18px; }
+  .c6 { grid-column: span 6; } .c12 { grid-column: span 12; }
+  .r1 { grid-row: span 1; } .r2 { grid-row: span 2; } .r3 { grid-row: span 3; } .r4 { grid-row: span 4; }
+  h2 { font-size: 15px; margin: 14px 0 8px; }
+  .bar { position: sticky; top: 0; background: #f4f1ea; padding: 8px 0; z-index: 3; display: flex; gap: 6px; flex-wrap: wrap; }
+  .bar button { border: 1px solid #e4ded3; background: #fff; border-radius: 99px; padding: 5px 12px; cursor: pointer; }
+  .bar button.on { background: #2b2620; color: #fff; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"var(--ha-card-background, var(--card-background-color))",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {});
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<div id="out"></div>
+<script type="module">
+  await customElements.whenDefined("ha-moon-media-player-card");
+  const svg = (s) => "data:image/svg+xml," + encodeURIComponent(s);
+  const COVER1 = svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b1d8f"/><stop offset=".55" stop-color="#b5179e"/><stop offset="1" stop-color="#ff9e00"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><circle cx="64" cy="40" r="20" fill="#ffd166"/><path d="M0 74 L22 58 L40 70 L62 52 L100 76 V100 H0Z" fill="#1b0f3b"/></svg>`);
+  const COVER2 = svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0f4c5c"/><g fill="none" stroke="#9fe2d6" stroke-width="1.4">${Array.from({length: 9}, (_, i) => `<path d="M0 ${30 + i * 6} Q25 ${22 + i * 6} 50 ${30 + i * 6} T100 ${30 + i * 6}"/>`).join("")}</g><circle cx="30" cy="26" r="9" fill="#f4e9cd"/></svg>`);
+  const ALL = 1 | 2 | 4 | 8 | 16 | 32 | 128 | 256 | 16384 | 32768 | 262144;
+  const now = () => new Date().toISOString();
+  const states = {
+    "media_player.musik": { entity_id: "media_player.musik", state: "playing", attributes: { friendly_name: "Wohnzimmer", supported_features: ALL,
+      media_content_type: "music", media_title: "Neon Nights", media_artist: "Aurora Lane", media_album_name: "Afterglow", app_name: "Spotify",
+      media_duration: 243, media_position: 102, media_position_updated_at: now(), volume_level: 0.55, shuffle: true, repeat: "all", entity_picture: COVER1 } },
+    "media_player.plex": { entity_id: "media_player.plex", state: "playing", attributes: { friendly_name: "Plex (TV Stube)", supported_features: 1 | 2 | 16 | 32 | 16384 | 4 | 8,
+      media_content_type: "episode", media_series_title: "Die Bergwacht", media_season: 3, media_episode: 7, media_title: "Gefährlicher Abstieg",
+      username: "anna", app_name: "Plex", media_duration: 2712, media_position: 1500, media_position_updated_at: now(), volume_level: 0.3, entity_picture: COVER2 } },
+    "media_player.film": { entity_id: "media_player.film", state: "paused", attributes: { friendly_name: "Beamer", supported_features: 1 | 2 | 16384 | 128 | 256,
+      media_content_type: "movie", media_title: "Der lange Weg nach Hause", app_name: "Kodi", media_duration: 6840, media_position: 2210, media_position_updated_at: now() } },
+    "media_player.kueche": { entity_id: "media_player.kueche", state: "off", attributes: { friendly_name: "Küche", supported_features: 128 | 256 } },
+  };
+  const hass = {
+    locale: { language: "de-CH" }, language: "de", states: { ...states }, entities: {}, devices: {},
+    callService(d, s, data) {
+      console.log("svc", d, s, JSON.stringify(data));
+      const id = data.entity_id, st = hass.states[id];
+      const a = { ...st.attributes };
+      let state = st.state;
+      if (s === "media_pause") { state = "paused"; }
+      if (s === "media_play") { state = "playing"; a.media_position_updated_at = now(); }
+      if (s === "shuffle_set") a.shuffle = data.shuffle;
+      if (s === "repeat_set") a.repeat = data.repeat;
+      if (s === "volume_set") a.volume_level = data.volume_level;
+      if (s === "media_seek") { a.media_position = data.seek_position; a.media_position_updated_at = now(); }
+      if (s === "turn_on") state = "idle";
+      window.lastCall = [s, data];
+      setTimeout(() => setState(id, state, a), 50);
+    },
+  };
+  const setState = (id, state, attributes) => {
+    hass.states = { ...hass.states, [id]: { ...hass.states[id], state, attributes } };
+    for (const c of window.cards) c.hass = { ...hass };
+  };
+  window.setState = setState; window.hassObj = hass;
+
+  const SIZES = [["c6 r1", 6, 1], ["c6 r2", 6, 2], ["c6 r3", 6, 3], ["c6 r4", 6, 4], ["c12 r2", 12, 2], ["c12 r4", 12, 4]];
+  const LAYOUTS = [["album", "Album (Standard)"], ["tile", "Kachel"], ["background", "Hintergrund"]];
+  let ENT = new URLSearchParams(location.search).get("e") || "media_player.musik";
+  const bar = document.getElementById("bar");
+  bar.innerHTML = Object.keys(states).map((e) => `<button data-e="${e}" class="${e === ENT ? "on" : ""}">${e.split(".")[1]}</button>`).join("");
+  bar.onclick = (ev) => { const e = ev.target.dataset.e; if (e) location.search = "?e=" + e; };
+  window.cards = [];
+  const out = document.getElementById("out");
+  for (const [lay, name] of LAYOUTS) {
+    out.insertAdjacentHTML("beforeend", `<h2>${name}</h2><div class="wrap" id="w-${lay}"></div>`);
+    const w = document.getElementById(`w-${lay}`);
+    // 6er links in einer Section, 12er in einer zweiten
+    const s6 = document.createElement("div"); s6.className = "section"; w.append(s6);
+    const s12 = document.createElement("div"); s12.className = "section"; w.append(s12);
+    for (const [cls, cols, rows] of SIZES) {
+      const cell = document.createElement("div"); cell.className = cls;
+      (cols === 6 ? s6 : s12).append(cell);
+      const el = document.createElement("ha-moon-media-player-card");
+      el.setConfig({ entity: ENT, layout: lay, grid_options: { columns: cols, rows } });
+      el.layout = "grid"; el.hass = hass;
+      cell.append(el); window.cards.push(el);
+    }
+  }
+</script>
+</body>
+</html>

@@ -624,6 +624,56 @@ types:
 | `title`, `subtitle`, `icon` | – | Optionaler Kopf (ohne Titel kein Kopf)                             |
 | `animate`            | `true`   | Einblenden                                                            |
 
+## HA Moon Media Player Card
+
+`type: custom:ha-moon-media-player-card`
+
+Mediaplayer mit Cover, Titel, Fortschritt, Steuerung und Lautstärke. Drei Darstellungen, die sich der Rastergrösse anpassen:
+1 Zeile wie eine Kachel, 2 Zeilen kompakt, ab 3 Zeilen grosse Steuerung, ab 4 Zeilen Lautstärke; 12 Spalten nutzen die Breite.
+
+- **album** (Standard): Cover quadratisch am Rand, volle Höhe
+- **tile**: Cover statt Icon, wie die anderen Moon-Karten
+- **background**: Cover füllt die Karte, weisse Schrift; bei 12 Spalten läuft das Cover rechts weich aus
+
+Die Farbe kommt aus dem Cover (Fortschritt, Play-Taste), ausser `color` ist gesetzt.
+
+**Zusatzinfos automatisch:** Bei Serien steht oben der Serientitel, darunter `Status · S03E07 · Folgentitel · Benutzer`
+(Status nur, wenn nicht abgespielt wird). Bei Musik `Interpret`, bei Sendern der Sender, sonst die App. Ab 3 Zeilen bricht die
+zweite Zeile um, grosse Karten zeigen zusätzlich Album bzw. App. Eigene Reihenfolge mit `secondary_info`.
+
+```yaml
+type: custom:ha-moon-media-player-card
+entity: media_player.plex_tv_stube
+layout: album
+secondary_info:
+  - state
+  - episode
+  - episode_title
+  - user
+grid_options:
+  columns: 6
+  rows: 2
+```
+
+| Option                | Standard  | Beschreibung |
+|-----------------------|-----------|--------------|
+| `entity`              | –         | Mediaplayer |
+| `layout`              | `album`   | `album`, `tile`, `background` |
+| `name`                | Entität   | Name des Players (Chip und ausgeschaltet) |
+| `primary_info`        | `auto`    | `auto` (Serie, sonst Titel), `title`, `series`, `player` |
+| `secondary_info`      | `auto`    | Liste: `state`, `artist`, `album`, `series`, `episode` (S01E02), `episode_title`, `title`, `channel`, `app`, `source`, `user`, `player` |
+| `show_chip`           | `true`    | Player · App mit Equalizer (ab 3 Zeilen, Hintergrund ab 2) |
+| `show_progress`       | `true`    | Fortschritt; antippen springt im Titel (wenn der Player es kann) |
+| `show_controls`       | `true`    | Zurück, Play/Pause, Weiter |
+| `show_shuffle_repeat` | `true`    | Zufall und Wiederholen (ab 3 Zeilen) |
+| `show_volume`         | `true`    | Lautstärke (ab 4 Zeilen) |
+| `cover_shape`         | `rounded` | Darstellung `tile`: `rounded` oder `round` |
+| `color`               | –         | Feste Akzentfarbe statt Farbe aus dem Cover |
+| `size`                | `medium`  | Nur ohne Sections-Raster: `small`, `medium`, `large` |
+| `tap_action` …        | Details   | Standard-Aktionen wie bei allen Moon-Karten |
+
+Tasten erscheinen nur, wenn der Player sie unterstützt. Ausgeschaltet zeigt die Karte eine Einschalt-Taste.
+
 ## HA Moon Popup Card
 
 `type: custom:ha-moon-popup-card`
