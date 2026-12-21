@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HA Moon Temperature Card – Test</title>
+<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
+<style>
+  body { background:#f4f1ea; font-family: system-ui, sans-serif; padding: 24px;
+    --primary-text-color:#2b2620; --secondary-text-color:#7a7168; --divider-color:#e4ded3;
+    --card-background-color:#fff; --primary-color:#03a9f4; }
+  .section { width: 508px; display: grid; grid-template-columns: repeat(12, minmax(0,1fr)); grid-auto-rows: auto; gap: 8px; margin-bottom: 24px; align-items: start; --row-height: 56px; --row-gap: 8px; }
+  .cell { grid-column: span 6; } .wide { grid-column: span 12; }
+  h3 { font-size: 13px; color:#7a7168; font-weight: 500; }
+  button { border: 1px solid #e4ded3; background: #fff; border-radius: 99px; padding: 5px 12px; cursor: pointer; margin-right: 6px; }
+</style>
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
+  });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes(){ return ["icon"]; }
+    attributeChangedCallback(){ const i=this.getAttribute("icon"); this.innerHTML=`<iconify-icon icon="${i}" width="${parseInt(getComputedStyle(this).getPropertyValue("--mdc-icon-size"))||24}"></iconify-icon>`; }
+  });
+</script>
+<script type="module" src="../dist/ha-moon-cards.js"></script>
+</head>
+<body>
+<div><button id="wet">Bad: Feuchte 72 %</button><button id="hot">Küche: 26.8 °C</button><button id="off">Flur nicht verfügbar</button></div>
+<h3>6 Spalten (auto) · 6 Spalten ohne Titel, ohne Verlauf</h3>
+<div class="section"><div class="cell" id="a"></div><div class="cell" id="b"></div></div>
+<h3>12 Spalten mit Temperatur-Hinweis ab 25 °C, unter 17 °C</h3>
+<div class="section"><div class="wide" id="c"></div></div>
+<script type="module">
+  await customElements.whenDefined("ha-moon-temperature-card");
+  const R = [
+    ["wohnzimmer", "Wohnzimmer", "mdi:sofa", 20.7, 45, 19.9, 21.3],
+    ["essen", "Essen", "mdi:silverware-fork-knife", 20.6, 47, 19.8, 21.6],
+    ["kueche", "Küche", "mdi:stove", 25.4, 49, 20.4, 25.4],
+    ["buero", "Büro", "mdi:desk", 19.8, 44, 19.3, 20.0],
+    ["flur", "Flur", "mdi:door", 21.3, null, 21.3, 21.7],
+    ["bad", "Bad", "mdi:shower", 22.4, 64, 20.9, 23.8],
+    ["schlafen", "Schlafzimmer", "mdi:bed", 18.6, 50, 18.6, 19.9],
+    ["kinder", "Kinder", "mdi:teddy-bear", 16.6, 61, 16.6, 20.0],
+  ];
+  const states = {}, entities = {}, areas = {}, hist = {};
+  for (const [id, name, icon, t, h, mn, mx] of R) {
+    states[`sensor.${id}_temperatur`] = { entity_id: `sensor.${id}_temperatur`, state: String(t), attributes: { unit_of_measurement: "°C", device_class: "temperature", friendly_name: `${name} Temperatur` } };
+    entities[`sensor.${id}_temperatur`] = { area_id: id };
+    areas[id] = { area_id: id, name, icon };
+    if (h != null) states[`sensor.${id}_feuchte`] = { entity_id: `sensor.${id}_feuchte`, state: String(h), attributes: { unit_of_measurement: "%", device_class: "humidity" } };
+    hist[`sensor.${id}_temperatur`] = [{ s: String(mn) }, { s: String((mn + mx) / 2) }, { s: String(mx) }];
+  }
+  window.wsCalls = [];
+  const hass = {
+    locale: { language: "de-CH" }, language: "de", states, entities, devices: {}, areas,
+    async callWS(msg) { window.wsCalls.push(msg); await new Promise((r) => setTimeout(r, 200)); return Object.fromEntries(msg.entity_ids.map((i) => [i, hist[i] || []])); },
+  };
+  window.cards = [];
+  const ents = R.map(([id]) => (states[`sensor.${id}_feuchte`] ? { entity: `sensor.${id}_temperatur`, humidity: `sensor.${id}_feuchte` } : { entity: `sensor.${id}_temperatur` }));
+  const add = (where, cfg) => {
+    const el = document.createElement("ha-moon-temperature-card");
+    el.setConfig(cfg); el.layout = "grid"; el.hass = hass;
+    document.getElementById(where).append(el); window.cards.push(el);
+  };
+  add("a", { title: "Innen", entities: ents, grid_options: { columns: 6, rows: "auto" } });
+  add("b", { title: "", show_range: false, entities: ents.slice(0, 4).map((e, i) => (i === 0 ? { ...e, name: "Lounge", icon: "mdi:sofa-outline" } : e)), grid_options: { columns: 6, rows: "auto" } });
+  add("c", { title: "Innen", subtitle: "", temperature_alert: 25, temperature_low_alert: 17, entities: ents, grid_options: { columns: 12, rows: "auto" } });
+  const set = (id, state) => { hass.states = { ...hass.states, [id]: { ...hass.states[id], state: String(state) } }; for (const c of window.cards) c.hass = { ...hass }; };
+  window.set = set;
+  document.getElementById("wet").onclick = () => set("sensor.bad_feuchte", 72);
+  document.getElementById("hot").onclick = () => set("sensor.kueche_temperatur", 26.8);
+  document.getElementById("off").onclick = () => set("sensor.flur_temperatur", "unavailable");
+</script>
+</body>
+</html>

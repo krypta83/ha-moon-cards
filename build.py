@@ -12,7 +12,7 @@ SRC = ROOT / "src"
 OUT = ROOT / "dist" / "ha-moon-cards.js"
 
 CARDS = [
-    "history", "solar", "chart", "consumption", "flow", "devices", "appliance", "vehicle", "entities", "weather", "stat-tiles", "camera", "people", "waste", "media-player", "popup",
+    "history", "solar", "chart", "consumption", "flow", "devices", "appliance", "vehicle", "entities", "temperature", "weather", "stat-tiles", "camera", "people", "waste", "media-player", "popup",
 ]
 
 IMPORT_RE = re.compile(r'^import\s*\{[^}]*\}\s*from\s*"[^"]+";\s*$', re.M | re.S)

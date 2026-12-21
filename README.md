@@ -401,6 +401,52 @@ Pro Zeile: `entity`, `name`, `icon`, `color`, `attribute` (Wert aus Attribut sta
 HEX; im Editor bis zu 3 Schwellwerte mit Farbwähler),
 `secondary_info` (zusätzlich `entity-id`), `show_toggle`, `tap_action` (Standard Detailansicht), `hold_action`.
 
+## HA Moon Temperature Card
+
+`type: custom:ha-moon-temperature-card`
+
+Raumklima als ruhige Liste im Stil der Entities-Karte: Pro Raum Temperatur und optional Luftfeuchtigkeit.
+Das Icon wird nach der Temperatur eingefärbt. Ab einer Schwelle erscheint am Icon ein Badge mit Ausrufezeichen, und die Feuchte wird rot.
+Unter dem Namen steht der Tagesbereich (Min–Max seit Mitternacht, aus dem Verlauf) mit feinem Balken; die Balken aller Räume
+teilen sich eine Skala, der Strich zeigt den aktuellen Wert. In schmalen Karten (6 Spalten auf dem Handy) steht dort ein Status
+(Angenehm, Kühl, Warm, Feuchte hoch …). Name und Icon kommen ohne Angabe vom Bereich der Entität.
+
+```yaml
+type: custom:ha-moon-temperature-card
+title: Innen
+humidity_alert: 60
+temperature_alert: 25
+entities:
+  - entity: sensor.wohnzimmer_temperatur
+    humidity: sensor.wohnzimmer_feuchte
+  - entity: sensor.bad_temperatur
+    humidity: sensor.bad_feuchte
+    humidity_alert: 70          # Bad darf feuchter sein
+  - entity: sensor.kinder_temperatur
+    name: Kinder
+    icon: mdi:teddy-bear
+color_thresholds:               # Farbe gilt ab dem Wert
+  - { value: -100, color: blue }
+  - { value: 18, color: teal }
+  - { value: 20, color: green }
+  - { value: 23, color: orange }
+  - { value: 25, color: red }
+```
+
+| Option                   | Standard               | Beschreibung |
+|--------------------------|------------------------|--------------|
+| `entities`               | –                      | Räume: `entity` (Temperatur), `humidity`, `name`, `icon`, `color`, Schwellen, `tap_action`, `hold_action` |
+| `title` / `subtitle`     | Raumklima / Ø          | Titel; Untertitel leer = Durchschnitt Temperatur · Feuchte. `title: ""` blendet den Kopf aus |
+| `icon`                   | `mdi:home-thermometer` | Icon im Kopf |
+| `color_thresholds`       | blau → rot             | Icon-Farbe ab Temperatur (im Editor 5 Felder) |
+| `humidity_alert`         | `60`                   | Badge ab dieser Feuchte (leer = aus), pro Raum überschreibbar |
+| `temperature_alert`      | –                      | Badge ab dieser Temperatur, pro Raum überschreibbar |
+| `temperature_low_alert`  | –                      | Badge unter dieser Temperatur, pro Raum überschreibbar |
+| `comfort_min` / `comfort_max` | `19` / `24`       | Status „Kühl“ bzw. „Warm“ ausserhalb dieses Bereichs |
+| `show_range`             | `true`                 | Tagesbereich Min–Max mit Balken |
+| `show_average`           | `true`                 | Durchschnitt im Kopf |
+| `show_alerts`            | `true`                 | Badges und Anzahl Hinweise im Kopf |
+
 ## HA Moon Weather Card
 
 `type: custom:ha-moon-weather-card`
