@@ -138,6 +138,11 @@ class HaMoonTemperatureCard extends MoonCardBase {
     clearInterval(this._timer);
   }
 
+  _applyLayout() {
+    this.shadowRoot?.querySelector("ha-card")?.classList.toggle("in-grid", !!this._inGrid);
+    super._applyLayout();
+  }
+
   // Schmal/breit gewechselt: Status statt Tagesbereich (oder umgekehrt)
   _onResize() {
     this._render();
@@ -274,6 +279,7 @@ class HaMoonTemperatureCard extends MoonCardBase {
     const card = root.querySelector("ha-card");
     const c0 = this._config;
     card.classList.toggle("no-head", !this._showHead);
+    card.classList.toggle("in-grid", !!this._inGrid);
     card.classList.toggle("stripe", c0.row_style === "stripe");
     if (!this._hass) return;
     const t = this._t;
@@ -475,6 +481,15 @@ const STYLE = `
   .h-alert { font-size: var(--ha-font-size-s, 12px); color: var(--error-color, #db4437); font-weight: var(--ha-font-weight-medium, 500); white-space: nowrap; }
   .rows { display: flex; flex-direction: column; margin-top: 4px; flex: 1 0 auto; }
   ha-card.no-head .rows { margin-top: 0; }
+  /* Im Sections-Raster: jeder Raum belegt genau eine Rasterzeile (56px + 8px Abstand) und steht auf
+     gleicher Höhe wie Kacheln daneben. Der halbe Abstand ragt oben/unten in den Rand. */
+  ha-card.in-grid { padding-bottom: 0; }
+  ha-card.in-grid.no-head { padding-top: 0; }
+  ha-card.in-grid .rows {
+    margin: calc(var(--row-gap, 8px) / 2) 0 calc(var(--row-gap, 8px) / -2);
+  }
+  ha-card.in-grid.no-head .rows { margin-top: calc(var(--row-gap, 8px) / -2); }
+  ha-card.in-grid .row { flex: 1 1 calc(var(--row-height, 56px) + var(--row-gap, 8px)); padding: 0; min-height: 36px; }
   .row {
     flex: 1 0 auto; display: flex; align-items: center; gap: 12px; padding: 7px 0; min-width: 0; position: relative;
     border-radius: 6px; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; transition: opacity .3s;
@@ -511,7 +526,7 @@ const STYLE = `
   ha-card.stripe .row { gap: 10px; }
   ha-card.stripe .row + .row::before { left: 14px; }
   ha-card.stripe .r-icon {
-    width: 4px; height: auto; align-self: stretch; margin: 3px 0; border-radius: 2px;
+    width: 4px; height: 36px; align-self: center; border-radius: 2px;
     background: color-mix(in srgb, var(--secondary-text-color) 30%, transparent);
   }
   ha-card.stripe .row.tinted .r-icon, ha-card.stripe .row:hover .r-icon { background: var(--row-color); }
