@@ -23,7 +23,7 @@
  */
 
 import {
-  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryStyleSchema,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, summaryStyleSchema,
   TILE_STYLE, tileHtml, summaryCols,
 } from "./ha-moon-common.js";
 
@@ -772,10 +772,6 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
     return [
       { name: "entity", required: true, selector: { entity: {} } },
       {
-        type: "grid",
-        name: "",
-        schema: [
-          {
             name: "appliance_type",
             selector: {
               select: {
@@ -787,10 +783,8 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
                 ],
               },
             },
-          },
-          { name: "title", selector: { text: {} } },
-        ],
       },
+      headerSchema({ color: { ui_color: { default_color: "deep-orange" } } }),
       {
         type: "expandable",
         name: "",
@@ -838,8 +832,6 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: "deep-orange" } } },
               { name: "show_progress", selector: { boolean: {} } },
               { name: "show_finish_time", selector: { boolean: {} } },
               { name: "animate", selector: { boolean: {} } },

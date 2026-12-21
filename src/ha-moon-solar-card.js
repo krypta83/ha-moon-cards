@@ -8,7 +8,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
+  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
 } from "./ha-moon-common.js";
 
@@ -507,32 +507,11 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
   _schema(config) {
     const summary = config.show_summary !== false;
     return [
-      { name: "title", selector: { text: {} } },
       {
         name: "entity",
         selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }, { domain: "sensor" }] } },
       },
-      {
-        type: "expandable",
-        name: "",
-        title: "Darstellung",
-        icon: "mdi:palette",
-        schema: [
-          {
-            type: "grid",
-            name: "",
-            schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: "amber" } } },
-              { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
-              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
-              { name: "animate", selector: { boolean: {} } },
-              { name: "show_tooltip", selector: { boolean: {} } },
-              { name: "hover_readouts", selector: { boolean: {} } },
-            ],
-          },
-        ],
-      },
+      headerSchema({ color: { ui_color: { default_color: "amber" } } }),
       {
         type: "expandable",
         name: "",
@@ -545,6 +524,25 @@ class HaMoonSolarCardEditor extends MoonEditorBase {
             schema: [
               { name: "show_forecast", selector: { boolean: {} } },
               { name: "show_badge", selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Darstellung",
+        icon: "mdi:palette",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
+              { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
+              { name: "animate", selector: { boolean: {} } },
+              { name: "show_tooltip", selector: { boolean: {} } },
+              { name: "hover_readouts", selector: { boolean: {} } },
             ],
           },
         ],

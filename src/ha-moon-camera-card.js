@@ -14,7 +14,7 @@
  * days: 7
  */
 
-import { VERSION, HOLD_MS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, cssColor } from "./ha-moon-common.js";
+import { VERSION, HOLD_MS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   icon: "",
@@ -1161,14 +1161,7 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
     const tl = config.show_timeline !== false;
     return [
       { name: "entity", required: true, selector: { entity: { domain: "camera" } } },
-      {
-        type: "grid",
-        name: "",
-        schema: [
-          { name: "title", selector: { text: {} } },
-          { name: "subtitle", selector: { text: {} } },
-        ],
-      },
+      headerSchema({ subtitle: true, color: { ui_color: { default_color: DEFAULTS.color } } }),
       {
         type: "expandable",
         name: "",
@@ -1273,8 +1266,6 @@ class HaMoonCameraCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: DEFAULTS.color } } },
               { name: "animate", selector: { boolean: {} } },
             ],
           },

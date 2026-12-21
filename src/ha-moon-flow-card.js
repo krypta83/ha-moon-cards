@@ -19,7 +19,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
+  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, cssColor,
 } from "./ha-moon-common.js";
 
@@ -728,8 +728,8 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
     const summary = config.show_summary !== false;
     const power = { entity: { domain: "sensor" } };
     return [
-      { name: "title", selector: { text: {} } },
       { type: "moon_list", name: "solar" },
+      headerSchema({ color: { ui_color: { default_color: "blue" } } }),
       {
         type: "expandable",
         name: "",
@@ -797,8 +797,6 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: "blue" } } },
               { name: "flow_animation", selector: { boolean: {} } },
               { name: "show_status", selector: { boolean: {} } },
               { name: "show_badge", selector: { boolean: {} } },
@@ -809,7 +807,7 @@ class HaMoonFlowCardEditor extends MoonEditorBase {
       {
         type: "expandable",
         name: "",
-        title: "Zusammenfassung (heute)",
+        title: "Zusammenfassung",
         icon: "mdi:sigma",
         schema: [
           { name: "show_summary", selector: { boolean: {} } },

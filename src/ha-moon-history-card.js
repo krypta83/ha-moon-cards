@@ -10,7 +10,7 @@
  */
 
 import {
-  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, niceStep,
 } from "./ha-moon-common.js";
 
@@ -351,7 +351,6 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
   _schema(config) {
     const summary = config.show_summary !== false;
     return [
-      { name: "title", selector: { text: {} } },
       {
         name: "entity",
         required: true,
@@ -365,6 +364,7 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
           { name: "show_today", selector: { boolean: {} } },
         ],
       },
+      headerSchema({ color: { ui_color: { default_color: "purple" } } }),
       {
         type: "expandable",
         name: "",
@@ -375,8 +375,6 @@ class HaMoonHistoryCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: "purple" } } },
               { name: "bar_opacity", selector: { number: { min: 0.1, max: 1, step: 0.05, mode: "slider" } } },
               {
                 name: "value_display",

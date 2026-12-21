@@ -53,7 +53,7 @@
   };
   const popups = [
     { type: "custom:ha-moon-popup-card", popup_id: "wohnzimmer", title: "Wohnzimmer", subtitle: "2 Geräte aktiv", icon: "mdi:sofa", cards: [
-      { type: "custom:ha-moon-stat-tiles-card", title: "Klima", tiles: ["sensor.temp", "sensor.hum"], grid_options: { columns: 12 } },
+      { type: "custom:ha-moon-entities-card", title: "Klima", entities: ["sensor.temp", "sensor.hum"], grid_options: { columns: 12 } },
       { type: "custom:ha-moon-devices-card", mode: "manual", entities: ["sensor.dev1", "sensor.dev2"], home_entity: "sensor.house", grid_options: { columns: 6 } },
       { type: "custom:ha-moon-entities-card", title: "Werte", entities: ["sensor.temp", "sensor.hum"], grid_options: { columns: 6 } },
     ] },

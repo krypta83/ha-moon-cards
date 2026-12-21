@@ -23,7 +23,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema,
+  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
 } from "./ha-moon-common.js";
 
@@ -32,7 +32,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const DEFAULTS = {
   span: "today",
   chart: "classic",
-  show_head: true,
   show_legend: true,
   legend_position: "top",
   readouts: true,
@@ -465,7 +464,6 @@ class HaMoonChartCard extends MoonCardBase {
     if (!c.color) {
       root.querySelector("ha-card").style.setProperty("--moon-color", seriesColor(this._series[0]?.color, 0));
     }
-    root.querySelector(".header").hidden = c.show_head === false;
     root.querySelector(".subtitle").textContent = this._period ? this._periodText() : t.span?.[c.span] || "";
     this._renderLegend();
     this._renderChart();
@@ -970,7 +968,6 @@ class HaMoonChartCardEditor extends MoonEditorBase {
       span: "Zeitraum",
       chart: "Diagrammart",
       chart_height: "Diagrammhöhe (px)",
-      show_head: "Kopfzeile anzeigen",
       show_legend: "Legende anzeigen",
       legend_position: "Position der Legende",
       readouts: "Aktuelle Werte in der Legende",
@@ -992,7 +989,6 @@ class HaMoonChartCardEditor extends MoonEditorBase {
 
   _schema() {
     return [
-      { name: "title", selector: { text: {} } },
       { type: "moon_list", name: "series" },
       {
         type: "grid",
@@ -1043,6 +1039,7 @@ class HaMoonChartCardEditor extends MoonEditorBase {
         ],
       },
       { name: "collection_key", selector: { text: {} } },
+      headerSchema(),
       {
         type: "expandable",
         name: "",
@@ -1053,9 +1050,6 @@ class HaMoonChartCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: {} } },
-              { name: "show_head", selector: { boolean: {} } },
               { name: "show_legend", selector: { boolean: {} } },
               { name: "readouts", selector: { boolean: {} } },
               {

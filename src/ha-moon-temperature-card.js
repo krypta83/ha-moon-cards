@@ -23,7 +23,7 @@
  * show_range: true                            # Min–Max seit Mitternacht (aus dem Verlauf)
  */
 
-import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, cssColor } from "./ha-moon-common.js";
+import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, cssColor } from "./ha-moon-common.js";
 
 // Standard-Schwellen: Farbe gilt ab dem Wert (wie die Schwellwerte der Entities-Karte)
 const DEFAULT_THRESHOLDS = [
@@ -161,8 +161,11 @@ class HaMoonTemperatureCard extends MoonCardBase {
   }
 
   get _showHead() {
-    const c = this._config || {};
-    return c.title !== "" && c.show_header !== false && c.show_head !== false;
+    return this._showHeader;
+  }
+  // Früher: title: "" blendete die Kopfzeile aus
+  get _defaultShowHeader() {
+    return this._config?.title !== "";
   }
 
   /* ---------------- Daten ---------------- */
@@ -623,7 +626,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
   }
 
   get _defaults() {
-    return { show_header: true, row_style: "icon", icon: DEFAULTS.icon, humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
+    return { show_header: true, row_style: "icon", humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
   }
 
   get _labels() {
@@ -657,34 +660,8 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
 
   _schema() {
     return [
-      {
-        type: "grid",
-        name: "",
-        schema: [
-          { name: "title", selector: { text: {} } },
-          { name: "subtitle", selector: { text: {} } },
-        ],
-      },
-      {
-        type: "grid",
-        name: "",
-        schema: [
-          { name: "show_header", selector: { boolean: {} } },
-          {
-            name: "row_style",
-            selector: {
-              select: {
-                mode: "dropdown",
-                options: [
-                  { value: "icon", label: "Icon (Standard)" },
-                  { value: "stripe", label: "Farbstreifen (schmal)" },
-                ],
-              },
-            },
-          },
-        ],
-      },
       { type: "moon_list", name: "entities" },
+      headerSchema({ subtitle: true, color: { ui_color: { default_color: DEFAULTS.color } } }),
       {
         type: "expandable",
         name: "",
@@ -727,7 +704,18 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
+                {
+                name: "row_style",
+                selector: {
+                  select: {
+                    mode: "dropdown",
+                    options: [
+                      { value: "icon", label: "Icon (Standard)" },
+                      { value: "stripe", label: "Farbstreifen (schmal)" },
+                    ],
+                  },
+                },
+              },
               { name: "show_range", selector: { boolean: {} } },
               { name: "show_average", selector: { boolean: {} } },
               { name: "comfort_min", selector: { number: { mode: "box", step: 0.5 } } },

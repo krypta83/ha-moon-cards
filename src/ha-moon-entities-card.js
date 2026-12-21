@@ -25,7 +25,7 @@
  * show_updated: true                                  # „vor 2 Min.“ rechts im Kopf
  */
 
-import { VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, cssColor } from "./ha-moon-common.js";
+import { VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   color: "orange",
@@ -117,7 +117,11 @@ class HaMoonEntitiesCard extends MoonCardBase {
     return ICONS.devices;
   }
   get _showHead() {
-    return !!this._config?.title || this._config?.show_head === true;
+    return this._showHeader;
+  }
+  // Ohne Titel standardmässig ohne Kopfzeile
+  get _defaultShowHeader() {
+    return !!this._config?.title;
   }
 
   static getConfigElement() {
@@ -679,7 +683,7 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
   }
 
   get _defaults() {
-    return { color: DEFAULTS.color, show_toggle: true, show_bars: true, show_updated: true, secondary_info: "none" };
+    return { show_header: !!this._config?.title, color: DEFAULTS.color, show_toggle: true, show_bars: true, show_updated: true, secondary_info: "none" };
   }
 
   get _labels() {
@@ -697,15 +701,8 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
 
   _schema() {
     return [
-      {
-        type: "grid",
-        name: "",
-        schema: [
-          { name: "title", selector: { text: {} } },
-          { name: "subtitle", selector: { text: {} } },
-        ],
-      },
       { type: "moon_list", name: "entities" },
+      headerSchema({ subtitle: true, color: { ui_color: { default_color: DEFAULTS.color } } }),
       {
         type: "expandable",
         name: "",
@@ -716,8 +713,6 @@ class HaMoonEntitiesCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: DEFAULTS.color } } },
               {
                 name: "secondary_info",
                 selector: {

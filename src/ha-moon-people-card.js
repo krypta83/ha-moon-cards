@@ -12,7 +12,7 @@
  *     battery_state: sensor.pixel_battery_state
  */
 
-import { VERSION, HOLD_MS, HEADER_HTML, MoonCardBase, MoonEditorBase, cssColor } from "./ha-moon-common.js";
+import { VERSION, HOLD_MS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   icon: "mdi:account-outline",
@@ -641,7 +641,7 @@ class HaMoonPeopleCardEditor extends MoonEditorBase {
       subtitle: "Untertitel (leer = Anzahl zu Hause)",
       layout: "Darstellung",
       avatar: "Personen zeigen als",
-      show_header: "Kopf anzeigen",
+      show_header: "Kopfzeile anzeigen",
       show_battery: "Akku des Handys anzeigen",
       show_map_button: "Karten-Knopf im Kopf",
       map_tap_action: "Verhalten des Karten-Knopfs",
@@ -684,31 +684,24 @@ class HaMoonPeopleCardEditor extends MoonEditorBase {
         },
       },
       { type: "moon_list", name: "people" },
+      headerSchema({
+        subtitle: true,
+        color: { ui_color: { default_color: DEFAULTS.color } },
+        after: header
+          ? [
+              { name: "show_map_button", selector: { boolean: {} } },
+              ...(config.show_map_button !== false
+                ? [{ name: "map_tap_action", selector: { ui_action: { default_action: "navigate" } } }]
+                : []),
+            ]
+          : [],
+      }),
       {
         type: "expandable",
         name: "",
         title: "Darstellung",
         icon: "mdi:palette",
         schema: [
-          { name: "show_header", selector: { boolean: {} } },
-          ...(header
-            ? [
-                {
-                  type: "grid",
-                  name: "",
-                  schema: [
-                    { name: "title", selector: { text: {} } },
-                    { name: "subtitle", selector: { text: {} } },
-                    { name: "icon", selector: { icon: {} } },
-                    { name: "color", selector: { ui_color: { default_color: DEFAULTS.color } } },
-                  ],
-                },
-                { name: "show_map_button", selector: { boolean: {} } },
-                ...(config.show_map_button !== false
-                  ? [{ name: "map_tap_action", selector: { ui_action: { default_action: "navigate" } } }]
-                  : []),
-              ]
-            : []),
           {
             type: "grid",
             name: "",
@@ -727,6 +720,7 @@ class HaMoonPeopleCardEditor extends MoonEditorBase {
     const prevLayout = this._config?.layout || "normal";
     if ((config.layout || "normal") !== prevLayout || config.show_header === ((config.layout || "normal") !== "compact")) {
       delete config.show_header;
+      delete config.show_head; // alter Name
     }
     if (Array.isArray(config.people)) {
       config.people = config.people.map((p) => {

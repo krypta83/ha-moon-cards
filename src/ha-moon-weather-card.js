@@ -15,7 +15,7 @@
  * color: auto                    # auto = Farbe nach Wetterlage, sonst HA-Farbe
  */
 
-import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, summaryColorSchema, cssColor } from "./ha-moon-common.js";
+import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, summaryColorSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   color: "auto",
@@ -681,18 +681,31 @@ class HaMoonWeatherCardEditor extends MoonEditorBase {
   _schema() {
     return [
       { name: "entity", required: true, selector: { entity: { domain: "weather" } } },
-      { name: "title", selector: { text: {} } },
       {
         name: "header_values",
         selector: {
           select: { multiple: true, mode: "list", options: HEADER_VALUES.map(([value, label]) => ({ value, label })) },
         },
       },
+      headerSchema({
+        color: {
+          select: {
+            mode: "dropdown",
+            custom_value: true,
+            options: [
+              { value: "auto", label: "Automatisch" },
+              ...["amber", "orange", "deep-orange", "blue", "light-blue", "teal", "green", "purple", "blue-grey", "grey"].map(
+                (v) => ({ value: v, label: v })
+              ),
+            ],
+          },
+        },
+      }),
       {
         type: "expandable",
         name: "",
         title: "Vorhersage",
-        icon: "mdi:calendar-clock",
+        icon: "mdi:weather-partly-cloudy",
         schema: [
           {
             type: "grid",
@@ -718,22 +731,6 @@ class HaMoonWeatherCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              {
-                name: "color",
-                selector: {
-                  select: {
-                    mode: "dropdown",
-                    custom_value: true,
-                    options: [
-                      { value: "auto", label: "Automatisch" },
-                      ...["amber", "orange", "deep-orange", "blue", "light-blue", "teal", "green", "purple", "blue-grey", "grey"].map(
-                        (v) => ({ value: v, label: v })
-                      ),
-                    ],
-                  },
-                },
-              },
               { name: "decimals", selector: { number: { min: 0, max: 2, step: 1, mode: "box" } } },
               { name: "animate", selector: { boolean: {} } },
             ],

@@ -13,7 +13,7 @@
  *     color: blue-grey
  */
 
-import { VERSION, HEADER_HTML, TILE_STYLE, tileHtml, MoonCardBase, MoonEditorBase, interactionsSchema, summaryStyleSchema, cssColor } from "./ha-moon-common.js";
+import { VERSION, HEADER_HTML, TILE_STYLE, tileHtml, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, summaryStyleSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   icon: "mdi:trash-can-outline",
@@ -304,8 +304,7 @@ class HaMoonWasteCard extends MoonCardBase {
     const items = root.querySelector(".items");
     card.classList.toggle("rings", this._rings);
     card.classList.toggle("still", c.animate === false);
-    card.classList.toggle("headless", !c.title);
-    root.querySelector(".header").hidden = !c.title;
+    card.classList.toggle("headless", !this._showHeader);
     root.querySelector(".subtitle").textContent = c.subtitle || "";
     items.classList.toggle("moon-tiles", !this._rings);
     if (this._rings) items.classList.remove("tiles");
@@ -316,7 +315,7 @@ class HaMoonWasteCard extends MoonCardBase {
   _renderHeader() {
     const root = this.shadowRoot;
     const c = this._config;
-    root.querySelector(".title").textContent = c.title || "";
+    root.querySelector(".title").textContent = c.title || this._t.default_title;
     this._setIcon(root.querySelector(".icon-wrap"), c.icon || DEFAULTS.icon, "");
   }
 
@@ -461,7 +460,7 @@ const STYLE = `
 class HaMoonWasteCardEditor extends MoonEditorBase {
   get _defaults() {
     const { icon, color, ...rest } = DEFAULTS;
-    return rest;
+    return { ...rest, show_header: !!this._config?.title };
   }
 
   get _labels() {
@@ -512,11 +511,12 @@ class HaMoonWasteCardEditor extends MoonEditorBase {
           { name: "highlight_days", selector: { number: { min: 0, max: 7, step: 1, mode: "box" } } },
         ],
       },
+      headerSchema({ subtitle: true, color: { ui_color: { default_color: DEFAULTS.color } } }),
       {
         type: "expandable",
         name: "",
         title: rings ? "Ringe" : "Kacheln",
-        icon: "mdi:palette",
+        icon: rings ? "mdi:circle-slice-5" : "mdi:view-grid-outline",
         schema: rings
           ? [{ name: "ring_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box", unit_of_measurement: "d" } } }]
           : summaryStyleSchema(),
@@ -529,16 +529,7 @@ class HaMoonWasteCardEditor extends MoonEditorBase {
         schema: [
           { name: "entities", selector: { entity: { domain: "calendar", multiple: true } } },
           { name: "days", selector: { number: { min: 7, max: 365, step: 1, mode: "box", unit_of_measurement: "d" } } },
-          {
-            type: "grid",
-            name: "",
-            schema: [
-              { name: "title", selector: { text: {} } },
-              { name: "subtitle", selector: { text: {} } },
-              { name: "icon", selector: { icon: {} } },
-              { name: "animate", selector: { boolean: {} } },
-            ],
-          },
+          { name: "animate", selector: { boolean: {} } },
         ],
       },
       interactionsSchema(),

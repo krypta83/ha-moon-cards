@@ -18,7 +18,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase,
+  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, cssColor,
 } from "./ha-moon-common.js";
 
@@ -655,7 +655,6 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
     const manual = config.mode === "manual";
     const summary = config.show_summary !== false;
     return [
-      { name: "title", selector: { text: {} } },
       {
         name: "mode",
         selector: {
@@ -693,6 +692,7 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
             },
           ]),
       { type: "moon_list", name: manual ? "entities" : "exclude" },
+      headerSchema({ color: { ui_color: { default_color: "amber" } } }),
       {
         type: "expandable",
         name: "",
@@ -703,8 +703,6 @@ class HaMoonDevicesCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: "amber" } } },
               { name: "min_power", selector: { number: { min: 0, max: 500, step: 1, mode: "box", unit_of_measurement: "W" } } },
               { name: "max_items", selector: { number: { min: 0, max: 50, step: 1, mode: "box" } } },
               ...(manual

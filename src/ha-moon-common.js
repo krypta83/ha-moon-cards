@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "1.53.1";
+export const VERSION = "2.0.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -135,6 +135,9 @@ export const BASE_STYLE = `
     box-sizing: border-box; flex: none;
     margin: 0 -2px; height: var(--row-height, 56px); min-width: 0;
   }
+  .header[hidden] { display: none; }
+  /* Ohne Kopfzeile (show_header: false): Innenabstand oben wie unten */
+  ha-card.no-head { padding-top: 12px; }
   .titles { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; }
   .icon-wrap {
     position: relative; flex: none;
@@ -582,6 +585,17 @@ export class MoonCardBase extends HTMLElement {
     return true;
   }
 
+  /** Kopfzeile sichtbar? show_header (neu) bzw. show_head (alt), sonst Vorgabe der Karte */
+  get _showHeader() {
+    const c = this._config || {};
+    if (c.show_header != null) return c.show_header !== false;
+    if (c.show_head != null) return c.show_head !== false;
+    return this._defaultShowHeader;
+  }
+  get _defaultShowHeader() {
+    return true;
+  }
+
   /** Gemeinsame Darstellung: Farbe, Klickbarkeit, Zusammenfassung, Header */
   _applyCommon() {
     const c = this._config;
@@ -600,6 +614,13 @@ export class MoonCardBase extends HTMLElement {
       "clickable",
       this._actionOf("icon_tap_action", "more-info") !== "none"
     );
+    // Kopfzeile ein-/ausblenden (show_header, früher show_head) – für alle Karten gleich
+    const headerEl = root.querySelector(".header");
+    if (headerEl) {
+      const head = this._showHeader;
+      card.classList.toggle("no-head", !head);
+      headerEl.hidden = !head;
+    }
     const footer = root.querySelector(".footer");
     if (footer) {
       footer.hidden = c.show_summary === false;
@@ -912,6 +933,32 @@ export function interactionsSchema() {
   };
 }
 
+/** Abschnitt „Kopfzeile“ – für alle Karten gleich: anzeigen, Titel, Untertitel, Icon, Farbe.
+ * subtitle: Untertitel-Feld anbieten; color: Selektor der Farbe (false = keine Farbe); extra: weitere Felder */
+export function headerSchema({ subtitle = false, color = { ui_color: {} }, icon = { icon: {} }, extra = [], after = [] } = {}) {
+  return {
+    type: "expandable",
+    name: "",
+    title: "Kopfzeile",
+    icon: "mdi:page-layout-header",
+    schema: [
+      { name: "show_header", selector: { boolean: {} } },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          { name: "title", selector: { text: {} } },
+          ...(subtitle ? [{ name: "subtitle", selector: { text: {} } }] : []),
+          { name: "icon", selector: icon },
+          ...(color ? [{ name: "color", selector: color }] : []),
+          ...extra,
+        ],
+      },
+      ...after,
+    ],
+  };
+}
+
 /** Farbwahl für die Zusammenfassung: HA-Farben + eigene HEX-Farbe + Deckkraft (als Liste zum Einfügen mit ...) */
 export function summaryColorSchema() {
   return [
@@ -982,6 +1029,8 @@ export const COMMON_LABELS = {
   title: "Titel (leer = Name der Entität)",
   icon: "Icon (leer = Icon der Entität)",
   color: "Farbe",
+  show_header: "Kopfzeile anzeigen",
+  subtitle: "Untertitel",
   decimals: "Nachkommastellen",
   show_summary: "Zusammenfassung anzeigen",
   animate: "Animation beim Laden",
@@ -1120,6 +1169,7 @@ export class MoonEditorBase extends HTMLElement {
   _commit(config) {
     for (const k of HEX_KEYS) if (Array.isArray(config[k])) config[k] = rgbToHex(config[k]);
     for (const k of Object.keys(config)) if (config[k] === "" || config[k] == null) delete config[k];
+    if (config.show_header != null) delete config.show_head; // alter Name
     this._config = config;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }
@@ -1181,7 +1231,8 @@ export class MoonEditorBase extends HTMLElement {
         if (this._listEls[i]) this.append(this._listEls[i]);
       });
     }
-    const data = { ...this._defaults, ...this._config };
+    const data = { show_header: true, ...this._defaults, ...this._config };
+    if (this._config.show_header == null && this._config.show_head != null) data.show_header = this._config.show_head !== false;
     for (const k of HEX_KEYS) if (typeof data[k] === "string") data[k] = hexToRgb(data[k]);
     this._forms.forEach((form, i) => {
       form.hidden = !parts[i].length;

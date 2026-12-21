@@ -29,7 +29,7 @@
  */
 
 import {
-  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, interactionsSchema, cssColor,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, cssColor,
   summaryStyleSchema, TILE_STYLE, tileHtml, summaryCols,
 } from "./ha-moon-common.js";
 
@@ -950,11 +950,6 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
     const ent = (domain) => ({ entity: domain ? { domain } : {} });
     return [
       {
-        type: "grid",
-        name: "",
-        schema: [
-          { name: "title", selector: { text: {} } },
-          {
             name: "vehicle_type",
             selector: {
               select: {
@@ -965,8 +960,6 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
                 ],
               },
             },
-          },
-        ],
       },
       {
         name: "style",
@@ -980,6 +973,7 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
           },
         },
       },
+      headerSchema({ color: { ui_color: { default_color: "green" } } }),
       {
         type: "expandable",
         name: "",
@@ -1036,8 +1030,6 @@ class HaMoonVehicleCardEditor extends MoonEditorBase {
             type: "grid",
             name: "",
             schema: [
-              { name: "icon", selector: { icon: {} } },
-              { name: "color", selector: { ui_color: { default_color: "green" } } },
               { name: "charging_color", selector: { ui_color: { default_color: "green" } } },
               { name: "show_progress", selector: { boolean: {} } },
               { name: "animate", selector: { boolean: {} } },
