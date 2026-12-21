@@ -19,7 +19,7 @@
  * temperature_alert: 25                       # Badge „!“ ab 25 °C (optional)
  * temperature_low_alert: 16                   # Badge „!“ unter 16 °C (optional)
  * show_header: true                          # Titel/Kopfzeile ausblenden: false
- * row_style: icon                            # stripe = Farbstreifen statt Icon (schmale Karten)
+ * row_style: tiles                           # Kacheln (Standard) | icon = Liste | stripe = Liste mit Farbstreifen
  * show_range: true                            # Min–Max seit Mitternacht (aus dem Verlauf)
  */
 
@@ -41,6 +41,7 @@ const DEFAULTS = {
   humidity_alert: 60,
   comfort_min: 19,
   comfort_max: 24,
+  row_style: "tiles",
   show_range: true,
   show_average: true,
   show_alerts: true,
@@ -139,8 +140,17 @@ class HaMoonTemperatureCard extends MoonCardBase {
   }
 
   _applyLayout() {
-    this.shadowRoot?.querySelector("ha-card")?.classList.toggle("in-grid", !!this._inGrid);
+    this.shadowRoot?.querySelector("ha-card")?.classList.toggle("in-grid", this._rowsOnGrid);
     super._applyLayout();
+  }
+
+  get _style() {
+    const s = this._config?.row_style;
+    return s === "icon" || s === "stripe" ? s : "tiles";
+  }
+  // Listen-Zeilen auf die Rasterzeilen legen (Kacheln haben ihr eigenes Raster)
+  get _rowsOnGrid() {
+    return !!this._inGrid && this._style !== "tiles";
   }
 
   // Schmal/breit gewechselt: Status statt Tagesbereich (oder umgekehrt)
@@ -173,7 +183,7 @@ class HaMoonTemperatureCard extends MoonCardBase {
   /** Min/Max seit Mitternacht aus dem Verlauf (einmal je Tag/Konfiguration, dann alle 10 Min.) */
   async _loadRange(force = false) {
     const c = this._config;
-    if (!c || c.show_range === false || !this._hass?.callWS) return;
+    if (!c || c.show_range === false || this._style === "tiles" || !this._hass?.callWS) return;
     const ids = this._rows.map((r) => r.entity);
     if (!ids.length) return;
     const start = new Date();
@@ -280,10 +290,10 @@ class HaMoonTemperatureCard extends MoonCardBase {
     if (created) this._attachRows(root.querySelector(".rows"));
     this._applyCommon();
     const card = root.querySelector("ha-card");
-    const c0 = this._config;
     card.classList.toggle("no-head", !this._showHead);
-    card.classList.toggle("in-grid", !!this._inGrid);
-    card.classList.toggle("stripe", c0.row_style === "stripe");
+    card.classList.toggle("in-grid", this._rowsOnGrid);
+    card.classList.toggle("stripe", this._style === "stripe");
+    card.classList.toggle("tiles", this._style === "tiles");
     if (!this._hass) return;
     const t = this._t;
     const c = this._config;
@@ -368,10 +378,11 @@ class HaMoonTemperatureCard extends MoonCardBase {
       const rg = this._range[r.entity];
       const rmin = rg ? Math.min(rg.min, temp) : NaN;
       const rmax = rg ? Math.max(rg.max, temp) : NaN;
-      const showRange = c.show_range !== false && !unavailable && Number.isFinite(rmin) && !card.classList.contains("compact");
+      const showRange = this._style !== "tiles" && c.show_range !== false && !unavailable && Number.isFinite(rmin) && !card.classList.contains("compact");
       const sec = el.querySelector(".r-sec");
       // Schmal mit Icon: Werte wie bei der HA-Kachel unter dem Namen („19.7 °C · 46 %“)
-      const inline = card.classList.contains("compact") && c.row_style !== "stripe";
+      // Kacheln immer, Liste mit Icon bei schmaler Karte
+      const inline = this._style === "tiles" || (card.classList.contains("compact") && this._style === "icon");
       if (unavailable) sec.textContent = t.unavailable;
       else if (inline) {
         const tw = alerts.includes("hot") || alerts.includes("cold");
@@ -525,6 +536,25 @@ const STYLE = `
   .r-title .r-name { flex: 0 1 auto; min-width: 0; }
   .badge.b-inl { position: static; flex: none; box-shadow: none; }
   ha-card:not(.stripe) .badge.b-inl { display: none; }
+  /* row_style: tiles (Standard) – Kachel pro Raum, Hintergrund in der Temperaturfarbe */
+  ha-card.tiles .rows {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    grid-auto-rows: minmax(52px, 1fr); gap: 8px; margin-top: 0;
+  }
+  ha-card.tiles .row {
+    gap: 10px; padding: 0 10px; border-radius: var(--ha-card-border-radius, 12px);
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    transition: background .2s, opacity .3s;
+  }
+  ha-card.tiles .row.tinted { background: color-mix(in srgb, var(--row-color) 18%, transparent); }
+  @media (hover: hover) { ha-card.tiles .row.tinted:hover { background: color-mix(in srgb, var(--row-color) 26%, transparent); } }
+  ha-card.tiles .row + .row::before { display: none; }
+  ha-card.tiles .r-icon, ha-card.tiles .row.tinted .r-icon, ha-card.tiles .row:hover .r-icon {
+    background: var(--ha-card-background, var(--card-background-color, #fff));
+  }
+  ha-card.tiles .badge { top: -4px; right: -4px; box-shadow: none; }
+  ha-card.tiles .end, ha-card.tiles .r-bar { display: none; }
+
   /* row_style: stripe – Farbstreifen statt Icon, mehr Platz für den Namen */
   ha-card.stripe .row { gap: 10px; }
   ha-card.stripe .row + .row::before { left: 14px; }
@@ -626,7 +656,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
   }
 
   get _defaults() {
-    return { show_header: true, row_style: "icon", humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
+    return { show_header: true, row_style: "tiles", humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
   }
 
   get _labels() {
@@ -710,8 +740,9 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
                   select: {
                     mode: "dropdown",
                     options: [
-                      { value: "icon", label: "Icon (Standard)" },
-                      { value: "stripe", label: "Farbstreifen (schmal)" },
+                      { value: "tiles", label: "Kacheln (Standard)" },
+                      { value: "icon", label: "Liste mit Icon" },
+                      { value: "stripe", label: "Liste mit Farbstreifen" },
                     ],
                   },
                 },
