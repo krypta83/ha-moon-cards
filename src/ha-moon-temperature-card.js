@@ -19,6 +19,7 @@
  * temperature_alert: 25                       # Badge „!“ ab 25 °C (optional)
  * temperature_low_alert: 16                   # Badge „!“ unter 16 °C (optional)
  * show_header: true                          # Titel/Kopfzeile ausblenden: false
+ * row_style: icon                            # stripe = Farbstreifen statt Icon (schmale Karten)
  * show_range: true                            # Min–Max seit Mitternacht (aus dem Verlauf)
  */
 
@@ -271,7 +272,9 @@ class HaMoonTemperatureCard extends MoonCardBase {
     if (created) this._attachRows(root.querySelector(".rows"));
     this._applyCommon();
     const card = root.querySelector("ha-card");
+    const c0 = this._config;
     card.classList.toggle("no-head", !this._showHead);
+    card.classList.toggle("stripe", c0.row_style === "stripe");
     if (!this._hass) return;
     const t = this._t;
     const c = this._config;
@@ -288,7 +291,7 @@ class HaMoonTemperatureCard extends MoonCardBase {
           <div class="row" data-i="${i}" tabindex="0">
             <div class="r-icon"><span class="ic"></span><span class="badge" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6.75" y="3" width="2.5" height="6.5" rx="1.25"/><circle cx="8" cy="12.25" r="1.4"/></svg></span></div>
             <div class="main">
-              <div class="r-name"></div>
+              <div class="r-title"><div class="r-name"></div><span class="badge b-inl" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6.75" y="3" width="2.5" height="6.5" rx="1.25"/><circle cx="8" cy="12.25" r="1.4"/></svg></span></div>
               <div class="r-sec"></div>
               <div class="r-bar"><i></i></div>
             </div>
@@ -348,8 +351,7 @@ class HaMoonTemperatureCard extends MoonCardBase {
 
       const alerts = unavailable ? [] : this._alerts(r, temp, hum);
       if (alerts.length) alertCount++;
-      const badge = el.querySelector(".badge");
-      badge.hidden = !alerts.length;
+      el.querySelectorAll(".badge").forEach((b) => (b.hidden = !alerts.length));
 
       el.querySelector(".r-name").textContent = this._name(r);
 
@@ -492,6 +494,19 @@ const STYLE = `
   .badge[hidden] { display: none; }
   .badge svg { width: 16px; height: 16px; fill: currentColor; display: block; }
   .main { flex: 1; min-width: 0; }
+  .r-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .r-title .r-name { flex: 0 1 auto; min-width: 0; }
+  .badge.b-inl { position: static; flex: none; box-shadow: none; }
+  ha-card:not(.stripe) .badge.b-inl { display: none; }
+  /* row_style: stripe – Farbstreifen statt Icon, mehr Platz für den Namen */
+  ha-card.stripe .row { gap: 10px; }
+  ha-card.stripe .row + .row::before { left: 14px; }
+  ha-card.stripe .r-icon {
+    width: 4px; height: auto; align-self: stretch; margin: 3px 0; border-radius: 2px;
+    background: color-mix(in srgb, var(--secondary-text-color) 30%, transparent);
+  }
+  ha-card.stripe .row.tinted .r-icon, ha-card.stripe .row:hover .r-icon { background: var(--row-color); }
+  ha-card.stripe .r-icon > * { display: none; }
   .r-name {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); color: var(--primary-text-color);
@@ -581,7 +596,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
   }
 
   get _defaults() {
-    return { show_header: true, icon: DEFAULTS.icon, humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
+    return { show_header: true, row_style: "icon", icon: DEFAULTS.icon, humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
   }
 
   get _labels() {
@@ -598,6 +613,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
       show_average: "Durchschnitt im Kopf",
       show_alerts: "Hinweise (Badge !) anzeigen",
       show_header: "Titel (Kopfzeile) anzeigen",
+      row_style: "Darstellung der Räume",
     };
     for (let i = 1; i <= THRESHOLD_FIELDS; i++) {
       l[`threshold_${i}`] = "Ab Temperatur";
@@ -622,7 +638,25 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
           { name: "subtitle", selector: { text: {} } },
         ],
       },
-      { name: "show_header", selector: { boolean: {} } },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          { name: "show_header", selector: { boolean: {} } },
+          {
+            name: "row_style",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "icon", label: "Icon (Standard)" },
+                  { value: "stripe", label: "Farbstreifen (schmal)" },
+                ],
+              },
+            },
+          },
+        ],
+      },
       { type: "moon_list", name: "entities" },
       {
         type: "expandable",

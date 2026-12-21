@@ -438,6 +438,7 @@ color_thresholds:               # Farbe gilt ab dem Wert
 | `entities`               | –                      | Räume: `entity` (Temperatur), `humidity`, `name`, `icon`, `color`, Schwellen, `tap_action`, `hold_action` |
 | `title` / `subtitle`     | Raumklima / Ø          | Titel; Untertitel leer = Durchschnitt Temperatur · Feuchte |
 | `show_header`            | `true`                 | `false` blendet Titel und Kopfzeile aus |
+| `row_style`              | `icon`                 | `stripe`: Farbstreifen statt Icon – mehr Platz für Namen in schmalen Karten (z. B. 6er-Raster) |
 | `icon`                   | `mdi:home-thermometer` | Icon im Kopf |
 | `color_thresholds`       | blau → rot             | Icon-Farbe ab Temperatur (im Editor 5 Felder) |
 | `humidity_alert`         | `60`                   | Rotes Badge „!“ ab dieser Feuchte (leer = aus), pro Raum überschreibbar |
