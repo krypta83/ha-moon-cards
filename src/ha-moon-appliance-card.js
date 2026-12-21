@@ -531,6 +531,7 @@ class HaMoonApplianceCard extends MoonCardBase {
         dhEl.innerHTML = html;
       }
       this._rowCount = 0;
+      this._onResize();
       return;
     }
 
@@ -615,6 +616,12 @@ class HaMoonApplianceCard extends MoonCardBase {
 
   /** Details immer nebeneinander: Spalten fest oder so viele, wie Platz haben */
   _onResize() {
+    // Luftentfeuchter: in der kleinen Karte (6 × 2) Kacheln ohne Icon, erst bei mehr Platz mit Icon
+    const card = this.shadowRoot?.querySelector("ha-card.dehumidifier");
+    if (card) {
+      const r = card.getBoundingClientRect();
+      card.classList.toggle("dh-small", r.width > 0 && r.width < 360 && r.height < 170);
+    }
     const details = this.shadowRoot?.querySelector(".details");
     if (!details) return;
     const w = details.clientWidth || Math.max(0, (this._width || 0) - 24);
@@ -691,6 +698,8 @@ const STYLE = `
   }
   .dh { margin-top: auto; padding-top: 6px; }
   .dh.tiles .moon-tile { padding: 6px 8px; }
+  ha-card.dh-small .dh .mt-icon { display: none; }
+  ha-card.dh-small .dh.tiles .moon-tile { padding: 8px 12px; }
   ha-card.inactive .dh .mt-icon { --tc: var(--secondary-text-color); }
   ha-card.inactive .dh .mt-value { color: var(--secondary-text-color); }
   ha-card.inactive .icon-wrap { color: var(--secondary-text-color); }

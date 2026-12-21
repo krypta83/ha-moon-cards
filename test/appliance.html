@@ -14,6 +14,8 @@
   .grid > .half { width: 176px; }
   ha-card { background: #fff; }
   .grid > .dh { width: 250px; height: 120px; }
+  .grid > .dh.wide { width: 516px; }
+  .grid > .dh.tall { height: 184px; }
 </style>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
@@ -42,6 +44,8 @@
   <ha-moon-appliance-card class="dh" data-cfg='{"entity":"humidifier.keller","appliance_type":"dehumidifier","power_usage_entity":"sensor.keller_w","color":"teal","grid_options":{"rows":2}}'></ha-moon-appliance-card>
   <ha-moon-appliance-card class="dh" data-cfg='{"entity":"humidifier.wasch","appliance_type":"dehumidifier","power_usage_entity":"sensor.wasch_w","humidity_entity":"sensor.wasch_hum","color":"teal","grid_options":{"rows":2}}'></ha-moon-appliance-card>
   <ha-moon-appliance-card class="dh" data-cfg='{"entity":"humidifier.wasch","appliance_type":"dehumidifier","power_usage_entity":"sensor.wasch_w","humidity_entity":"sensor.wasch_hum","color":"indigo","power_entity":"humidifier.wasch","grid_options":{"rows":2}}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="dh wide" data-cfg='{"entity":"humidifier.wasch","appliance_type":"dehumidifier","power_usage_entity":"sensor.wasch_w","humidity_entity":"sensor.wasch_hum","color":"teal","grid_options":{"rows":2}}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="dh tall" data-cfg='{"entity":"humidifier.wasch","appliance_type":"dehumidifier","power_usage_entity":"sensor.wasch_w","humidity_entity":"sensor.wasch_hum","color":"teal","grid_options":{"rows":3}}'></ha-moon-appliance-card>
 </div>
 <script type="module">
   const st = (v, attrs = {}) => ({ state: String(v), attributes: attrs });
