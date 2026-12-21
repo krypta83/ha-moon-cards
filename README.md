@@ -436,10 +436,11 @@ color_thresholds:               # Farbe gilt ab dem Wert
 | Option                   | Standard               | Beschreibung |
 |--------------------------|------------------------|--------------|
 | `entities`               | –                      | Räume: `entity` (Temperatur), `humidity`, `name`, `icon`, `color`, Schwellen, `tap_action`, `hold_action` |
-| `title` / `subtitle`     | Raumklima / Ø          | Titel; Untertitel leer = Durchschnitt Temperatur · Feuchte. `title: ""` blendet den Kopf aus |
+| `title` / `subtitle`     | Raumklima / Ø          | Titel; Untertitel leer = Durchschnitt Temperatur · Feuchte |
+| `show_header`            | `true`                 | `false` blendet Titel und Kopfzeile aus |
 | `icon`                   | `mdi:home-thermometer` | Icon im Kopf |
 | `color_thresholds`       | blau → rot             | Icon-Farbe ab Temperatur (im Editor 5 Felder) |
-| `humidity_alert`         | `60`                   | Badge ab dieser Feuchte (leer = aus), pro Raum überschreibbar |
+| `humidity_alert`         | `60`                   | Rotes Badge „!“ ab dieser Feuchte (leer = aus), pro Raum überschreibbar |
 | `temperature_alert`      | –                      | Badge ab dieser Temperatur, pro Raum überschreibbar |
 | `temperature_low_alert`  | –                      | Badge unter dieser Temperatur, pro Raum überschreibbar |
 | `comfort_min` / `comfort_max` | `19` / `24`       | Status „Kühl“ bzw. „Warm“ ausserhalb dieses Bereichs |

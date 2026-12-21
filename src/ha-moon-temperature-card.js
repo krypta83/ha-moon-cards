@@ -18,6 +18,7 @@
  * humidity_alert: 60                          # Badge „!“ ab 60 % (leer = aus)
  * temperature_alert: 25                       # Badge „!“ ab 25 °C (optional)
  * temperature_low_alert: 16                   # Badge „!“ unter 16 °C (optional)
+ * show_header: true                          # Titel/Kopfzeile ausblenden: false
  * show_range: true                            # Min–Max seit Mitternacht (aus dem Verlauf)
  */
 
@@ -146,7 +147,7 @@ class HaMoonTemperatureCard extends MoonCardBase {
   }
 
   getCardSize() {
-    return Math.max(1, Math.ceil(((this._config?.title === "" ? 4 : 56) + this._rows.length * ROW_H + 12) / 64));
+    return Math.max(1, Math.ceil(((this._showHead ? 56 : 4) + this._rows.length * ROW_H + 12) / 64));
   }
 
   getGridOptions() {
@@ -154,7 +155,8 @@ class HaMoonTemperatureCard extends MoonCardBase {
   }
 
   get _showHead() {
-    return this._config?.title !== "" && this._config?.show_head !== false;
+    const c = this._config || {};
+    return c.title !== "" && c.show_header !== false && c.show_head !== false;
   }
 
   /* ---------------- Daten ---------------- */
@@ -284,7 +286,7 @@ class HaMoonTemperatureCard extends MoonCardBase {
             .map(
               (r, i) => `
           <div class="row" data-i="${i}" tabindex="0">
-            <div class="r-icon"><span class="ic"></span><span class="badge" hidden>!</span></div>
+            <div class="r-icon"><span class="ic"></span><span class="badge" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6.75" y="3" width="2.5" height="6.5" rx="1.25"/><circle cx="8" cy="12.25" r="1.4"/></svg></span></div>
             <div class="main">
               <div class="r-name"></div>
               <div class="r-sec"></div>
@@ -348,7 +350,6 @@ class HaMoonTemperatureCard extends MoonCardBase {
       if (alerts.length) alertCount++;
       const badge = el.querySelector(".badge");
       badge.hidden = !alerts.length;
-      badge.className = `badge ${alerts.includes("hot") ? "b-hot" : alerts.includes("cold") ? "b-cold" : "b-hum"}`;
 
       el.querySelector(".r-name").textContent = this._name(r);
 
@@ -485,13 +486,11 @@ const STYLE = `
   /* Badge wie bei der HA-Kachel: kleiner Kreis oben rechts am Icon */
   .badge {
     position: absolute; top: -3px; right: -3px; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box;
-    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; line-height: 1; color: #fff;
+    display: flex; align-items: center; justify-content: center; color: #fff; background: var(--error-color, #db4437);
     box-shadow: 0 0 0 2px var(--ha-card-background, var(--card-background-color, #fff));
   }
   .badge[hidden] { display: none; }
-  .badge.b-hum { background: var(--blue-color, #2196f3); }
-  .badge.b-hot { background: var(--error-color, #db4437); }
-  .badge.b-cold { background: var(--indigo-color, #3f51b5); }
+  .badge svg { width: 16px; height: 16px; fill: currentColor; display: block; }
   .main { flex: 1; min-width: 0; }
   .r-name {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -582,7 +581,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
   }
 
   get _defaults() {
-    return { icon: DEFAULTS.icon, humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
+    return { show_header: true, icon: DEFAULTS.icon, humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
   }
 
   get _labels() {
@@ -598,6 +597,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
       show_range: "Tagesbereich Min–Max anzeigen",
       show_average: "Durchschnitt im Kopf",
       show_alerts: "Hinweise (Badge !) anzeigen",
+      show_header: "Titel (Kopfzeile) anzeigen",
     };
     for (let i = 1; i <= THRESHOLD_FIELDS; i++) {
       l[`threshold_${i}`] = "Ab Temperatur";
@@ -622,6 +622,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
           { name: "subtitle", selector: { text: {} } },
         ],
       },
+      { name: "show_header", selector: { boolean: {} } },
       { type: "moon_list", name: "entities" },
       {
         type: "expandable",
