@@ -692,14 +692,17 @@ class HaMoonApplianceCard extends MoonCardBase {
 const STYLE = `
   ha-card.inactive { padding-bottom: 0; }
   /* Luftentfeuchter: immer zwei Zeilen, aktiv leicht in der Kartenfarbe getönt */
-  ha-card.dehumidifier, ha-card.dehumidifier.inactive { padding-bottom: 12px; }
   ha-card.tint {
     background: color-mix(in srgb, var(--moon-color) var(--dh-op, 12%), var(--ha-card-background, var(--card-background-color, #fff)));
   }
-  .dh { margin-top: auto; padding-top: 6px; }
-  .dh.tiles .moon-tile { padding: 6px 8px; }
+  /* Kacheln so hoch wie die Tasten der HA-Kachel (42px), unten der normale Innenabstand */
+  ha-card.dehumidifier, ha-card.dehumidifier.inactive { padding-bottom: 10px; }
+  .dh { margin-top: auto; padding-top: 8px; }
+  ha-card .dh .moon-tile { min-height: 42px; box-sizing: border-box; }
+  ha-card .dh.tiles .moon-tile { padding: 3px 8px; }
+  .dh .mt-value, .dh .mt-label { line-height: 1.25; }
   ha-card.dh-small .dh .mt-icon { display: none; }
-  ha-card.dh-small .dh.tiles .moon-tile { padding: 8px 12px; }
+  ha-card.dh-small .dh.tiles .moon-tile { padding: 3px 12px; }
   ha-card.inactive .dh .mt-icon { --tc: var(--secondary-text-color); }
   ha-card.inactive .dh .mt-value { color: var(--secondary-text-color); }
   ha-card.inactive .icon-wrap { color: var(--secondary-text-color); }
