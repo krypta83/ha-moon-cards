@@ -455,6 +455,7 @@ color_thresholds:               # Farbe gilt ab dem Wert
 | `title` / `subtitle`     | Raumklima / Ø          | Titel; Untertitel leer = Durchschnitt Temperatur · Feuchte |
 | `show_header`            | `true`                 | `false` blendet Titel und Kopfzeile aus |
 | `row_style`              | `tiles`                | `tiles`: Kachel pro Raum, Hintergrund in der Temperaturfarbe, Hinweis-Badge am Icon. `icon`: Liste mit Icon (breit mit Tagesbereich, schmal mit Werten unter dem Namen). `stripe`: Liste mit Farbstreifen |
+| `tile_opacity`           | `18`                   | Deckkraft des Kachel-Hintergrunds in % (0–100), z. B. `7` für einen dezenten Farbton – nur bei Kacheln |
 | `icon`                   | `mdi:home-thermometer` | Icon im Kopf |
 | `color_thresholds`       | blau → rot             | Icon-Farbe ab Temperatur (im Editor 5 Felder) |
 | `humidity_alert`         | `60`                   | Rotes Badge „!“ ab dieser Feuchte (leer = aus), pro Raum überschreibbar |

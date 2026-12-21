@@ -1,11 +1,11 @@
-/* HA Moon Cards v2.1.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v2.2.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "2.1.0";
+const VERSION = "2.2.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -8493,6 +8493,7 @@ console.info(`%c HA-MOON-ENTITIES-CARD %c v${VERSION} `, "background:#ff9800;col
  * temperature_low_alert: 16                   # Badge „!“ unter 16 °C (optional)
  * show_header: true                          # Titel/Kopfzeile ausblenden: false
  * row_style: tiles                           # Kacheln (Standard) | icon = Liste | stripe = Liste mit Farbstreifen
+ * tile_opacity: 18                           # Deckkraft des Kachel-Hintergrunds in % (nur Kacheln)
  * show_range: true                            # Min–Max seit Mitternacht (aus dem Verlauf)
  */
 
@@ -8766,6 +8767,10 @@ class HaMoonTemperatureCard extends MoonCardBase {
     card.classList.toggle("in-grid", this._rowsOnGrid);
     card.classList.toggle("stripe", this._style === "stripe");
     card.classList.toggle("tiles", this._style === "tiles");
+    const op = Number(this._config.tile_opacity);
+    if (this._config.tile_opacity != null && this._config.tile_opacity !== "" && Number.isFinite(op)) {
+      card.style.setProperty("--tile-op", `${Math.max(0, Math.min(100, op))}%`);
+    } else card.style.removeProperty("--tile-op");
     if (!this._hass) return;
     const t = this._t;
     const c = this._config;
@@ -9018,8 +9023,10 @@ const STYLE = `
     background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     transition: background .2s, opacity .3s;
   }
-  ha-card.tiles .row.tinted { background: color-mix(in srgb, var(--row-color) 18%, transparent); }
-  @media (hover: hover) { ha-card.tiles .row.tinted:hover { background: color-mix(in srgb, var(--row-color) 26%, transparent); } }
+  ha-card.tiles .row.tinted { background: color-mix(in srgb, var(--row-color) var(--tile-op, 18%), transparent); }
+  @media (hover: hover) {
+    ha-card.tiles .row.tinted:hover { background: color-mix(in srgb, var(--row-color) calc(var(--tile-op, 18%) + 8%), transparent); }
+  }
   ha-card.tiles .row + .row::before { display: none; }
   ha-card.tiles .r-icon, ha-card.tiles .row.tinted .r-icon, ha-card.tiles .row:hover .r-icon {
     background: var(--ha-card-background, var(--card-background-color, #fff));
@@ -9128,7 +9135,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
   }
 
   get _defaults() {
-    return { show_header: true, row_style: "tiles", humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
+    return { show_header: true, row_style: "tiles", tile_opacity: 18, humidity_alert: DEFAULTS.humidity_alert, comfort_min: 19, comfort_max: 24, show_range: true, show_average: true, show_alerts: true };
   }
 
   get _labels() {
@@ -9146,6 +9153,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
       show_alerts: "Hinweise (Badge !) anzeigen",
       show_header: "Titel (Kopfzeile) anzeigen",
       row_style: "Darstellung der Räume",
+      tile_opacity: "Deckkraft des Kachel-Hintergrunds",
     };
     for (let i = 1; i <= THRESHOLD_FIELDS; i++) {
       l[`threshold_${i}`] = "Ab Temperatur";
@@ -9157,10 +9165,12 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
   get _helpers() {
     return {
       humidity_alert: "Ab diesem Wert erscheint ein Ausrufezeichen am Icon und die Feuchte wird rot.",
+      tile_opacity: "Wie stark die Temperaturfarbe den Hintergrund der Kacheln färbt (Standard 18 %).",
     };
   }
 
-  _schema() {
+  _schema(config = {}) {
+    const tiles = !["icon", "stripe"].includes(config.row_style);
     return [
       { type: "moon_list", name: "entities" },
       headerSchema({ subtitle: true, color: { ui_color: { default_color: DEFAULTS.color } } }),
@@ -9203,23 +9213,26 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
         icon: "mdi:palette",
         schema: [
           {
+            name: "row_style",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "tiles", label: "Kacheln (Standard)" },
+                  { value: "icon", label: "Liste mit Icon" },
+                  { value: "stripe", label: "Liste mit Farbstreifen" },
+                ],
+              },
+            },
+          },
+          ...(tiles
+            ? [{ name: "tile_opacity", selector: { number: { min: 0, max: 100, step: 1, mode: "slider", unit_of_measurement: "%" } } }]
+            : []),
+          {
             type: "grid",
             name: "",
             schema: [
-                {
-                name: "row_style",
-                selector: {
-                  select: {
-                    mode: "dropdown",
-                    options: [
-                      { value: "tiles", label: "Kacheln (Standard)" },
-                      { value: "icon", label: "Liste mit Icon" },
-                      { value: "stripe", label: "Liste mit Farbstreifen" },
-                    ],
-                  },
-                },
-              },
-              { name: "show_range", selector: { boolean: {} } },
+              ...(tiles ? [] : [{ name: "show_range", selector: { boolean: {} } }]),
               { name: "show_average", selector: { boolean: {} } },
               { name: "comfort_min", selector: { number: { mode: "box", step: 0.5 } } },
               { name: "comfort_max", selector: { number: { mode: "box", step: 0.5 } } },
