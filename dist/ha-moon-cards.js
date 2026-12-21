@@ -1,11 +1,11 @@
-/* HA Moon Cards v1.52.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v1.53.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "1.52.0";
+const VERSION = "1.53.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -8819,8 +8819,17 @@ class HaMoonTemperatureCard extends MoonCardBase {
       const rmax = rg ? Math.max(rg.max, temp) : NaN;
       const showRange = c.show_range !== false && !unavailable && Number.isFinite(rmin) && !card.classList.contains("compact");
       const sec = el.querySelector(".r-sec");
+      // Schmal mit Icon: Werte wie bei der HA-Kachel unter dem Namen („19.7 °C · 46 %“)
+      const inline = card.classList.contains("compact") && c.row_style !== "stripe";
       if (unavailable) sec.textContent = t.unavailable;
-      else if (showRange) {
+      else if (inline) {
+        const tw = alerts.includes("hot") || alerts.includes("cold");
+        const tv = `<span class="${tw ? "warn" : ""}">${esc(this._fmt(temp, 1))} ${esc(this._unit(r.entity, "°C"))}</span>`;
+        const hv = r.humidity
+          ? ` · <span class="${alerts.includes("hum") ? "warn" : ""}">${Number.isFinite(hum) ? `${esc(this._fmt(hum, 0))} %` : "–"}</span>`
+          : "";
+        sec.innerHTML = tv + hv;
+      } else if (showRange) {
         sec.textContent = `${this._fmt(rmin, 1)} – ${this._fmt(rmax, 1)} ${this._unit(r.entity, "°C")} ${t.today}`;
       } else sec.textContent = this._status(r, temp, hum, alerts);
       const bar = el.querySelector(".r-bar");
@@ -8992,6 +9001,9 @@ const STYLE = `
   .hum ha-icon { display: flex; line-height: 0; }
   .hum.warn { color: var(--error-color, #db4437); font-weight: var(--ha-font-weight-medium, 500); }
   .row.unavailable { opacity: .5; }
+  /* Schmal mit Icon: Werte stehen in der zweiten Zeile, rechts nichts */
+  ha-card.compact:not(.stripe) .end { display: none; }
+  .r-sec .warn { color: var(--error-color, #db4437); font-weight: var(--ha-font-weight-medium, 500); }
   .empty { height: 48px; display: flex; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
 `;
 
