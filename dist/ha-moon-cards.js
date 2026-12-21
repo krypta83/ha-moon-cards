@@ -1,11 +1,11 @@
-/* HA Moon Cards v2.3.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v2.3.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "2.3.0";
+const VERSION = "2.3.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -5812,6 +5812,7 @@ console.info(`%c HA-MOON-DEVICES-CARD %c v${VERSION} `, "background:#ffc107;colo
  * appliance_type: washer                     # washer | dishwasher | dryer | dehumidifier
  * power_usage_entity: sensor.entfeuchter_leistung  # nur Luftentfeuchter – Stromverbrauch (W)
  * humidity_entity: sensor.keller_feuchte           # nur Luftentfeuchter – leer = current_humidity der Entität
+ * active_opacity: 12                               # nur Luftentfeuchter – Tönung der Karte im Betrieb (%)
  * remaining_entity: sensor.waschmaschine_restzeit   # Dauer (min/h/s, HH:MM) oder Zeitstempel (Fertig um)
  * elapsed_entity: sensor.waschmaschine_verstrichen  # optional – verstrichene Zeit oder Startzeit
  * total_entity: sensor.waschmaschine_dauer          # optional – Gesamtdauer
@@ -5863,6 +5864,8 @@ const STRINGS = {
     running: "Läuft",
     off: "Aus",
     power: "Ein/Aus",
+    power_usage: "Leistung",
+    humidity: "Feuchte",
   },
   en: {
     washer: "Washer",
@@ -5879,6 +5882,8 @@ const STRINGS = {
     running: "Running",
     off: "Off",
     power: "On/Off",
+    power_usage: "Power",
+    humidity: "Humidity",
   },
 };
 
@@ -6196,10 +6201,7 @@ class HaMoonApplianceCard extends MoonCardBase {
         <div class="progress"><div class="fill"></div></div>
         <div class="details moon-tiles"></div>
       </div>
-      <div class="dh" hidden>
-        <div class="kpi-value dh-power"></div>
-        <div class="kpi-value dh-hum"></div>
-      </div>`
+      <div class="dh moon-tiles" hidden></div>`
     );
     const root = this.shadowRoot;
     if (created) {
@@ -6294,16 +6296,39 @@ class HaMoonApplianceCard extends MoonCardBase {
           /* ältere HA-Versionen */
         }
       }
+      const op = Number(c.active_opacity);
+      if (c.active_opacity != null && c.active_opacity !== "" && Number.isFinite(op)) {
+        card.style.setProperty("--dh-op", `${Math.max(0, Math.min(100, op))}%`);
+      } else card.style.removeProperty("--dh-op");
+      // Kacheln wie bei den anderen Geräten: Stromverbrauch und Luftfeuchte
+      const items = [];
       const pw = c.power_usage_entity && h.states[c.power_usage_entity];
-      root.querySelector(".dh-power").innerHTML = !active ? esc(t.off) : pw ? this._valueHtml(c.power_usage_entity) : "";
-      root.querySelector(".dh-power").dataset.entity = active && pw ? c.power_usage_entity : "";
-      let hum = "";
-      if (c.humidity_entity && h.states[c.humidity_entity]) hum = this._valueHtml(c.humidity_entity);
-      else if (Number.isFinite(parseFloat(st?.attributes?.current_humidity))) {
-        hum = `${this._fmt(parseFloat(st.attributes.current_humidity), 0)} <span class="unit">%</span>`;
+      if (c.power_usage_entity) {
+        items.push({ entity: c.power_usage_entity, icon: "mdi:lightning-bolt", label: t.power_usage,
+          value: !active ? esc(t.off) : pw ? this._valueHtml(c.power_usage_entity) : "–", off: !active });
       }
-      root.querySelector(".dh-hum").innerHTML = hum;
-      root.querySelector(".dh-hum").dataset.entity = c.humidity_entity || "";
+      if (c.humidity_entity && h.states[c.humidity_entity]) {
+        items.push({ entity: c.humidity_entity, icon: "mdi:water-percent", label: t.humidity, value: this._valueHtml(c.humidity_entity) });
+      } else if (Number.isFinite(parseFloat(st?.attributes?.current_humidity))) {
+        items.push({ entity: c.entity, icon: "mdi:water-percent", label: t.humidity,
+          value: `${this._fmt(parseFloat(st.attributes.current_humidity), 0)} <span class="unit">%</span>` });
+      }
+      this._applyTiles(dhEl);
+      dhEl.style.setProperty("--cols", String(summaryCols(0, items.length, c.summary_columns)));
+      dhEl.hidden = !items.length;
+      const html = items
+        .map((it) => tileHtml({
+          attrs: ` data-entity="${esc(it.entity)}"`,
+          cls: it.off ? "off" : "",
+          icon: `<ha-icon icon="${esc(it.icon)}"></ha-icon>`,
+          value: it.value,
+          label: esc(it.label),
+        }))
+        .join("");
+      if (dhEl.dataset.sig !== html) {
+        dhEl.dataset.sig = html;
+        dhEl.innerHTML = html;
+      }
       this._rowCount = 0;
       return;
     }
@@ -6461,15 +6486,12 @@ const STYLE = `
   /* Luftentfeuchter: immer zwei Zeilen, aktiv leicht in der Kartenfarbe getönt */
   ha-card.dehumidifier, ha-card.dehumidifier.inactive { padding-bottom: 12px; }
   ha-card.tint {
-    background: color-mix(in srgb, var(--moon-color) 12%, var(--ha-card-background, var(--card-background-color, #fff)));
+    background: color-mix(in srgb, var(--moon-color) var(--dh-op, 12%), var(--ha-card-background, var(--card-background-color, #fff)));
   }
-  .dh { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 8px; }
-  .dh[hidden] { display: none; }
-  .dh .kpi-value { line-height: 1.1; }
-  .dh .dh-hum { font-size: var(--ha-font-size-xl, 20px); }
-  .dh [data-entity]:not([data-entity=""]) { cursor: pointer; }
-  ha-card.inactive .dh .kpi-value { color: var(--secondary-text-color); }
-  ha-card.inactive .dh .dh-power { color: var(--secondary-text-color); }
+  .dh { margin-top: auto; padding-top: 6px; }
+  .dh.tiles .moon-tile { padding: 6px 8px; }
+  ha-card.inactive .dh .mt-icon { --tc: var(--secondary-text-color); }
+  ha-card.inactive .dh .mt-value { color: var(--secondary-text-color); }
   ha-card.inactive .icon-wrap { color: var(--secondary-text-color); }
   ha-card.inactive .icon-wrap::before { background: var(--secondary-text-color); opacity: .15; }
   .header-end { display: flex; align-items: center; gap: 10px; }
@@ -6607,6 +6629,13 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       {
         type: "expandable",
         name: "",
+        title: "Details",
+        icon: "mdi:format-list-bulleted",
+        schema: summaryStyleSchema(),
+      },
+      {
+        type: "expandable",
+        name: "",
         title: "Steuerung & Status",
         icon: "mdi:power",
         schema: [
@@ -6620,7 +6649,10 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
         name: "",
         title: "Darstellung",
         icon: "mdi:palette",
-        schema: [{ name: "animate", selector: { boolean: {} } }],
+        schema: [
+          { name: "active_opacity", selector: { number: { min: 0, max: 50, step: 1, mode: "slider", unit_of_measurement: "%" } } },
+          { name: "animate", selector: { boolean: {} } },
+        ],
       },
       interactionsSchema(),
     ];
@@ -6669,6 +6701,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       energy_entity: "Energie",
       power_usage_entity: "Stromverbrauch (W)",
       humidity_entity: "Luftfeuchte (optional)",
+      active_opacity: "Tönung der Karte im Betrieb",
       power_entity: "Ein/Aus-Schalter (optional)",
       active_states: "Aktive Zustände (optional)",
       show_progress: "Fortschrittsbalken anzeigen",
@@ -6688,6 +6721,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
       total_entity: "Leer = verbleibend + verstrichen, sonst aus dem Fortschritt bzw. beim Start gemerkt.",
       water_entity: "Leer = in den Details erscheint die verstrichene Zeit.",
       progress_entity: "Leer = berechnet aus Gesamtdauer und Restzeit.",
+      active_opacity: "Wie stark die Kartenfarbe den Hintergrund färbt, solange das Gerät läuft (Standard 12 %).",
       humidity_entity: "Leer = aktuelle Luftfeuchte der Gerät-Entität (Attribut current_humidity).",
       active_states: "Leer = automatisch. Sonst gilt das Gerät nur in diesen Zuständen als aktiv (z.B. run).",
     };

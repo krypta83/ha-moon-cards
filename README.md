@@ -302,7 +302,7 @@ entities:
 
 Mit `appliance_type: dehumidifier` ist die Karte fix 6 × 2 gross. Aus: graues Icon und gross „Aus“.
 An: die Karte ist leicht in der Kartenfarbe getönt, rechts im Kopf strömt feuchte Luft durch einen Kreis und tropft
-als Wasser nach unten. Unten links steht der Stromverbrauch, rechts die Luftfeuchte.
+als Wasser nach unten. Darunter Stromverbrauch und Luftfeuchte als Kacheln wie bei den anderen Geräten (`summary_style`, `summary_color` …).
 
 ```yaml
 type: custom:ha-moon-appliance-card
@@ -318,6 +318,7 @@ color: teal
 | `power_usage_entity` | Stromverbrauch (W)                                                           |
 | `humidity_entity`    | Luftfeuchte in %; leer = Attribut `current_humidity` der Entität (z.B. `humidifier.*`) |
 | `power_entity`       | Ein/Aus-Taste oben rechts (auch die `humidifier`-Entität selbst)             |
+| `active_opacity`     | Tönung der Karte im Betrieb in % (0–50, Standard 12)                         |
 
 ## HA Moon Vehicle Card
 
