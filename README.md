@@ -279,7 +279,7 @@ entities:
 | Option             | Standard      | Beschreibung                                                          |
 |--------------------|---------------|-----------------------------------------------------------------------|
 | `entity`           | –             | Betriebszustand; aus/bereit/fertig = inaktiv                          |
-| `appliance_type`   | `washer`      | `washer`, `dishwasher` oder `dryer` (Icon und Standardname)           |
+| `appliance_type`   | `washer`      | `washer`, `dishwasher`, `dryer` oder `dehumidifier` (Icon und Standardname) |
 | `remaining_entity` | –             | Restzeit: Dauer (min/h/s oder `HH:MM`) oder Zeitstempel der Fertig-Zeit |
 | `elapsed_entity`   | –             | Verstrichene Zeit (Dauer) oder Startzeitpunkt; Gesamtdauer = verbleibend + verstrichen |
 | `total_entity`     | –             | Gesamtdauer; leer = verbleibend + verstrichen, sonst aus Fortschritt bzw. beim Start gemerkt |
@@ -297,6 +297,27 @@ entities:
 | `active_states`    | automatisch   | Liste der Zustände, in denen das Gerät aktiv ist (z.B. `run`)         |
 | `show_progress`, `show_finish_time` | `true` | Fortschrittsbalken und „Fertig um“                       |
 | `title`, `icon`, `color`, `animate`, Aktionen | | wie bei den anderen Karten                               |
+
+### Luftentfeuchter
+
+Mit `appliance_type: dehumidifier` ist die Karte fix 6 × 2 gross. Aus: graues Icon und gross „Aus“.
+An: die Karte ist leicht in der Kartenfarbe getönt, rechts im Kopf strömt feuchte Luft durch einen Kreis und tropft
+als Wasser nach unten. Unten links steht der Stromverbrauch, rechts die Luftfeuchte.
+
+```yaml
+type: custom:ha-moon-appliance-card
+entity: humidifier.keller
+appliance_type: dehumidifier
+power_usage_entity: sensor.entfeuchter_leistung
+humidity_entity: sensor.keller_luftfeuchtigkeit   # optional
+color: teal
+```
+
+| Option               | Beschreibung                                                                 |
+|----------------------|------------------------------------------------------------------------------|
+| `power_usage_entity` | Stromverbrauch (W)                                                           |
+| `humidity_entity`    | Luftfeuchte in %; leer = Attribut `current_humidity` der Entität (z.B. `humidifier.*`) |
+| `power_entity`       | Ein/Aus-Taste oben rechts (auch die `humidifier`-Entität selbst)             |
 
 ## HA Moon Vehicle Card
 

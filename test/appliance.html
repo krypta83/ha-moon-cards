@@ -12,10 +12,12 @@
   .grid > .six { width: 240px; }
   .grid > .mob { width: 360px; }
   .grid > .half { width: 176px; }
+  ha-card { background: #fff; }
+  .grid > .dh { width: 250px; height: 120px; }
 </style>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
-    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
+    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",borderRadius:"12px",border:"1px solid #e4ded3"}); }
   });
   customElements.define("ha-icon", class extends HTMLElement {
     static get observedAttributes(){ return ["icon"]; }
@@ -37,6 +39,9 @@
   <ha-moon-appliance-card class="mob" data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"green","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}],"summary_color":"green"}'></ha-moon-appliance-card>
   <ha-moon-appliance-card class="half" data-cfg='{"entity":"sensor.dish_state","appliance_type":"dishwasher","remaining_entity":"sensor.dish_remaining","elapsed_entity":"sensor.dish_elapsed","program_entity":"sensor.dish_program","energy_entity":"sensor.dish_energy","water_entity":"sensor.dish_water","color":"green","entities":[{"entity":"binary_sensor.salt","name":"Salz nachfüllen"},{"entity":"sensor.rinse","name":"Klarspüler"}]}'></ha-moon-appliance-card>
   <ha-moon-appliance-card data-cfg='{"entity":"sensor.dryer_state","appliance_type":"dryer","power_entity":"switch.dryer"}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="dh" data-cfg='{"entity":"humidifier.keller","appliance_type":"dehumidifier","power_usage_entity":"sensor.keller_w","color":"teal","grid_options":{"rows":2}}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="dh" data-cfg='{"entity":"humidifier.wasch","appliance_type":"dehumidifier","power_usage_entity":"sensor.wasch_w","humidity_entity":"sensor.wasch_hum","color":"teal","grid_options":{"rows":2}}'></ha-moon-appliance-card>
+  <ha-moon-appliance-card class="dh" data-cfg='{"entity":"humidifier.wasch","appliance_type":"dehumidifier","power_usage_entity":"sensor.wasch_w","humidity_entity":"sensor.wasch_hum","color":"indigo","power_entity":"humidifier.wasch","grid_options":{"rows":2}}'></ha-moon-appliance-card>
 </div>
 <script type="module">
   const st = (v, attrs = {}) => ({ state: String(v), attributes: attrs });
@@ -60,6 +65,11 @@
     "sensor.dish_program": st("Eco 50°"),
     "sensor.dryer_state": st("Bereit"),
     "switch.dryer": st("off"),
+    "humidifier.keller": st("off", { current_humidity: 63, friendly_name: "Keller" }),
+    "sensor.keller_w": st(0, { unit_of_measurement: "W" }),
+    "humidifier.wasch": st("on", { current_humidity: 58, action: "drying" }),
+    "sensor.wasch_w": st(185, { unit_of_measurement: "W" }),
+    "sensor.wasch_hum": st(58, { unit_of_measurement: "%" }),
   });
   const mk = () => ({ locale: { language: "de-CH", number_format: "language" }, states: states(), callService: (...a) => console.log("svc", ...a) });
   const cards = document.querySelectorAll(".grid > *");
