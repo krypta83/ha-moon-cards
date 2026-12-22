@@ -24,9 +24,8 @@
  *
  * Im Dashboard ist die Karte unsichtbar, nur im Bearbeiten-Modus erscheint ein Platzhalter.
  */
-import { VERSION, BASE_STYLE, HEADER_HTML, MoonEditorBase, cssColor } from "./ha-moon-common.js";
+import { VERSION, BASE_STYLE, HEADER_HTML, MoonEditorBase, cssColor, POPUP_DIALOG, showCardsDialog } from "./ha-moon-common.js";
 
-const DIALOG_TAG = "ha-moon-popup-dialog";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const hashId = () => decodeURIComponent((location.hash || "").slice(1));
 const isEditMode = () => new URLSearchParams(location.search).get("edit") === "1";
@@ -39,10 +38,6 @@ let openId = null;
 let openedInApp = false; // Popup per Klick in der App geöffnet → Schliessen = Zurück
 // Seite ohne Hash schon gesehen? Nur dann führt „Zurück“ beim Schliessen auf das Dashboard
 let hashlessPath = location.hash ? null : location.pathname;
-
-function haRoot() {
-  return document.querySelector("home-assistant") || document.body;
-}
 
 /** Adresse prüfen: passender Hash öffnet, fehlender Hash schliesst */
 function syncHash() {
@@ -60,32 +55,14 @@ function openPopup(id) {
   const card = POPUPS.get(id);
   if (!card) return;
   openId = id;
-  const c = card._config;
-  haRoot().dispatchEvent(
-    new CustomEvent("show-dialog", {
-      bubbles: true,
-      composed: true,
-      detail: {
-        dialogTag: DIALOG_TAG,
-        dialogImport: () => Promise.resolve(),
-        // Verlauf führt die Adresse (#id) selbst: Zurück entfernt den Hash und schliesst
-        addHistory: false,
-        dialogParams: { id, config: c, hass: card._hass },
-      },
-    })
-  );
-  // Testseiten ohne HA-Dialog-Manager
-  if (!customElements.get("home-assistant") && !document.querySelector(DIALOG_TAG)) {
-    const d = document.createElement(DIALOG_TAG);
-    document.body.append(d);
-    d.showDialog({ id, config: c, hass: card._hass });
-  }
+  // Verlauf führt die Adresse (#id) selbst: Zurück entfernt den Hash und schliesst
+  showCardsDialog(card._hass, card._config, { id });
 }
 
 function closePopup() {
   openId = null;
-  document.querySelector("home-assistant")?.shadowRoot?.querySelector(DIALOG_TAG)?.closeDialog();
-  document.querySelector(`body > ${DIALOG_TAG}`)?.closeDialog();
+  document.querySelector("home-assistant")?.shadowRoot?.querySelector(POPUP_DIALOG)?.closeDialog();
+  document.querySelector(`body > ${POPUP_DIALOG}`)?.closeDialog();
 }
 
 /** Vom Dialog gemeldet: vom Benutzer geschlossen (X, Hintergrund, Esc) → Hash entfernen */
@@ -214,7 +191,7 @@ class HaMoonPopupDialog extends HTMLElement {
     this._cards = [];
     this.shadowRoot.innerHTML = "";
     this._params = null;
-    this.dispatchEvent(new CustomEvent("dialog-closed", { bubbles: true, composed: true, detail: { dialog: DIALOG_TAG } }));
+    this.dispatchEvent(new CustomEvent("dialog-closed", { bubbles: true, composed: true, detail: { dialog: POPUP_DIALOG } }));
     popupClosed(id);
     if (this.parentElement === document.body) this.remove();
   }
@@ -370,7 +347,7 @@ class HaMoonPopupCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (openId === this._config?.popup_id) {
-      const d = document.querySelector("home-assistant")?.shadowRoot?.querySelector(DIALOG_TAG) || document.querySelector(DIALOG_TAG);
+      const d = document.querySelector("home-assistant")?.shadowRoot?.querySelector(POPUP_DIALOG) || document.querySelector(POPUP_DIALOG);
       if (d && !customElements.get("home-assistant")) d.hass = hass;
     }
   }
@@ -552,7 +529,7 @@ class HaMoonPopupCardEditor extends MoonEditorBase {
   }
 }
 
-customElements.define(DIALOG_TAG, HaMoonPopupDialog);
+customElements.define(POPUP_DIALOG, HaMoonPopupDialog);
 customElements.define("ha-moon-popup-card", HaMoonPopupCard);
 customElements.define("ha-moon-popup-card-editor", HaMoonPopupCardEditor);
 

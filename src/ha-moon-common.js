@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "3.0.0";
+export const VERSION = "3.1.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -384,6 +384,28 @@ export const HEADER_HTML = `
     <div class="header-end"></div>
   </div>`;
 
+/* ---------------- Popup mit Karten ---------------- */
+
+/** Element des Dialogs (definiert in ha-moon-popup-card.js) */
+export const POPUP_DIALOG = "ha-moon-popup-dialog";
+
+/** Karten im nativen HA-Popup zeigen. config: { title, subtitle, cards, column_span, width } */
+export function showCardsDialog(hass, config, { id = "", addHistory = false } = {}) {
+  const params = { id, config, hass };
+  (document.querySelector("home-assistant") || document.body).dispatchEvent(
+    new CustomEvent("show-dialog", {
+      bubbles: true,
+      composed: true,
+      detail: { dialogTag: POPUP_DIALOG, dialogImport: () => Promise.resolve(), addHistory, dialogParams: params },
+    })
+  );
+  // Testseiten ohne HA-Dialog-Manager
+  if (!customElements.get("home-assistant") && !document.querySelector(POPUP_DIALOG)) {
+    const d = document.createElement(POPUP_DIALOG);
+    document.body.append(d);
+    d.showDialog(params);
+  }
+}
 
 /* ---------------- Basisklasse ---------------- */
 

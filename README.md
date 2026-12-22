@@ -627,6 +627,41 @@ people:                      # leer = alle Personen
 
 Farben der Status-Punkte lassen sich im Theme mit `--moon-home` und `--moon-away` ändern.
 
+## HA Moon Status Card
+
+`type: custom:ha-moon-status-card`
+
+Haus-Status auf einen Blick: **offene Fenster, offene Rollos und brennende Lichter**.
+
+- **Alles in Ordnung:** nur die Kopfzeile (6 × 1) mit grünem Icon.
+- **Etwas offen oder an:** die Karte klappt auf (6 × 2), Icon und Rahmen zeigen die Farbe des wichtigsten Bereichs
+  (Fenster vor Rollos vor Lichtern), darunter je Bereich eine Taste mit der Anzahl.
+- **Antippen** einer Taste öffnet die offenen bzw. eingeschalteten Entitäten als Popup mit HA-Kacheln – Lichter lassen sich
+  dort ausschalten, Rollos fahren. Ein Tipp auf die Karte zeigt alles zusammen; ist nichts offen, alle Entitäten.
+
+Rollos klappen die Karte standardmässig nicht auf, weil sie tagsüber meist offen sind (`expand_on`). Sind Fenstersensoren
+nicht erreichbar, meldet die Karte das grau statt „Alles in Ordnung“.
+
+```yaml
+type: custom:ha-moon-status-card      # ohne weitere Angaben: alles automatisch
+exclude:
+  - light.status_led
+expand_on: [windows, lights]
+```
+
+| Option       | Standard                    | Beschreibung                                                          |
+| ------------ | --------------------------- | --------------------------------------------------------------------- |
+| `windows`    | automatisch                 | Fenstersensoren; leer = alle `binary_sensor` mit Geräteklasse `window` |
+| `covers`     | automatisch                 | Rollos; leer = alle `cover` ausser Garage, Tür, Tor, Fenster, Klappe  |
+| `lights`     | automatisch                 | Lichter; leer = alle ohne Gruppen. Gewählte Gruppen zählen als ihre Mitglieder |
+| `exclude`    | –                           | Entitäten, die die automatische Auswahl weglässt                      |
+| `categories` | `[windows, covers, lights]` | Angezeigte Bereiche                                                   |
+| `expand_on`  | `[windows, lights]`         | Diese Bereiche klappen die Karte auf                                  |
+| `collapse`   | `true`                      | `false` = Tasten immer anzeigen                                       |
+| `title`, `icon`, `color` | „Zuhause“, je nach Status, `green` | Kopfzeile; `color` gilt, wenn alles in Ordnung ist |
+
+Versteckte Entitäten und solche der Kategorien Konfiguration/Diagnose zählen automatisch nicht mit.
+
 ## HA Moon Media Player Card
 
 `type: custom:ha-moon-media-player-card`
