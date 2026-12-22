@@ -1,11 +1,11 @@
-/* HA Moon Cards v2.4.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v2.5.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "2.4.0";
+const VERSION = "2.5.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -6307,6 +6307,7 @@ class HaMoonApplianceCard extends MoonCardBase {
     dhEl.hidden = !dh;
     card.classList.toggle("dehumidifier", dh);
     card.classList.toggle("tint", dh && active);
+    card.classList.toggle("still", c.animate === false);
     if (dh) {
       root.querySelector(".body").hidden = true;
       const st = h.states[c.entity];
@@ -6522,6 +6523,22 @@ const STYLE = `
   ha-card.tint {
     background: color-mix(in srgb, var(--moon-color) var(--dh-op, 12%), var(--ha-card-background, var(--card-background-color, #fff)));
   }
+  /* Im Betrieb: Rahmen in der Kartenfarbe, Puls-Ring und Tropfen-Plakette am Icon (wie das Fahrzeug beim Laden) */
+  ha-card.tint { border: 1px solid color-mix(in srgb, var(--moon-color) 25%, transparent); }
+  ha-card.tint .icon-wrap { animation: moon-ring 2s ease-out infinite; }
+  @keyframes moon-ring {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 55%, transparent); }
+    100% { box-shadow: 0 0 0 10px transparent; }
+  }
+  ha-card.tint .icon-wrap::after {
+    content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M12 3.8s-6 6.6-6 10.7a6 6 0 0 0 12 0c0-4.1-6-10.7-6-10.7z'/%3E%3C/svg%3E") center / 11px no-repeat, var(--moon-color);
+    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
+    animation: moon-badge 1.6s ease-in-out infinite;
+  }
+  @keyframes moon-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+  ha-card.tint.still .icon-wrap, ha-card.tint.still .icon-wrap::after { animation: none; }
+  @media (prefers-reduced-motion: reduce) { ha-card.tint .icon-wrap, ha-card.tint .icon-wrap::after { animation: none; } }
   /* Kacheln so hoch wie die Tasten der HA-Kachel (42px), unten der normale Innenabstand */
   ha-card.dehumidifier, ha-card.dehumidifier.inactive { padding-bottom: 10px; }
   .dh { margin-top: auto; padding-top: 8px; }
@@ -7599,6 +7616,7 @@ const STYLE = `
   .progress.low .fill { background: var(--error-color, #db4437); }
   /* ---------- Laden: Ladefarbe (Standard grün) übersteuert alle anderen Farben ---------- */
   ha-card.charging { --moon-color: var(--moon-charge, var(--green-color, #4caf50)) !important; }
+  ha-card.charging { border: 1px solid color-mix(in srgb, var(--moon-color) 25%, transparent); }
   ha-card.charging .progress.low .fill { background: var(--moon-color); }
   /* Balken: Energie fliesst als Streifen nach rechts, die Spitze leuchtet */
   ha-card.charging .fill {

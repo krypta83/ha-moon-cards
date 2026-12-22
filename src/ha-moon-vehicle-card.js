@@ -746,6 +746,7 @@ const STYLE = `
   .progress.low .fill { background: var(--error-color, #db4437); }
   /* ---------- Laden: Ladefarbe (Standard grün) übersteuert alle anderen Farben ---------- */
   ha-card.charging { --moon-color: var(--moon-charge, var(--green-color, #4caf50)) !important; }
+  ha-card.charging { border: 1px solid color-mix(in srgb, var(--moon-color) 25%, transparent); }
   ha-card.charging .progress.low .fill { background: var(--moon-color); }
   /* Balken: Energie fliesst als Streifen nach rechts, die Spitze leuchtet */
   ha-card.charging .fill {

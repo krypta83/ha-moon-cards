@@ -14,7 +14,7 @@
 </style>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
-    connectedCallback(){ Object.assign(this.style,{display:"flex",flexDirection:"column",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
+    constructor(){ super(); this.attachShadow({mode:"open"}).innerHTML = `<style>:host{display:flex;flex-direction:column;box-sizing:border-box;background:var(--card-background-color,#fff);border-radius:12px;border:1px solid #e4ded3}</style><slot></slot>`; }
   });
   customElements.define("ha-icon", class extends HTMLElement {});
 </script>

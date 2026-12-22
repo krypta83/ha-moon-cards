@@ -301,7 +301,7 @@ entities:
 ### Luftentfeuchter
 
 Mit `appliance_type: dehumidifier` ist die Karte fix 6 × 2 gross. Aus: graues Icon und gross „Aus“.
-An: die Karte ist leicht in der Kartenfarbe getönt, rechts im Kopf strömt feuchte Luft durch einen Kreis und tropft
+An: die Karte ist leicht in der Kartenfarbe getönt und hat einen Rahmen in der Kartenfarbe (25 %), um das Icon pulsiert ein Ring mit Tropfen-Plakette, rechts im Kopf strömt feuchte Luft durch einen Kreis und tropft
 als Wasser nach unten. Darunter Stromverbrauch und Luftfeuchte als Kacheln wie bei den anderen Geräten (`summary_style`, `summary_color` …).
 
 ```yaml
@@ -334,7 +334,7 @@ Fahrzeug (Elektro oder Verbrenner) im Stil der anderen Karten, in zwei Stilen:
 
 **Beim Laden** wird die Karte grün (`charging_color`, übersteuert Kartenfarbe und das Rot bei niedrigem Akku) und animiert:
 Energie fliesst als Streifen durch den Balken, dessen Spitze pulsiert; das Kopf-Icon bekommt einen Puls-Ring und eine
-Blitz-Plakette. Mit `animate: false` bleibt nur die Farbe.
+Blitz-Plakette, der Rahmen wird leicht grün (25 %). Mit `animate: false` bleiben nur die Farben.
 
 ```yaml
 type: custom:ha-moon-vehicle-card
