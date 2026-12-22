@@ -42,6 +42,9 @@
       { type: "appliance", cfg: { entity: "sensor.washer_state", remaining_entity: "sensor.washer_remaining", elapsed_entity: "sensor.washer_elapsed", program_entity: "select.washer_program", energy_entity: "sensor.washer_energy" } },
       { type: "appliance", cfg: { entity: "sensor.dryer_state", appliance_type: "dryer" } },
       T("Kachel A"),
+      // Luftentfeuchter: läuft, solange window.dhOn gesetzt ist
+      { type: "appliance", cfg: { entity: "humidifier.keller", appliance_type: "dehumidifier", power_usage_entity: "sensor.keller_w", color: "teal" } },
+      { type: "appliance", cfg: { entity: "humidifier.keller", appliance_type: "dehumidifier", power_usage_entity: "sensor.keller_w", color: "teal", grid_options: { columns: 6, rows: 2 } } },
       { type: "devices", cfg: { mode: "manual", entities: ["sensor.dev1", "sensor.dev2", "sensor.dev3"], home_entity: "sensor.house" } },
       T("Kachel B"), T("Kachel C"),
     ],
@@ -61,6 +64,7 @@
   const hass = () => ({
     locale: { language: "de-CH", number_format: "language" },
     states: {
+      "humidifier.keller": st(window.dhOn ? "on" : "off", { current_humidity: 58 }), "sensor.keller_w": st(window.dhOn ? 185 : 0),
       "sensor.car_soc": st(66, { unit_of_measurement: "%" }), "sensor.car_range": st(271, { unit_of_measurement: "km" }),
       "number.car_limit": st(80, { unit_of_measurement: "%" }), "sensor.car_status": st("charging"),
       "sensor.car_power": st(11, { unit_of_measurement: "kW" }), "lock.car": st("locked"),
@@ -110,7 +114,7 @@
       el.hass = h;
       const o = { ...el.getGridOptions(), ...(cfg.grid_options || {}) };
       cell.style.setProperty("--column-size", o.columns ?? 12);
-      const rows = typeof o.rows === "number" ? Math.max(o.rows, o.min_rows || 1) : null;
+      const rows = typeof o.rows === "number" ? Math.min(Math.max(o.rows, o.min_rows || 1), o.max_rows || Infinity) : null;
       cell.classList.toggle("fit-rows", rows != null);
       if (rows != null) cell.style.setProperty("--row-size", rows); else cell.style.removeProperty("--row-size");
     }

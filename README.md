@@ -45,7 +45,7 @@ Alle Karten mit Kopfzeile verstehen dieselben Optionen und haben im Editor dense
 |---------------|---------------------|----------------------------------------------------------------|
 | `show_header` | `true`              | `false` blendet die ganze Kopfzeile aus (früher `show_head`)   |
 | `title`       | je nach Karte       | Titel; leer = Name der Entität bzw. Standardtitel der Karte    |
-| `subtitle`    | je nach Karte       | Eigener Untertitel (Entitäten, Temperatur, Kamera, Personen, Abfall) |
+| `subtitle`    | je nach Karte       | Eigener Untertitel (Entitäten, Temperatur, Kamera, Personen)         |
 | `icon`        | je nach Karte       | Icon im Kopf                                                   |
 | `color`       | je nach Karte       | Farbe von Icon und Akzenten                                    |
 
@@ -300,8 +300,8 @@ entities:
 
 ### Luftentfeuchter
 
-Mit `appliance_type: dehumidifier` ist die Karte fix 6 × 2 gross. Aus: graues Icon und gross „Aus“.
-An: die Karte ist leicht in der Kartenfarbe getönt und hat einen Rahmen in der Kartenfarbe (25 %), um das Icon pulsiert ein Ring mit Tropfen-Plakette, rechts im Kopf strömt feuchte Luft durch einen Kreis und tropft
+Mit `appliance_type: dehumidifier` ist die Karte im Betrieb 6 × 2 gross. Aus: nur die Kopfzeile mit grauem Icon (6 × 1) –
+auch wenn im Layout-Editor eine feste Zeilenzahl eingestellt ist. An: die Karte ist leicht in der Kartenfarbe getönt und hat einen Rahmen in der Kartenfarbe (25 %), um das Icon pulsiert ein Ring mit Tropfen-Plakette, rechts im Kopf strömt feuchte Luft durch einen Kreis und tropft
 als Wasser nach unten. Darunter Stromverbrauch und Luftfeuchte als Kacheln wie bei den anderen Geräten (`summary_style`, `summary_color` …).
 
 ```yaml
@@ -626,49 +626,6 @@ people:                      # leer = alle Personen
 | `animate`            | `true`   | Einblenden und Lade-Animation                                         |
 
 Farben der Status-Punkte lassen sich im Theme mit `--moon-home` und `--moon-away` ändern.
-
-## HA Moon Waste Card
-
-`type: custom:ha-moon-waste-card`
-
-Die nächsten Abfuhrtermine aus dem Abfallkalender – im Moon-Stil wie die Geräte- und Fahrzeugkarte. Zwei Darstellungen:
-
-- **tiles** (Standard): Moon-Kacheln mit Icon im farbigen Kreis, „Morgen“ / „in 4 Tagen“ und darunter Abfallart · Datum.
-  In 6×2 passen zwei Kacheln übereinander, auf breiten Karten stehen sie nebeneinander (Spalten automatisch oder fest).
-- **rings**: Countdown-Ringe wie die Hinweis-Ringe der Gerätekarte – je Termin ein Ring mit den verbleibenden Tagen,
-  der sich füllt, je näher die Abfuhr ist (`ring_days`). Bald fällige Termine zeigen das Icon im Ring.
-  Die Ringe stehen immer in einer Reihe; was nicht Platz hat, wird ausgeblendet.
-
-Termine von heute und morgen werden in der Farbe der Abfallart hervorgehoben (`highlight_days`). Farbe und Icon
-kommen aus dem Titel des Termins: Papier, Karton, Grüngut/Bio, Kehricht/Restmüll, Plastik/Wertstoff, Glas,
-Metall, Sperrgut, Sonderabfall, Christbaum. Eigene Arten ergänzen oder übersteuern das:
-
-```yaml
-type: custom:ha-moon-waste-card
-entity: calendar.abfall
-layout: tiles                # rings = Countdown-Ringe
-count: 2
-types:
-  - match: Altmetall         # Text im Titel oder /Regex/
-    name: Metall             # optional: angezeigter Name
-    icon: mdi:wrench
-    color: blue-grey
-```
-
-| Option               | Standard | Beschreibung                                                          |
-| -------------------- | -------- | --------------------------------------------------------------------- |
-| `entity`, `entities` | –        | Abfallkalender (mehrere möglich; doppelte Termine erscheinen einmal)  |
-| `layout`             | `tiles`  | `tiles` = Kacheln, `rings` = Countdown-Ringe (frühere `list` → `tiles`) |
-| `count`              | `2` / `3` | Anzahl Termine (Kacheln 2, Ringe 3)                                  |
-| `days`               | `60`     | So weit voraus wird gesucht                                           |
-| `highlight_days`     | `1`      | Hervorheben ab so vielen Tagen vorher (0 = nur heute)                 |
-| `ring_days`          | `14`     | Ringe: über so viele Tage füllt sich der Ring bis zur Abfuhr          |
-| `summary_style`      | `tiles`  | Kacheln: `tiles` = leicht schattiert, `plain` = ohne Hintergrund      |
-| `summary_columns`    | `auto`   | Kacheln: Spalten `auto` (nach Breite) oder fest 2–5                   |
-| `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe der Kacheln (wie bei den anderen Karten) |
-| `types`              | –        | Eigene Abfallarten: `match`, `name`, `icon`, `color`                  |
-| `title`, `subtitle`, `icon` | – | Optionaler Kopf (ohne Titel kein Kopf)                             |
-| `animate`            | `true`   | Einblenden                                                            |
 
 ## HA Moon Media Player Card
 
