@@ -292,7 +292,7 @@ entities:
 | `summary_style`    | `tiles`       | `tiles` (Kacheln, leicht schattiert, nebeneinander) oder `plain` (früher `details_style`) |
 | `summary_columns`  | `auto`        | Details nebeneinander: `auto` (so viele wie Platz haben) oder `2`–`5` |
 | `summary_color`, `summary_color_custom`, `summary_opacity` | – | Farbe der Kacheln wie bei den anderen Karten |
-| `animate`          | `true`        | Animation im Kopf, solange das Gerät läuft (Trommel, Sprüharm bzw. Trockner) und Fortschritt |
+| `animate`          | `true`        | Animation im Kopf, solange das Gerät läuft (Trommel, Sprüharm, Trockner bzw. Luftstrom) und Fortschritt. In schmalen Karten (unter 340 px, z. B. 6 Spalten) ersetzt die Animation das Icon in gleicher Grösse |
 | `power_entity`     | –             | Schalter für die Ein/Aus-Taste oben rechts                            |
 | `active_states`    | automatisch   | Liste der Zustände, in denen das Gerät aktiv ist (z.B. `run`)         |
 | `show_progress`, `show_finish_time` | `true` | Fortschrittsbalken und „Fertig um“                       |

@@ -446,9 +446,32 @@ class HaMoonApplianceCard extends MoonCardBase {
     root.querySelector(".body").hidden = !active;
     root.querySelector(".subtitle").textContent = c.entity && h.states[c.entity] ? this._stateText(c.entity) : t.off;
 
-    // Kopf rechts: Animation (läuft) und Ein/Aus-Taste
+    // Icon je nach Zustand (Luftentfeuchter: eigenes Aus-Icon) vor der Animation setzen
+    if (this._type === "dehumidifier" && wasActive !== active) this._renderHeader();
+
+    // Kopf rechts: Animation (läuft) und Ein/Aus-Taste.
+    // Schmale Karte: die Animation ersetzt das Icon in gleicher Grösse, statt rechts Platz zu brauchen
     const end = root.querySelector(".header-end");
-    const anim = active && c.animate !== false ? this._type : "";
+    const run = active && c.animate !== false ? this._type : "";
+    const small = card.classList.contains("compact");
+    this._animSmall = small;
+    const anim = small ? "" : run;
+    const iconWrap = root.querySelector(".icon-wrap");
+    let iconAnim = iconWrap.querySelector(".icon-anim");
+    if (run && small) {
+      if (!iconAnim) {
+        iconAnim = document.createElement("div");
+        iconAnim.className = "anim icon-anim";
+        iconWrap.append(iconAnim);
+      }
+      if (iconAnim.dataset.type !== run) {
+        iconAnim.dataset.type = run;
+        iconAnim.innerHTML = ANIM[run];
+      }
+    } else if (iconAnim) {
+      iconAnim.remove();
+    }
+    iconWrap.classList.toggle("animated", !!(run && small));
     let animEl = end.querySelector(".anim");
     if (anim) {
       if (!animEl) {
@@ -486,7 +509,6 @@ class HaMoonApplianceCard extends MoonCardBase {
     card.classList.toggle("dehumidifier", dh);
     card.classList.toggle("tint", dh && active);
     if (dh) {
-      if (wasActive !== active) this._renderHeader();
       root.querySelector(".body").hidden = true;
       const st = h.states[c.entity];
       const action = st?.attributes?.action;
@@ -616,6 +638,12 @@ class HaMoonApplianceCard extends MoonCardBase {
 
   /** Details immer nebeneinander: Spalten fest oder so viele, wie Platz haben */
   _onResize() {
+    // Breite über/unter der Schwelle: Animation zwischen Icon und rechtem Kopf umsetzen
+    const hc = this.shadowRoot?.querySelector("ha-card");
+    if (hc && this._animSmall !== undefined && hc.classList.contains("compact") !== this._animSmall) {
+      this._render();
+      return;
+    }
     // Luftentfeuchter: in der kleinen Karte (6 × 2) Kacheln ohne Icon, erst bei mehr Platz mit Icon
     const card = this.shadowRoot?.querySelector("ha-card.dehumidifier");
     if (card) {
@@ -711,6 +739,13 @@ const STYLE = `
 
   /* Animation je Gerätetyp, solange es läuft */
   .anim { width: 44px; height: 44px; flex: none; color: var(--moon-color); animation: moon-body-in .35s ease-out both; }
+  /* Schmale Karte: Animation statt Icon, gleiche Grösse wie das Icon */
+  .icon-wrap.animated > :not(.icon-anim) { display: none; }
+  .icon-wrap .icon-anim {
+    position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; overflow: hidden;
+  }
+  .icon-wrap .icon-anim svg { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
+  .icon-anim .glass, .icon-anim .ring { display: none; }
   .anim svg { width: 100%; height: 100%; overflow: visible; display: block; }
   .anim .glass { fill: color-mix(in srgb, currentColor 10%, transparent); }
   .anim .ring { fill: none; stroke: color-mix(in srgb, currentColor 35%, transparent); stroke-width: 2.5; }
