@@ -1,11 +1,11 @@
-/* HA Moon Cards v3.2.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v3.3.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "3.2.0";
+const VERSION = "3.3.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -372,6 +372,36 @@ const TILE_STYLE = `
     .mt-in { flex-direction: column; align-items: flex-start; gap: 4px; }
     .mt-main { width: 100%; }
     .mt-icon { width: 30px; height: 30px; --mdc-icon-size: 17px; }
+  }
+`;
+
+/** Tasten unten in der Karte: Icon und kurzer Wert (Status-Karte, Luftentfeuchter). Farbe je Taste: --c */
+const CHIP_STYLE = `
+  /* Tasten so hoch wie die der HA-Kachel (42px), immer unten */
+  .chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: auto; padding-top: 8px; container-type: inline-size; }
+  .chips[hidden] { display: none; }
+  .chip {
+    height: 42px; min-width: 0; border: none; margin: 0; padding: 0 6px; cursor: pointer; font: inherit;
+    display: flex; align-items: center; justify-content: center; gap: 6px; --mdc-icon-size: 20px;
+    border-radius: var(--ha-card-border-radius, 12px); color: var(--secondary-text-color);
+    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+    font-size: var(--ha-font-size-m, 14px); font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent; transition: background .2s, color .2s, transform .15s;
+  }
+  .chip.on { color: var(--primary-text-color); background: var(--moon-surface, color-mix(in srgb, var(--c) 18%, transparent)); }
+  .chip ha-icon { display: flex; flex: none; }
+  /* Icon etwas dunkler als die Bereichsfarbe, damit es auf der getönten Taste lesbar bleibt */
+  .chip.on ha-icon { color: color-mix(in srgb, var(--c) 78%, var(--primary-text-color)); }
+  .chip .n { white-space: nowrap; font-weight: var(--ha-font-weight-medium, 500); }
+  .chip .w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: -2px; }
+  ha-card.compact .chip .w { display: none; }
+  /* Sehr schmale Karte (4 Spalten): kleinere Icons, damit die Anzahl in der Taste bleibt */
+  @container (max-width: 150px) { .chip { gap: 3px; padding: 0 2px; --mdc-icon-size: 16px; font-size: 12px; } }
+  .chip:active { transform: scale(.98); }
+  .chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+  @media (hover: hover) {
+    .chip:hover { background: color-mix(in srgb, var(--primary-text-color) 9%, transparent); }
+    .chip.on:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
   }
 `;
 
@@ -1001,7 +1031,7 @@ function summaryColorSchema() {
 }
 
 /** Gestaltung der Kacheln: Stil, Spalten, Farbe (für alle Karten mit Kachel-Zusammenfassung gleich) */
-function summaryStyleSchema() {
+function summaryStyleSchema({ columns = true } = {}) {
   return [
     {
       type: "grid",
@@ -1019,18 +1049,20 @@ function summaryStyleSchema() {
             },
           },
         },
-        {
-          name: "summary_columns",
-          selector: {
-            select: {
-              mode: "dropdown",
-              options: [
-                { value: "auto", label: "Automatisch" },
-                ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
-              ],
-            },
-          },
-        },
+        ...(columns
+          ? [{
+              name: "summary_columns",
+              selector: {
+                select: {
+                  mode: "dropdown",
+                  options: [
+                    { value: "auto", label: "Automatisch" },
+                    ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
+                  ],
+                },
+              },
+            }]
+          : []),
       ],
     },
     ...summaryColorSchema(),
@@ -6224,7 +6256,7 @@ class HaMoonApplianceCard extends MoonCardBase {
         <div class="progress"><div class="fill"></div></div>
         <div class="details moon-tiles"></div>
       </div>
-      <div class="dh moon-tiles" hidden></div>`
+      <div class="dh chips" hidden></div>`
     );
     const root = this.shadowRoot;
     if (created) {
@@ -6348,7 +6380,7 @@ class HaMoonApplianceCard extends MoonCardBase {
       if (c.active_opacity != null && c.active_opacity !== "" && Number.isFinite(op)) {
         card.style.setProperty("--dh-op", `${Math.max(0, Math.min(100, op))}%`);
       } else card.style.removeProperty("--dh-op");
-      // Kacheln wie bei den anderen Geräten: Stromverbrauch und Luftfeuchte
+      // Tasten wie bei der Status-Karte: Icon und Wert, die Bezeichnung steht im Tooltip
       const items = [];
       const pw = c.power_usage_entity && h.states[c.power_usage_entity];
       if (c.power_usage_entity) {
@@ -6362,15 +6394,10 @@ class HaMoonApplianceCard extends MoonCardBase {
           value: `${this._fmt(parseFloat(st.attributes.current_humidity), 0)} <span class="unit">%</span>` });
       }
       this._applyTiles(dhEl);
-      dhEl.style.setProperty("--cols", String(summaryCols(0, items.length, c.summary_columns)));
       dhEl.hidden = !items.length;
       const html = items
-        .map((it) => tileHtml({
-          attrs: ` data-entity="${esc(it.entity)}"`,
-          icon: `<ha-icon icon="${esc(it.icon)}"></ha-icon>`,
-          value: it.value,
-          label: esc(it.label),
-        }))
+        .map((it) => `<button class="chip on" data-entity="${esc(it.entity)}" title="${esc(it.label)}" aria-label="${esc(it.label)}">
+          <ha-icon icon="${esc(it.icon)}"></ha-icon><span class="n">${it.value}</span></button>`)
         .join("");
       if (dhEl.dataset.sig !== html) {
         dhEl.dataset.sig = html;
@@ -6467,12 +6494,6 @@ class HaMoonApplianceCard extends MoonCardBase {
       this._render();
       return;
     }
-    // Luftentfeuchter: in der kleinen Karte (6 × 2) Kacheln ohne Icon, erst bei mehr Platz mit Icon
-    const card = this.shadowRoot?.querySelector("ha-card.dehumidifier");
-    if (card) {
-      const r = card.getBoundingClientRect();
-      card.classList.toggle("dh-small", r.width > 0 && r.width < 360 && r.height < 170);
-    }
     const details = this.shadowRoot?.querySelector(".details");
     if (!details) return;
     const w = details.clientWidth || Math.max(0, (this._width || 0) - 24);
@@ -6562,14 +6583,11 @@ const STYLE = `
   @keyframes moon-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
   ha-card.tint.still .icon-wrap, ha-card.tint.still .icon-wrap::after { animation: none; }
   @media (prefers-reduced-motion: reduce) { ha-card.tint .icon-wrap, ha-card.tint .icon-wrap::after { animation: none; } }
-  /* Kacheln so hoch wie die Tasten der HA-Kachel (42px), unten der normale Innenabstand */
   ha-card.tint { padding-bottom: 10px; }
-  .dh { margin-top: auto; padding-top: 8px; }
-  ha-card .dh .moon-tile { min-height: 42px; box-sizing: border-box; }
-  ha-card .dh.tiles .moon-tile { padding: 3px 8px; }
-  .dh .mt-value, .dh .mt-label { line-height: 1.25; }
-  ha-card.dh-small .dh .mt-icon { display: none; }
-  ha-card.dh-small .dh.tiles .moon-tile { padding: 3px 12px; }
+  .dh { --c: var(--moon-color); }
+  .dh:not(.tiles) .chip { background: none; }
+  /* Sehr schmale Karte (4 Spalten): Einheit weglassen, das Icon zeigt, was gemessen wird */
+  @container (max-width: 150px) { .dh .chip .unit { display: none; } }
   ha-card.inactive .icon-wrap { color: var(--secondary-text-color); }
   ha-card.inactive .icon-wrap::before { background: var(--secondary-text-color); opacity: .15; }
   .header-end { display: flex; align-items: center; gap: 10px; }
@@ -6683,7 +6701,7 @@ const STYLE = `
      Ist die Karte höher als der Inhalt, verteilt sich der Platz über und unter den Kacheln */
   .details { margin-top: 14px; flex: 1 0 auto; }
   ha-card > .body:last-child .details:not(.tiles):last-child { margin-bottom: -6px; }
-${TILE_STYLE}`;
+${TILE_STYLE}${CHIP_STYLE}`;
 
 /* ---------------- Editor ---------------- */
 
@@ -6716,7 +6734,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
         name: "",
         title: "Details",
         icon: "mdi:format-list-bulleted",
-        schema: summaryStyleSchema(),
+        schema: summaryStyleSchema({ columns: false }), // Tasten stehen immer nebeneinander
       },
       {
         type: "expandable",
@@ -12640,33 +12658,7 @@ const STYLE = `
   ha-card.open { padding-bottom: 10px; }
   ha-card.alert { border: 1px solid color-mix(in srgb, var(--moon-color) 25%, transparent); }
   ha-card.alert .icon-wrap { color: color-mix(in srgb, var(--moon-color) 78%, var(--primary-text-color)); }
-  /* Tasten so hoch wie die der HA-Kachel (42px), immer unten */
-  .chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: auto; padding-top: 8px; container-type: inline-size; }
-  .chips[hidden] { display: none; }
-  .chip {
-    height: 42px; min-width: 0; border: none; margin: 0; padding: 0 6px; cursor: pointer; font: inherit;
-    display: flex; align-items: center; justify-content: center; gap: 6px; --mdc-icon-size: 20px;
-    border-radius: var(--ha-card-border-radius, 12px); color: var(--secondary-text-color);
-    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
-    font-size: var(--ha-font-size-m, 14px); font-variant-numeric: tabular-nums;
-    -webkit-tap-highlight-color: transparent; transition: background .2s, color .2s, transform .15s;
-  }
-  .chip.on { color: var(--primary-text-color); background: color-mix(in srgb, var(--c) 18%, transparent); }
-  .chip ha-icon { display: flex; flex: none; }
-  /* Icon etwas dunkler als die Bereichsfarbe, damit es auf der getönten Taste lesbar bleibt */
-  .chip.on ha-icon { color: color-mix(in srgb, var(--c) 78%, var(--primary-text-color)); }
-  .chip .n { font-weight: var(--ha-font-weight-medium, 500); }
-  .chip .w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: -2px; }
-  ha-card.compact .chip .w { display: none; }
-  /* Sehr schmale Karte (4 Spalten): kleinere Icons, damit die Anzahl in der Taste bleibt */
-  @container (max-width: 150px) { .chip { gap: 3px; padding: 0 2px; --mdc-icon-size: 16px; font-size: 12px; } }
-  .chip:active { transform: scale(.98); }
-  .chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
-  @media (hover: hover) {
-    .chip:hover { background: color-mix(in srgb, var(--primary-text-color) 9%, transparent); }
-    .chip.on:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
-  }
-`;
+  ${CHIP_STYLE}`;
 
 /* ---------------- Editor ---------------- */
 

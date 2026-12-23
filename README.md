@@ -302,7 +302,8 @@ entities:
 
 Mit `appliance_type: dehumidifier` ist die Karte im Betrieb 6 × 2 gross. Aus: nur die Kopfzeile mit grauem Icon (6 × 1) –
 auch wenn im Layout-Editor eine feste Zeilenzahl eingestellt ist. An: die Karte ist leicht in der Kartenfarbe getönt und hat einen Rahmen in der Kartenfarbe (25 %), um das Icon pulsiert ein Ring mit Tropfen-Plakette, rechts im Kopf strömt feuchte Luft durch einen Kreis und tropft
-als Wasser nach unten. Darunter Stromverbrauch und Luftfeuchte als Kacheln wie bei den anderen Geräten (`summary_style`, `summary_color` …).
+als Wasser nach unten. Darunter Stromverbrauch und Luftfeuchte als Tasten wie bei der Status-Karte: nur Icon und Wert, in der Kartenfarbe
+(andere Farbe mit `summary_color` …, ohne Hintergrund mit `summary_style: plain`).
 
 ```yaml
 type: custom:ha-moon-appliance-card

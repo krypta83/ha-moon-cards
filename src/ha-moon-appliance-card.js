@@ -28,7 +28,7 @@
 
 import {
   VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, summaryStyleSchema,
-  TILE_STYLE, tileHtml, summaryCols,
+  TILE_STYLE, tileHtml, summaryCols, CHIP_STYLE,
 } from "./ha-moon-common.js";
 
 const DEFAULTS = {
@@ -403,7 +403,7 @@ class HaMoonApplianceCard extends MoonCardBase {
         <div class="progress"><div class="fill"></div></div>
         <div class="details moon-tiles"></div>
       </div>
-      <div class="dh moon-tiles" hidden></div>`
+      <div class="dh chips" hidden></div>`
     );
     const root = this.shadowRoot;
     if (created) {
@@ -527,7 +527,7 @@ class HaMoonApplianceCard extends MoonCardBase {
       if (c.active_opacity != null && c.active_opacity !== "" && Number.isFinite(op)) {
         card.style.setProperty("--dh-op", `${Math.max(0, Math.min(100, op))}%`);
       } else card.style.removeProperty("--dh-op");
-      // Kacheln wie bei den anderen Geräten: Stromverbrauch und Luftfeuchte
+      // Tasten wie bei der Status-Karte: Icon und Wert, die Bezeichnung steht im Tooltip
       const items = [];
       const pw = c.power_usage_entity && h.states[c.power_usage_entity];
       if (c.power_usage_entity) {
@@ -541,15 +541,10 @@ class HaMoonApplianceCard extends MoonCardBase {
           value: `${this._fmt(parseFloat(st.attributes.current_humidity), 0)} <span class="unit">%</span>` });
       }
       this._applyTiles(dhEl);
-      dhEl.style.setProperty("--cols", String(summaryCols(0, items.length, c.summary_columns)));
       dhEl.hidden = !items.length;
       const html = items
-        .map((it) => tileHtml({
-          attrs: ` data-entity="${esc(it.entity)}"`,
-          icon: `<ha-icon icon="${esc(it.icon)}"></ha-icon>`,
-          value: it.value,
-          label: esc(it.label),
-        }))
+        .map((it) => `<button class="chip on" data-entity="${esc(it.entity)}" title="${esc(it.label)}" aria-label="${esc(it.label)}">
+          <ha-icon icon="${esc(it.icon)}"></ha-icon><span class="n">${it.value}</span></button>`)
         .join("");
       if (dhEl.dataset.sig !== html) {
         dhEl.dataset.sig = html;
@@ -646,12 +641,6 @@ class HaMoonApplianceCard extends MoonCardBase {
       this._render();
       return;
     }
-    // Luftentfeuchter: in der kleinen Karte (6 × 2) Kacheln ohne Icon, erst bei mehr Platz mit Icon
-    const card = this.shadowRoot?.querySelector("ha-card.dehumidifier");
-    if (card) {
-      const r = card.getBoundingClientRect();
-      card.classList.toggle("dh-small", r.width > 0 && r.width < 360 && r.height < 170);
-    }
     const details = this.shadowRoot?.querySelector(".details");
     if (!details) return;
     const w = details.clientWidth || Math.max(0, (this._width || 0) - 24);
@@ -741,14 +730,11 @@ const STYLE = `
   @keyframes moon-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
   ha-card.tint.still .icon-wrap, ha-card.tint.still .icon-wrap::after { animation: none; }
   @media (prefers-reduced-motion: reduce) { ha-card.tint .icon-wrap, ha-card.tint .icon-wrap::after { animation: none; } }
-  /* Kacheln so hoch wie die Tasten der HA-Kachel (42px), unten der normale Innenabstand */
   ha-card.tint { padding-bottom: 10px; }
-  .dh { margin-top: auto; padding-top: 8px; }
-  ha-card .dh .moon-tile { min-height: 42px; box-sizing: border-box; }
-  ha-card .dh.tiles .moon-tile { padding: 3px 8px; }
-  .dh .mt-value, .dh .mt-label { line-height: 1.25; }
-  ha-card.dh-small .dh .mt-icon { display: none; }
-  ha-card.dh-small .dh.tiles .moon-tile { padding: 3px 12px; }
+  .dh { --c: var(--moon-color); }
+  .dh:not(.tiles) .chip { background: none; }
+  /* Sehr schmale Karte (4 Spalten): Einheit weglassen, das Icon zeigt, was gemessen wird */
+  @container (max-width: 150px) { .dh .chip .unit { display: none; } }
   ha-card.inactive .icon-wrap { color: var(--secondary-text-color); }
   ha-card.inactive .icon-wrap::before { background: var(--secondary-text-color); opacity: .15; }
   .header-end { display: flex; align-items: center; gap: 10px; }
@@ -862,7 +848,7 @@ const STYLE = `
      Ist die Karte höher als der Inhalt, verteilt sich der Platz über und unter den Kacheln */
   .details { margin-top: 14px; flex: 1 0 auto; }
   ha-card > .body:last-child .details:not(.tiles):last-child { margin-bottom: -6px; }
-${TILE_STYLE}`;
+${TILE_STYLE}${CHIP_STYLE}`;
 
 /* ---------------- Editor ---------------- */
 
@@ -895,7 +881,7 @@ class HaMoonApplianceCardEditor extends MoonEditorBase {
         name: "",
         title: "Details",
         icon: "mdi:format-list-bulleted",
-        schema: summaryStyleSchema(),
+        schema: summaryStyleSchema({ columns: false }), // Tasten stehen immer nebeneinander
       },
       {
         type: "expandable",

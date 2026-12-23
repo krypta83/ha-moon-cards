@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "3.2.0";
+export const VERSION = "3.3.0";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -371,6 +371,36 @@ export const TILE_STYLE = `
     .mt-in { flex-direction: column; align-items: flex-start; gap: 4px; }
     .mt-main { width: 100%; }
     .mt-icon { width: 30px; height: 30px; --mdc-icon-size: 17px; }
+  }
+`;
+
+/** Tasten unten in der Karte: Icon und kurzer Wert (Status-Karte, Luftentfeuchter). Farbe je Taste: --c */
+export const CHIP_STYLE = `
+  /* Tasten so hoch wie die der HA-Kachel (42px), immer unten */
+  .chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: auto; padding-top: 8px; container-type: inline-size; }
+  .chips[hidden] { display: none; }
+  .chip {
+    height: 42px; min-width: 0; border: none; margin: 0; padding: 0 6px; cursor: pointer; font: inherit;
+    display: flex; align-items: center; justify-content: center; gap: 6px; --mdc-icon-size: 20px;
+    border-radius: var(--ha-card-border-radius, 12px); color: var(--secondary-text-color);
+    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+    font-size: var(--ha-font-size-m, 14px); font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent; transition: background .2s, color .2s, transform .15s;
+  }
+  .chip.on { color: var(--primary-text-color); background: var(--moon-surface, color-mix(in srgb, var(--c) 18%, transparent)); }
+  .chip ha-icon { display: flex; flex: none; }
+  /* Icon etwas dunkler als die Bereichsfarbe, damit es auf der getönten Taste lesbar bleibt */
+  .chip.on ha-icon { color: color-mix(in srgb, var(--c) 78%, var(--primary-text-color)); }
+  .chip .n { white-space: nowrap; font-weight: var(--ha-font-weight-medium, 500); }
+  .chip .w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: -2px; }
+  ha-card.compact .chip .w { display: none; }
+  /* Sehr schmale Karte (4 Spalten): kleinere Icons, damit die Anzahl in der Taste bleibt */
+  @container (max-width: 150px) { .chip { gap: 3px; padding: 0 2px; --mdc-icon-size: 16px; font-size: 12px; } }
+  .chip:active { transform: scale(.98); }
+  .chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+  @media (hover: hover) {
+    .chip:hover { background: color-mix(in srgb, var(--primary-text-color) 9%, transparent); }
+    .chip.on:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
   }
 `;
 
@@ -1000,7 +1030,7 @@ export function summaryColorSchema() {
 }
 
 /** Gestaltung der Kacheln: Stil, Spalten, Farbe (für alle Karten mit Kachel-Zusammenfassung gleich) */
-export function summaryStyleSchema() {
+export function summaryStyleSchema({ columns = true } = {}) {
   return [
     {
       type: "grid",
@@ -1018,18 +1048,20 @@ export function summaryStyleSchema() {
             },
           },
         },
-        {
-          name: "summary_columns",
-          selector: {
-            select: {
-              mode: "dropdown",
-              options: [
-                { value: "auto", label: "Automatisch" },
-                ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
-              ],
-            },
-          },
-        },
+        ...(columns
+          ? [{
+              name: "summary_columns",
+              selector: {
+                select: {
+                  mode: "dropdown",
+                  options: [
+                    { value: "auto", label: "Automatisch" },
+                    ...["2", "3", "4", "5"].map((v) => ({ value: v, label: v })),
+                  ],
+                },
+              },
+            }]
+          : []),
       ],
     },
     ...summaryColorSchema(),

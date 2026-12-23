@@ -16,7 +16,7 @@
  */
 
 import {
-  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, cssColor, showCardsDialog,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema, cssColor, showCardsDialog, CHIP_STYLE,
 } from "./ha-moon-common.js";
 
 const DEFAULTS = {
@@ -318,33 +318,7 @@ const STYLE = `
   ha-card.open { padding-bottom: 10px; }
   ha-card.alert { border: 1px solid color-mix(in srgb, var(--moon-color) 25%, transparent); }
   ha-card.alert .icon-wrap { color: color-mix(in srgb, var(--moon-color) 78%, var(--primary-text-color)); }
-  /* Tasten so hoch wie die der HA-Kachel (42px), immer unten */
-  .chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: auto; padding-top: 8px; container-type: inline-size; }
-  .chips[hidden] { display: none; }
-  .chip {
-    height: 42px; min-width: 0; border: none; margin: 0; padding: 0 6px; cursor: pointer; font: inherit;
-    display: flex; align-items: center; justify-content: center; gap: 6px; --mdc-icon-size: 20px;
-    border-radius: var(--ha-card-border-radius, 12px); color: var(--secondary-text-color);
-    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
-    font-size: var(--ha-font-size-m, 14px); font-variant-numeric: tabular-nums;
-    -webkit-tap-highlight-color: transparent; transition: background .2s, color .2s, transform .15s;
-  }
-  .chip.on { color: var(--primary-text-color); background: color-mix(in srgb, var(--c) 18%, transparent); }
-  .chip ha-icon { display: flex; flex: none; }
-  /* Icon etwas dunkler als die Bereichsfarbe, damit es auf der getönten Taste lesbar bleibt */
-  .chip.on ha-icon { color: color-mix(in srgb, var(--c) 78%, var(--primary-text-color)); }
-  .chip .n { font-weight: var(--ha-font-weight-medium, 500); }
-  .chip .w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: -2px; }
-  ha-card.compact .chip .w { display: none; }
-  /* Sehr schmale Karte (4 Spalten): kleinere Icons, damit die Anzahl in der Taste bleibt */
-  @container (max-width: 150px) { .chip { gap: 3px; padding: 0 2px; --mdc-icon-size: 16px; font-size: 12px; } }
-  .chip:active { transform: scale(.98); }
-  .chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
-  @media (hover: hover) {
-    .chip:hover { background: color-mix(in srgb, var(--primary-text-color) 9%, transparent); }
-    .chip.on:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
-  }
-`;
+  ${CHIP_STYLE}`;
 
 /* ---------------- Editor ---------------- */
 
