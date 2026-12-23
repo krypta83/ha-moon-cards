@@ -12,6 +12,7 @@
  *     name: Wohnzimmer                        # leer = Bereich, sonst Name der Entität
  *     icon: mdi:sofa                          # leer = Icon des Bereichs
  *     humidity_alert: 65                      # pro Raum überschreibbar
+ *     exclude_average: true                   # zählt nicht zum Durchschnitt im Kopf (z.B. Aussentemperatur)
  * color_thresholds:                           # Icon-Farbe ab Temperatur
  *   - { value: 18, color: teal }
  *   - { value: 20, color: green }
@@ -345,8 +346,10 @@ class HaMoonTemperatureCard extends MoonCardBase {
       const temp = this._num(r.entity);
       const hum = this._num(r.humidity);
       const unavailable = !Number.isFinite(temp);
-      if (!unavailable) temps.push(temp);
-      if (Number.isFinite(hum)) hums.push(hum);
+      if (!r.exclude_average) {
+        if (!unavailable) temps.push(temp);
+        if (Number.isFinite(hum)) hums.push(hum);
+      }
       el.classList.toggle("unavailable", unavailable);
 
       const color = r.color || this._tempColor(temp);
@@ -620,6 +623,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
           name: "Name (leer = Bereich)",
           icon: "Icon (leer = Icon des Bereichs)",
           color: "Feste Farbe (leer = nach Temperatur)",
+          exclude_average: "Nicht zum Durchschnitt im Kopf zählen",
           humidity_alert: "Hinweis ab Feuchte % (leer = Karte)",
           temperature_alert: "Hinweis ab Temperatur",
           temperature_low_alert: "Hinweis unter Temperatur",
@@ -637,6 +641,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
               { name: "icon", selector: { icon: {} } },
             ],
           },
+          { name: "exclude_average", selector: { boolean: {} } },
           {
             type: "expandable",
             name: "",
@@ -692,6 +697,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
 
   get _helpers() {
     return {
+      exclude_average: "Für Temperatur und Luftfeuchtigkeit, z.B. bei einem Sensor im Freien.",
       humidity_alert: "Ab diesem Wert erscheint ein Ausrufezeichen am Icon und die Feuchte wird rot.",
       tile_opacity: "Wie stark die Temperaturfarbe den Hintergrund der Kacheln färbt (Standard 18 %).",
     };

@@ -69,6 +69,7 @@
   add("c", { title: "Innen", row_style: "icon", subtitle: "", temperature_alert: 25, temperature_low_alert: 17, entities: ents, grid_options: { columns: 12, rows: "auto" } });
   add("d", { title: "Keller", row_style: "stripe", entities: ents, grid_options: { columns: 6, rows: "auto" } });
   add("e", { row_style: "stripe", show_header: false, entities: ents.slice(0, 3), grid_options: { columns: 6, rows: "auto" } });
+  add("e", { title: "Ohne Kinder im Ø", entities: ents.slice(-2).map((e, i) => (i ? { ...e, exclude_average: true } : e)), grid_options: { columns: 6, rows: "auto" } });
   const set = (id, state) => { hass.states = { ...hass.states, [id]: { ...hass.states[id], state: String(state) } }; for (const c of window.cards) c.hass = { ...hass }; };
   window.set = set;
   document.getElementById("wet").onclick = () => set("sensor.bad_feuchte", 72);

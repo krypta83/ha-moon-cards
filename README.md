@@ -473,7 +473,7 @@ color_thresholds:               # Farbe gilt ab dem Wert
 
 | Option                   | Standard               | Beschreibung |
 |--------------------------|------------------------|--------------|
-| `entities`               | –                      | Räume: `entity` (Temperatur), `humidity`, `name`, `icon`, `color`, Schwellen, `tap_action`, `hold_action` |
+| `entities`               | –                      | Räume: `entity` (Temperatur), `humidity`, `name`, `icon`, `color`, `exclude_average` (`true` = zählt nicht zum Durchschnitt im Kopf, z. B. Aussentemperatur), Schwellen, `tap_action`, `hold_action` |
 | `title` / `subtitle`     | Raumklima / Ø          | Titel; Untertitel leer = Durchschnitt Temperatur · Feuchte |
 | `show_header`            | `true`                 | `false` blendet Titel und Kopfzeile aus |
 | `row_style`              | `tiles`                | `tiles`: Kachel pro Raum, Hintergrund in der Temperaturfarbe, Hinweis-Badge am Icon. `icon`: Liste mit Icon (breit mit Tagesbereich, schmal mit Werten unter dem Namen). `stripe`: Liste mit Farbstreifen |
@@ -657,6 +657,7 @@ expand_on: [windows, lights]
 | `exclude`    | –                           | Entitäten, die die automatische Auswahl weglässt                      |
 | `categories` | `[windows, covers, lights]` | Angezeigte Bereiche                                                   |
 | `expand_on`  | `[windows, lights]`         | Diese Bereiche klappen die Karte auf                                  |
+| `invert_shutters` | `false`                | `true` = Rollos der Geräteklasse `shutter` umgekehrt zählen: offen (oben) ist in Ordnung, gezählt werden die geschlossenen |
 | `collapse`   | `true`                      | `false` = Tasten immer anzeigen                                       |
 | `title`, `icon`, `color` | „Zuhause“, je nach Status, `green` | Kopfzeile; `color` gilt, wenn alles in Ordnung ist |
 

@@ -1,11 +1,11 @@
-/* HA Moon Cards v3.1.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v3.2.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "3.1.0";
+const VERSION = "3.2.0";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -8720,6 +8720,7 @@ console.info(`%c HA-MOON-ENTITIES-CARD %c v${VERSION} `, "background:#ff9800;col
  *     name: Wohnzimmer                        # leer = Bereich, sonst Name der Entität
  *     icon: mdi:sofa                          # leer = Icon des Bereichs
  *     humidity_alert: 65                      # pro Raum überschreibbar
+ *     exclude_average: true                   # zählt nicht zum Durchschnitt im Kopf (z.B. Aussentemperatur)
  * color_thresholds:                           # Icon-Farbe ab Temperatur
  *   - { value: 18, color: teal }
  *   - { value: 20, color: green }
@@ -9052,8 +9053,10 @@ class HaMoonTemperatureCard extends MoonCardBase {
       const temp = this._num(r.entity);
       const hum = this._num(r.humidity);
       const unavailable = !Number.isFinite(temp);
-      if (!unavailable) temps.push(temp);
-      if (Number.isFinite(hum)) hums.push(hum);
+      if (!r.exclude_average) {
+        if (!unavailable) temps.push(temp);
+        if (Number.isFinite(hum)) hums.push(hum);
+      }
       el.classList.toggle("unavailable", unavailable);
 
       const color = r.color || this._tempColor(temp);
@@ -9327,6 +9330,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
           name: "Name (leer = Bereich)",
           icon: "Icon (leer = Icon des Bereichs)",
           color: "Feste Farbe (leer = nach Temperatur)",
+          exclude_average: "Nicht zum Durchschnitt im Kopf zählen",
           humidity_alert: "Hinweis ab Feuchte % (leer = Karte)",
           temperature_alert: "Hinweis ab Temperatur",
           temperature_low_alert: "Hinweis unter Temperatur",
@@ -9344,6 +9348,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
               { name: "icon", selector: { icon: {} } },
             ],
           },
+          { name: "exclude_average", selector: { boolean: {} } },
           {
             type: "expandable",
             name: "",
@@ -9399,6 +9404,7 @@ class HaMoonTemperatureCardEditor extends MoonEditorBase {
 
   get _helpers() {
     return {
+      exclude_average: "Für Temperatur und Luftfeuchtigkeit, z.B. bei einem Sensor im Freien.",
       humidity_alert: "Ab diesem Wert erscheint ein Ausrufezeichen am Icon und die Feuchte wird rot.",
       tile_opacity: "Wie stark die Temperaturfarbe den Hintergrund der Kacheln färbt (Standard 18 %).",
     };
@@ -12330,6 +12336,7 @@ console.info(`%c HA-MOON-PEOPLE-CARD %c v${VERSION} `, "background:#ff7043;color
  * exclude: [light.status_led]               # bei der automatischen Auswahl weglassen
  * categories: [windows, covers, lights]     # welche Tasten erscheinen
  * expand_on: [windows, lights]              # was die Karte aufklappt und als „nicht in Ordnung“ gilt
+ * invert_shutters: false                    # true = Cover der Klasse shutter: oben ist gut, gezählt werden geschlossene
  * collapse: true                            # false = Tasten immer anzeigen
  */
 
@@ -12339,6 +12346,7 @@ const DEFAULTS = {
   categories: ["windows", "covers", "lights"],
   expand_on: ["windows", "lights"],
   collapse: true,
+  invert_shutters: false,
 };
 
 const STRINGS = {
@@ -12350,6 +12358,8 @@ const STRINGS = {
     covers: ["Rollo", "Rollos"],
     lights: ["Licht", "Lichter"],
     open: "offen",
+    closed: "geschlossen",
+    mixed: "zu prüfen",
     on: "an",
     unreachable: "offline",
   },
@@ -12361,6 +12371,8 @@ const STRINGS = {
     covers: ["blind", "blinds"],
     lights: ["light", "lights"],
     open: "open",
+    closed: "closed",
+    mixed: "to check",
     on: "on",
     unreachable: "offline",
   },
@@ -12449,6 +12461,17 @@ class HaMoonStatusCard extends MoonCardBase {
     });
   }
 
+  /** Umgekehrt gezählt (invert_shutters): offen ist gut, geschlossen zählt */
+  _inverted(id) {
+    return this._config.invert_shutters === true && id.startsWith("cover.") && this._hass.states[id]?.attributes?.device_class === "shutter";
+  }
+
+  _isActive(id) {
+    const s = this._hass.states[id]?.state;
+    if (s == null) return false;
+    return this._inverted(id) ? s === "closed" : !INACTIVE.has(s);
+  }
+
   /** Je Bereich: alle, aktive (offen/an) und nicht erreichbare Entitäten */
   _collect() {
     const c = this._config;
@@ -12467,11 +12490,20 @@ class HaMoonStatusCard extends MoonCardBase {
       if (!ids.length) continue;
       out[key] = {
         all: ids,
-        active: ids.filter((id) => states[id] && !INACTIVE.has(states[id].state)),
+        active: ids.filter((id) => this._isActive(id)),
+        word: this._word(key, ids),
         missing: ids.filter((id) => !states[id] || UNREACHABLE.has(states[id].state)).length,
       };
     }
     return out;
+  }
+
+  /** „offen“ / „an“ bzw. „geschlossen“, wenn die gezählten Rollos umgekehrt gelten; bei beidem neutral */
+  _word(key, ids) {
+    const active = ids.filter((id) => this._isActive(id));
+    const list = active.length ? active : ids;
+    const inv = list.filter((id) => this._inverted(id)).length;
+    return !inv ? CATS[key].word : inv === list.length ? "closed" : "mixed";
   }
 
   _areaName(id) {
@@ -12491,7 +12523,7 @@ class HaMoonStatusCard extends MoonCardBase {
     if (!Object.keys(this._cats).length) return t.none;
     if (alert) {
       const ids = this._cats[alert].active;
-      const word = t[CATS[alert].word];
+      const word = t[this._cats[alert].word];
       const areas = [...new Set(ids.map((id) => this._areaName(id)))];
       if (this._width >= 340 && areas.length <= 3 && areas.every(Boolean)) {
         return `${areas.join(", ")}: ${this._count(alert, ids.length)} ${word}`;
@@ -12540,9 +12572,10 @@ class HaMoonStatusCard extends MoonCardBase {
       .map(([key, cat]) => {
         const n = cat.active.length;
         const def = CATS[key];
-        const label = `${this._count(key, n)} ${this._t[def.word]}`;
+        const label = `${this._count(key, n)} ${this._t[cat.word]}`;
+        const inv = cat.word === "closed"; // umgekehrt: das Icon zeigt weiterhin die wirkliche Stellung
         return `<button class="chip${n ? " on" : ""}" data-cat="${key}" title="${label}" aria-label="${label}" style="--c:${cssColor(def.color)}">
-          <ha-icon icon="${n ? def.active : def.icon}"></ha-icon><span class="n">${n}</span><span class="w">${this._t[key][n === 1 ? 0 : 1]}</span></button>`;
+          <ha-icon icon="${!!n !== inv ? def.active : def.icon}"></ha-icon><span class="n">${n}</span><span class="w">${this._t[key][n === 1 ? 0 : 1]}</span></button>`;
       })
       .join("");
     if (chips.dataset.sig !== html) {
@@ -12594,7 +12627,7 @@ class HaMoonStatusCard extends MoonCardBase {
     const single = shown.length === 1 ? shown[0] : null;
     const title = single
       ? active.length
-        ? `${this._count(single, cats[single].active.length)} ${this._t[CATS[single].word]}`
+        ? `${this._count(single, cats[single].active.length)} ${this._t[cats[single].word]}`
         : this._t[single][1].replace(/^./, (x) => x.toUpperCase())
       : this._config.title || this._t.default_title;
     showCardsDialog(this._hass, { title, cards }, { addHistory: true });
@@ -12656,6 +12689,7 @@ class HaMoonStatusCardEditor extends MoonEditorBase {
       lights: "Lichter",
       exclude: "Nicht berücksichtigen",
       expand_on: "Karte aufklappen bei",
+      invert_shutters: "Rollläden umkehren (Geräteklasse „shutter“)",
       collapse: "Einklappen, wenn alles in Ordnung ist",
       title: "Titel (leer = Zuhause)",
       icon: "Icon (leer = je nach Status)",
@@ -12670,6 +12704,7 @@ class HaMoonStatusCardEditor extends MoonEditorBase {
       lights: "Leer = alle Lichter ohne Gruppen.",
       exclude: "Gilt nur für die automatische Auswahl.",
       expand_on: "Offene Fenster, offene Rollos oder brennende Lichter gelten dann als „nicht in Ordnung“.",
+      invert_shutters: "Offen (oben) gilt als in Ordnung, gezählt werden die geschlossenen.",
       tap_action: "Ohne eigene Aktion öffnet sich die Liste.",
       icon_tap_action: "Ohne eigene Aktion öffnet sich die Liste.",
     };
@@ -12698,7 +12733,7 @@ class HaMoonStatusCardEditor extends MoonEditorBase {
         name: "",
         title: "Darstellung",
         icon: "mdi:palette",
-        schema: [multi("expand_on"), { name: "collapse", selector: { boolean: {} } }],
+        schema: [multi("expand_on"), { name: "invert_shutters", selector: { boolean: {} } }, { name: "collapse", selector: { boolean: {} } }],
       },
       interactionsSchema(),
     ];

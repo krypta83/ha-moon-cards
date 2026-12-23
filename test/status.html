@@ -55,6 +55,7 @@
     ["nicht erreichbar", "", {}, { miss: 1 }], ["keine", "", {}, { empty: true }], ["immer offen", "", { collapse: false }, {}],
     ["halb", "half", {}, { win: 1, cov: 4, li: 3 }], ["breit", "wide", {}, { win: 2, cov: 4, li: 3 }],
     ["breit ok", "wide", {}, {}], ["gruppe", "", { lights: ["light.alle"], categories: ["lights"] }, { li: 1 }],
+    ["invert oben", "", { invert_shutters: true, collapse: false }, { cov: 4 }], ["invert zu", "", { invert_shutters: true, expand_on: ["covers"] }, { cov: 1 }],
     ["fix 2 zeilen", "", { grid_options: { rows: 2 } }, {}], ["fix 3 zeilen", "", { grid_options: { rows: 3 } }, { win: 1 }],
   ];
   // Zeilenzahl wie HA: grid_options der Konfiguration, begrenzt durch min_rows/max_rows
