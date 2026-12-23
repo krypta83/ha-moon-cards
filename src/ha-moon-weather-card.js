@@ -459,7 +459,7 @@ class HaMoonWeatherCard extends MoonCardBase {
           const today = d.date.toDateString() === new Date().toDateString();
           return `<div class="day${today ? " today" : ""}" style="--row-color:${cssColor(COND_COLOR[d.cond] || "blue-grey")};--i:${i}" title="${esc(tip.join(" · "))}">
             <div class="d-name">${esc(this._dayLabel(d.date))}</div>
-            <div class="d-icon">${animIcon(d.cond) || `<ha-icon icon="${this._icon(d.cond, false)}"></ha-icon>`}</div>
+            <div class="d-icon">${(c.animate !== false && animIcon(d.cond)) || `<ha-icon icon="${this._icon(d.cond, false)}"></ha-icon>`}</div>
             <div class="d-hi">${esc(this._deg(d.hi))}</div>
             <div class="d-lo">${esc(this._deg(d.lo))}</div>
             ${rain ? `<div class="d-rain" style="width:${Math.min(100, Math.round(d.pp))}%"></div>` : ""}
@@ -481,8 +481,8 @@ class HaMoonWeatherCard extends MoonCardBase {
     const wrap = this.shadowRoot.querySelector(".icon-wrap");
     const st = this._hass?.states[c?.entity];
     const icon = c?.icon || (st ? this._icon(st.state, st.state === "clear-night") : "mdi:weather-partly-cloudy");
-    // Ohne eigenes Icon: animiertes Wetter-Icon wie in der Tagesvorschau
-    const anim = !c?.icon && st ? animIcon(st.state) : null;
+    // Ohne eigenes Icon und mit animate: animiertes Wetter-Icon wie in der Tagesvorschau
+    const anim = !c?.icon && c?.animate !== false && st ? animIcon(st.state) : null;
     const key = anim ? `anim:${st.state}` : icon;
     if (wrap && wrap.dataset.icon !== key) {
       wrap.dataset.icon = key;

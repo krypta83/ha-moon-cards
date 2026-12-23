@@ -8,7 +8,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
 } from "./ha-moon-common.js";
 
@@ -76,7 +76,7 @@ class HaMoonSolarCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.sun;
+    return "mdi:solar-power";
   }
   get _entity() {
     return this._config?.entity || this._solarSource?.stat_energy_from;

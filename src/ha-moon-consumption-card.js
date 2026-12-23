@@ -8,7 +8,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs,
 } from "./ha-moon-common.js";
 
@@ -90,7 +90,7 @@ class HaMoonConsumptionCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.home;
+    return "mdi:home";
   }
   /** Detailansicht: eigene Entität, sonst Netzbezug aus dem Energie-Dashboard */
   get _actionEntity() {

@@ -1,11 +1,11 @@
-/* HA Moon Cards v3.3.0 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
+/* HA Moon Cards v3.3.1 – gebaut aus src/ mit build.py, nicht direkt bearbeiten */
 /**
  * HA Moon Cards – gemeinsame Basis
  * Design (Tile-Header, Zusammenfassung, Tooltip), Farben, Zahlenformat,
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-const VERSION = "3.3.0";
+const VERSION = "3.3.1";
 
 const HOLD_MS = 500;
 const DOUBLE_TAP_MS = 250;
@@ -88,25 +88,6 @@ function niceStep(max, targetTicks = 3) {
   return 10 * mag;
 }
 
-/* ---------------- Icons ---------------- */
-
-const svg = (paths) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
-
-const ICONS = {
-  chart: svg(`<path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-3"/>`),
-  bolt: svg(`<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>`),
-  sun: svg(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`),
-  clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
-  peak: svg(`<path d="M3 20h18"/><path d="M5 16l4-6 3 3 5-8 2 3"/>`),
-  solar: svg(`<path d="M4.5 13h15l2 7h-19l2-7z"/><path d="M12 13v7M3.5 16.5h17"/><path d="M12 3v2.5M5.6 5.6l1.6 1.6M18.4 5.6l-1.6 1.6M8.5 10a3.5 3.5 0 0 1 7 0"/>`),
-  tower: svg(`<path d="M8 21 12 3l4 18"/><path d="M5 8h14M6.5 13h11M9.5 13 12 8l2.5 5M7.5 21l4.5-8 4.5 8"/>`),
-  battery: svg(`<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M10 3h4M10 11l-1.5 3h7L14 17"/>`),
-  home: svg(`<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>`),
-  plug: svg(`<path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0V8z"/><path d="M12 17v4"/>`),
-  devices: svg(`<rect x="3" y="5" width="12" height="9" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8" width="4" height="11" rx="1"/>`),
-};
-
 /* ---------------- Gemeinsames Design ---------------- */
 
 const BASE_STYLE = `
@@ -155,7 +136,15 @@ const BASE_STYLE = `
   .icon-wrap.clickable { cursor: pointer; }
   .icon-wrap.clickable:hover::before { opacity: 0.35; }
   .icon-wrap ha-icon, .icon-wrap ha-state-icon { display: flex; position: relative; }
-  .icon-wrap svg { width: 24px; height: 24px; position: relative; }
+  .i-badge {
+    position: absolute; z-index: 1; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; line-height: 0;
+    color: #fff; background: var(--moon-color); --mdc-icon-size: 12px;
+    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
+    animation: moon-badge 1.6s ease-in-out infinite;
+  }
+  @keyframes moon-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+  @media (prefers-reduced-motion: reduce) { .i-badge { animation: none; } }
 
   /* Schrift analog ha-tile-info */
   .title, .stat-value {
@@ -205,7 +194,6 @@ const BASE_STYLE = `
     background: var(--card-background-color, #fff);
     color: var(--secondary-text-color);
   }
-  .stat-icon svg { width: 24px; height: 24px; }
   .stat-icon ha-icon { --mdc-icon-size: 24px; display: flex; }
   ha-card.compact .footer .stat-icon { display: none; }
   /* Zusammenfassung ohne Icons: Label und Wert zentriert untereinander */
@@ -581,7 +569,7 @@ class MoonCardBase extends HTMLElement {
     return this._entity;
   }
   get _fallbackIcon() {
-    return ICONS.chart;
+    return "mdi:chart-bar";
   }
   _onResize() {}
 
@@ -752,18 +740,29 @@ class MoonCardBase extends HTMLElement {
     }
   }
 
-  _setIcon(el, icon, fallbackSvg) {
+  _setIcon(el, own, fallback) {
     if (!el) return;
+    const icon = own || fallback;
     const key = icon || "";
     if (el.dataset.icon === key && el.firstChild) return;
     el.dataset.icon = key;
-    if (icon) {
-      const hi = document.createElement("ha-icon");
-      hi.icon = icon;
-      hi.setAttribute("icon", icon);
-      el.replaceChildren(hi);
-    } else {
-      el.innerHTML = fallbackSvg;
+    const hi = document.createElement("ha-icon");
+    hi.icon = icon;
+    hi.setAttribute("icon", icon);
+    el.replaceChildren(hi);
+  }
+
+  /** Kleine Plakette unten rechts am Kopf-Icon (z.B. Blitz beim Laden); ohne Icon entfernen.
+   * Nach _applyCommon aufrufen – ein Wechsel des Kopf-Icons ersetzt den Inhalt */
+  _iconBadge(icon) {
+    const wrap = this.shadowRoot.querySelector(".icon-wrap");
+    let b = wrap.querySelector(".i-badge");
+    if (!icon) return void b?.remove();
+    if (!b) {
+      b = document.createElement("span");
+      b.className = "i-badge";
+      b.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
+      wrap.append(b);
     }
   }
 
@@ -1965,7 +1964,7 @@ class HaMoonSolarCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.sun;
+    return "mdi:solar-power";
   }
   get _entity() {
     return this._config?.entity || this._solarSource?.stat_energy_from;
@@ -2629,7 +2628,7 @@ class HaMoonChartCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.chart;
+    return "mdi:chart-bar";
   }
   get _series() {
     return (this._config?.series || [])
@@ -3662,7 +3661,7 @@ class HaMoonConsumptionCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.home;
+    return "mdi:home";
   }
   /** Detailansicht: eigene Entität, sonst Netzbezug aus dem Energie-Dashboard */
   get _actionEntity() {
@@ -4384,7 +4383,7 @@ class HaMoonFlowCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.bolt;
+    return "mdi:lightning-bolt";
   }
   get _actionEntity() {
     const n = this._nodes;
@@ -4725,11 +4724,11 @@ class HaMoonFlowCard extends MoonCardBase {
     }
     svg += `<circle class="hub" cx="${HUB_X}" cy="${L.hubY}" r="4"/></svg>`;
     const t = this._t;
-    const icon = { solar: ICONS.solar, grid: ICONS.tower, home: ICONS.home, battery: ICONS.battery };
+    const icon = { solar: "mdi:solar-power-variant", grid: "mdi:transmission-tower", home: "mdi:home", battery: "mdi:home-battery" };
     const ownIcon = { grid: c.grid_icon, home: c.home_icon, battery: c.battery_icon };
     const iconOf = (nd) => {
       const own = nd.kind === "solar" ? n.solar[Number(nd.key.slice(5))]?.icon : ownIcon[nd.kind];
-      return own ? `<ha-icon icon="${own}"></ha-icon>` : icon[nd.kind];
+      return `<ha-icon icon="${own || icon[nd.kind]}"></ha-icon>`;
     };
     const names = { grid: t.grid, home: t.home, battery: t.battery };
     let html = svg;
@@ -4879,7 +4878,6 @@ const STYLE = `
   }
   .node.clickable:hover .circle { background: color-mix(in srgb, var(--c) 18%, var(--card-background-color, #fff)); }
   .ico { color: var(--c); display: flex; width: clamp(16px, 6cqw, 24px); height: clamp(16px, 6cqw, 24px); }
-  .ico svg { width: 100%; height: 100%; }
   .ico ha-icon { --mdc-icon-size: clamp(16px, 6cqw, 24px); display: flex; }
   .val {
     font-size: clamp(10px, 3.3cqw, 13px); font-weight: var(--ha-font-weight-medium, 500);
@@ -5192,7 +5190,7 @@ class HaMoonDevicesCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.plug;
+    return "mdi:power-plug";
   }
   get _actionEntity() {
     return this._config?.home_entity || this._list[0]?.entity;
@@ -5493,7 +5491,7 @@ class HaMoonDevicesCard extends MoonCardBase {
         restRow = document.createElement("div");
         restRow.className = "row rest";
         restRow.innerHTML = `
-          <div class="ico">${ICONS.home}</div>
+          <div class="ico"><ha-icon icon="mdi:home"></ha-icon></div>
           <div class="main">
             <div class="line1"><span class="name"></span><span class="val"></span></div>
             <div class="track"><div class="fill"></div></div>
@@ -5550,13 +5548,11 @@ class HaMoonDevicesCard extends MoonCardBase {
       si.stateObj = st;
       if (d.icon) si.icon = d.icon;
       el.replaceChildren(si);
-    } else if (d.icon) {
-      const hi = document.createElement("ha-icon");
-      hi.setAttribute("icon", d.icon);
-      hi.icon = d.icon;
-      el.replaceChildren(hi);
     } else {
-      el.innerHTML = ICONS.plug;
+      const hi = document.createElement("ha-icon");
+      hi.icon = d.icon || "mdi:power-plug";
+      hi.setAttribute("icon", hi.icon);
+      el.replaceChildren(hi);
     }
   }
 }
@@ -5592,7 +5588,6 @@ const STYLE = `
     --mdc-icon-size: 20px;
   }
   .row.off .ico { color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
-  .ico svg { width: 20px; height: 20px; }
   .ico ha-state-icon, .ico ha-icon { display: flex; }
   .main { flex: 1; min-width: 0; }
   .line1 { display: flex; align-items: baseline; gap: 8px; }
@@ -6362,6 +6357,7 @@ class HaMoonApplianceCard extends MoonCardBase {
     dhEl.hidden = true;
     card.classList.toggle("dehumidifier", dh);
     card.classList.toggle("tint", dh && active);
+    this._iconBadge(dh && active ? "mdi:water" : null);
     card.classList.toggle("still", c.animate === false);
     if (dh) {
       root.querySelector(".body").hidden = true;
@@ -6574,15 +6570,8 @@ const STYLE = `
     0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 55%, transparent); }
     100% { box-shadow: 0 0 0 10px transparent; }
   }
-  ha-card.tint .icon-wrap::after {
-    content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M12 3.8s-6 6.6-6 10.7a6 6 0 0 0 12 0c0-4.1-6-10.7-6-10.7z'/%3E%3C/svg%3E") center / 11px no-repeat, var(--moon-color);
-    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
-    animation: moon-badge 1.6s ease-in-out infinite;
-  }
-  @keyframes moon-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
-  ha-card.tint.still .icon-wrap, ha-card.tint.still .icon-wrap::after { animation: none; }
-  @media (prefers-reduced-motion: reduce) { ha-card.tint .icon-wrap, ha-card.tint .icon-wrap::after { animation: none; } }
+  ha-card.tint.still .icon-wrap, ha-card.tint.still .i-badge { animation: none; }
+  @media (prefers-reduced-motion: reduce) { ha-card.tint .icon-wrap { animation: none; } }
   ha-card.tint { padding-bottom: 10px; }
   .dh { --c: var(--moon-color); }
   .dh:not(.tiles) .chip { background: none; }
@@ -6595,7 +6584,7 @@ const STYLE = `
   /* Animation je Gerätetyp, solange es läuft */
   .anim { width: 44px; height: 44px; flex: none; color: var(--moon-color); animation: moon-body-in .35s ease-out both; }
   /* Schmale Karte: Animation statt Icon, gleiche Grösse wie das Icon */
-  .icon-wrap.animated > :not(.icon-anim) { display: none; }
+  .icon-wrap.animated > :not(.icon-anim):not(.i-badge) { display: none; }
   .icon-wrap .icon-anim {
     position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; overflow: hidden;
   }
@@ -7330,6 +7319,7 @@ class HaMoonVehicleCard extends MoonCardBase {
     const charging = this._isCharging();
     const plugged = this._isPlugged();
     card.classList.toggle("charging", charging);
+    this._iconBadge(charging ? "mdi:lightning-bolt" : null);
     // Beim Laden immer die Ladefarbe (übersteuert Kartenfarbe und „niedrig“-Rot)
     card.style.setProperty("--moon-charge", cssColor(c.charging_color || DEFAULTS.charging_color));
     card.classList.toggle("still", c.animate === false);
@@ -7673,19 +7663,12 @@ const STYLE = `
   }
   @keyframes moon-flow { to { background-position: 17px 0, 0 0; } }
   @keyframes moon-tip { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
-  /* Kopf-Icon: Puls-Ring und Blitz-Plakette */
+  /* Kopf-Icon: Puls-Ring (dazu die Blitz-Plakette aus _iconBadge) */
   ha-card.charging .icon-wrap { animation: moon-ring 2s ease-out infinite; }
   @keyframes moon-ring {
     0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 55%, transparent); }
     100% { box-shadow: 0 0 0 10px transparent; }
   }
-  ha-card.charging .icon-wrap::after {
-    content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M11 15H6l7-14v8h5l-7 14v-8z'/%3E%3C/svg%3E") center / 12px no-repeat, var(--moon-color);
-    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
-    animation: moon-bolt 1.6s ease-in-out infinite;
-  }
-  @keyframes moon-bolt { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
   ha-card.charging.still *, ha-card.charging.still *::after { animation: none !important; }
   @media (prefers-reduced-motion: reduce) { ha-card.charging *, ha-card.charging *::after { animation: none !important; } }
   /* Unbekannt ohne früheren Wert: Platzhalter, der sanft schimmert */
@@ -8084,7 +8067,7 @@ class HaMoonEntitiesCard extends MoonCardBase {
     return this._rows[0]?.entity;
   }
   get _fallbackIcon() {
-    return ICONS.devices;
+    return "mdi:devices";
   }
   get _showHead() {
     return this._showHeader;
@@ -9039,9 +9022,9 @@ class HaMoonTemperatureCard extends MoonCardBase {
             .map(
               (r, i) => `
           <div class="row" data-i="${i}" tabindex="0">
-            <div class="r-icon"><span class="ic"></span><span class="badge" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6.75" y="3" width="2.5" height="6.5" rx="1.25"/><circle cx="8" cy="12.25" r="1.4"/></svg></span></div>
+            <div class="r-icon"><span class="ic"></span><span class="badge" hidden><ha-icon icon="mdi:exclamation-thick"></ha-icon></span></div>
             <div class="main">
-              <div class="r-title"><div class="r-name"></div><span class="badge b-inl" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6.75" y="3" width="2.5" height="6.5" rx="1.25"/><circle cx="8" cy="12.25" r="1.4"/></svg></span></div>
+              <div class="r-title"><div class="r-name"></div><span class="badge b-inl" hidden><ha-icon icon="mdi:exclamation-thick"></ha-icon></span></div>
               <div class="r-sec"></div>
               <div class="r-bar"><i></i></div>
             </div>
@@ -9263,7 +9246,8 @@ const STYLE = `
     box-shadow: 0 0 0 2px var(--ha-card-background, var(--card-background-color, #fff));
   }
   .badge[hidden] { display: none; }
-  .badge svg { width: 16px; height: 16px; fill: currentColor; display: block; }
+  .badge { --mdc-icon-size: 12px; line-height: 0; }
+  .badge ha-icon { display: flex; }
   .main { flex: 1; min-width: 0; }
   .r-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .r-title .r-name { flex: 0 1 auto; min-width: 0; }
@@ -9979,7 +9963,7 @@ class HaMoonWeatherCard extends MoonCardBase {
           const today = d.date.toDateString() === new Date().toDateString();
           return `<div class="day${today ? " today" : ""}" style="--row-color:${cssColor(COND_COLOR[d.cond] || "blue-grey")};--i:${i}" title="${esc(tip.join(" · "))}">
             <div class="d-name">${esc(this._dayLabel(d.date))}</div>
-            <div class="d-icon">${animIcon(d.cond) || `<ha-icon icon="${this._icon(d.cond, false)}"></ha-icon>`}</div>
+            <div class="d-icon">${(c.animate !== false && animIcon(d.cond)) || `<ha-icon icon="${this._icon(d.cond, false)}"></ha-icon>`}</div>
             <div class="d-hi">${esc(this._deg(d.hi))}</div>
             <div class="d-lo">${esc(this._deg(d.lo))}</div>
             ${rain ? `<div class="d-rain" style="width:${Math.min(100, Math.round(d.pp))}%"></div>` : ""}
@@ -10001,8 +9985,8 @@ class HaMoonWeatherCard extends MoonCardBase {
     const wrap = this.shadowRoot.querySelector(".icon-wrap");
     const st = this._hass?.states[c?.entity];
     const icon = c?.icon || (st ? this._icon(st.state, st.state === "clear-night") : "mdi:weather-partly-cloudy");
-    // Ohne eigenes Icon: animiertes Wetter-Icon wie in der Tagesvorschau
-    const anim = !c?.icon && st ? animIcon(st.state) : null;
+    // Ohne eigenes Icon und mit animate: animiertes Wetter-Icon wie in der Tagesvorschau
+    const anim = !c?.icon && c?.animate !== false && st ? animIcon(st.state) : null;
     const key = anim ? `anim:${st.state}` : icon;
     if (wrap && wrap.dataset.icon !== key) {
       wrap.dataset.icon = key;
@@ -10390,7 +10374,6 @@ const FRAME_TTL = 2.5 * 3600 * 1000;
 const NO_ACTIVITY = /no activity|keine aktivit|nichts erkannt|no motion/i;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const camIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>`;
 
 /** Icon je Ereignis: Kategorie von LLM Vision, sonst Stichworte im Titel */
 const ICON_RULES = [
@@ -10455,7 +10438,7 @@ class HaMoonCameraCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return camIcon;
+    return "mdi:cctv";
   }
 
   static getConfigElement() {
@@ -11656,13 +11639,12 @@ function statusOf(st) {
 /** Ladezustand: Android charging/full, iOS Charging/Full, binary_sensor on */
 const isCharging = (st) => !!st && /^(charging|on|true)$/i.test(String(st.state).trim());
 
-/** Liegende Batterie wie am Handy: Füllung nach Stand, beim Laden mit Blitz */
-function batterySvg(v, charging) {
-  const w = Math.max(1.5, Math.round(14 * Math.max(0, Math.min(100, v))) / 100);
-  const bolt = charging
-    ? `<path d="M11.2 1.6 7.4 6.6h2.9l-1 3.8 3.9-5h-2.9z" fill="currentColor" stroke="var(--card-background-color, #fff)" stroke-width="1" stroke-linejoin="round"/>`
-    : "";
-  return `<svg viewBox="0 0 22 12" width="20" height="11" aria-hidden="true"><rect x=".75" y=".75" width="18" height="10.5" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="19.6" y="4" width="1.9" height="4" rx=".9" fill="currentColor"/><rect class="lvl" x="2.75" y="2.75" width="${w}" height="6.5" rx="1.2" fill="currentColor"/>${bolt}</svg>`;
+/** Akku-Icon von HA in 10er-Schritten, beim Laden mit Blitz */
+function batteryIcon(v, charging) {
+  const step = Math.round(Math.max(0, Math.min(100, v)) / 10) * 10;
+  if (charging) return step ? `mdi:battery-charging-${step}` : "mdi:battery-charging-outline";
+  if (v <= 5) return "mdi:battery-alert-variant-outline";
+  return step === 100 ? "mdi:battery" : `mdi:battery-${step}`;
 }
 
 class HaMoonPeopleCard extends MoonCardBase {
@@ -12057,7 +12039,7 @@ class HaMoonPeopleCard extends MoonCardBase {
       const key = `${Math.round(b.v)}|${b.charging}`;
       if (bi.dataset.key !== key) {
         bi.dataset.key = key;
-        bi.innerHTML = batterySvg(b.v, b.charging);
+        bi.innerHTML = `<ha-icon icon="${batteryIcon(b.v, b.charging)}"></ha-icon>`;
       }
       bat.dataset.level = b.charging ? "charging" : b.v <= 15 ? "low" : b.v <= 35 ? "mid" : "ok";
       bat.querySelector(".pct").textContent = this._compact ? "" : `${Math.round(b.v)} %`;
@@ -12136,14 +12118,13 @@ const STYLE = `
     font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1;
   }
   .bat[hidden] { display: none; }
-  .bi { display: flex; }
-  .bat[data-level="charging"] .lvl { opacity: .45; }
+  .bi, .bi ha-icon { display: flex; }
   .bat .pct:empty { display: none; }
   .bat[data-level="mid"] { color: var(--warning-color, #ff9800); }
   .bat[data-level="low"] { color: var(--error-color, #db4437); }
   .bat[data-level="charging"] { color: var(--success-color, #2e7d32); }
-  ha-card:not(.still) .bat[data-level="charging"] .lvl { animation: moon-charge 1.6s ease-in-out infinite; }
-  @keyframes moon-charge { 50% { opacity: .15; } }
+  ha-card:not(.still) .bat[data-level="charging"] .bi { animation: moon-charge 1.6s ease-in-out infinite; }
+  @keyframes moon-charge { 50% { opacity: .45; } }
 
   .name {
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
@@ -12158,7 +12139,7 @@ const STYLE = `
   .empty { grid-column: 1 / -1; padding: 16px 0; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
   @keyframes moon-p-in { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
   .p.enter { animation: moon-p-in .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
-  @media (prefers-reduced-motion: reduce) { .p.enter, .st, .bat .lvl { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .p.enter, .st, .bat .bi { animation: none !important; } }
 `;
 
 /* ---------------- Editor ---------------- */
@@ -12355,6 +12336,8 @@ console.info(`%c HA-MOON-PEOPLE-CARD %c v${VERSION} `, "background:#ff7043;color
  * categories: [windows, covers, lights]     # welche Tasten erscheinen
  * expand_on: [windows, lights]              # was die Karte aufklappt und als „nicht in Ordnung“ gilt
  * invert_shutters: false                    # true = Cover der Klasse shutter: oben ist gut, gezählt werden geschlossene
+ * windows_icon / windows_icon_open: mdi:window-closed    # eigene Icons je Bereich und Stellung (leer = Icons von HA),
+ *                                          # ebenso covers_icon / covers_icon_open, lights_icon / lights_icon_on
  * collapse: true                            # false = Tasten immer anzeigen
  */
 
@@ -12398,16 +12381,24 @@ const STRINGS = {
 
 /** Bereiche in der Reihenfolge ihrer Wichtigkeit */
 const CATS = {
-  windows: { icon: "mdi:window-closed-variant", active: "mdi:window-open-variant", color: "orange", word: "open" },
-  covers: { icon: "mdi:roller-shade-closed", active: "mdi:roller-shade", color: "blue", word: "open" },
+  windows: { icon: "mdi:window-closed", active: "mdi:window-open", color: "orange", word: "open" },
+  covers: { icon: "mdi:window-shutter", active: "mdi:window-shutter-open", color: "blue", word: "open" },
   lights: { icon: "mdi:lightbulb-outline", active: "mdi:lightbulb", color: "amber", word: "on" },
 };
 const KEYS = Object.keys(CATS);
+/** Icons von HA je Geräteklasse der Cover: [geschlossen, offen] (sonst Rollladen) */
+const COVER_ICONS = {
+  blind: ["mdi:blinds-horizontal-closed", "mdi:blinds-horizontal"],
+  curtain: ["mdi:curtains-closed", "mdi:curtains"],
+  shade: ["mdi:roller-shade-closed", "mdi:roller-shade"],
+};
 
 /** Cover, die keine Rollos sind */
 const NOT_BLIND = new Set(["garage", "door", "gate", "damper", "window"]);
 const UNREACHABLE = new Set(["unavailable", "unknown"]);
 const INACTIVE = new Set(["off", "closed", ...UNREACHABLE]);
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 class HaMoonStatusCard extends MoonCardBase {
   constructor() {
@@ -12531,6 +12522,17 @@ class HaMoonStatusCard extends MoonCardBase {
     return h.areas?.[area]?.name || "";
   }
 
+  /** Icon eines Bereichs nach Stellung (offen/an oder zu/aus): eigenes, sonst das von HA */
+  _catIcon(key, open) {
+    const c = this._config;
+    const own = c[`${key}_icon`];
+    const ownOpen = c[`${key}_icon_${key === "lights" ? "on" : "open"}`];
+    if (open ? ownOpen || own : own) return open ? ownOpen || own : own;
+    const cls = key === "covers" ? this._hass.states[this._cats.covers?.all[0]]?.attributes?.device_class : null;
+    const [closed, opened] = COVER_ICONS[cls] || [CATS[key].icon, CATS[key].active];
+    return open ? opened : closed;
+  }
+
   _count(key, n) {
     return `${n} ${this._t[key][n === 1 ? 0 : 1]}`;
   }
@@ -12593,7 +12595,7 @@ class HaMoonStatusCard extends MoonCardBase {
         const label = `${this._count(key, n)} ${this._t[cat.word]}`;
         const inv = cat.word === "closed"; // umgekehrt: das Icon zeigt weiterhin die wirkliche Stellung
         return `<button class="chip${n ? " on" : ""}" data-cat="${key}" title="${label}" aria-label="${label}" style="--c:${cssColor(def.color)}">
-          <ha-icon icon="${!!n !== inv ? def.active : def.icon}"></ha-icon><span class="n">${n}</span><span class="w">${this._t[key][n === 1 ? 0 : 1]}</span></button>`;
+          <ha-icon icon="${esc(this._catIcon(key, !!n !== inv))}"></ha-icon><span class="n">${n}</span><span class="w">${this._t[key][n === 1 ? 0 : 1]}</span></button>`;
       })
       .join("");
     if (chips.dataset.sig !== html) {
@@ -12631,7 +12633,7 @@ class HaMoonStatusCard extends MoonCardBase {
     if (!shown.length) return;
     const cards = [];
     for (const key of shown) {
-      if (shown.length > 1) cards.push({ type: "heading", heading: this._t[key][1].replace(/^./, (x) => x.toUpperCase()), icon: CATS[key].icon });
+      if (shown.length > 1) cards.push({ type: "heading", heading: this._t[key][1].replace(/^./, (x) => x.toUpperCase()), icon: this._catIcon(key, false) });
       for (const entity of active.length ? cats[key].active : cats[key].all) {
         const tile = { type: "tile", entity, grid_options: { columns: 6, rows: 1 } };
         if (key === "covers") {
@@ -12683,6 +12685,12 @@ class HaMoonStatusCardEditor extends MoonEditorBase {
       expand_on: "Karte aufklappen bei",
       invert_shutters: "Rollläden umkehren (Geräteklasse „shutter“)",
       collapse: "Einklappen, wenn alles in Ordnung ist",
+      windows_icon: "Fenster geschlossen",
+      windows_icon_open: "Fenster offen",
+      covers_icon: "Rollos geschlossen",
+      covers_icon_open: "Rollos offen",
+      lights_icon: "Lichter aus",
+      lights_icon_on: "Lichter an",
       title: "Titel (leer = Zuhause)",
       icon: "Icon (leer = je nach Status)",
       color: "Farbe, wenn alles in Ordnung ist",
@@ -12717,6 +12725,21 @@ class HaMoonStatusCardEditor extends MoonEditorBase {
           pick("covers", { domain: "cover" }),
           pick("lights", { domain: "light" }),
           pick("exclude", [{ domain: "binary_sensor", device_class: "window" }, { domain: "cover" }, { domain: "light" }]),
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Icons (leer = Icons von Home Assistant)",
+        icon: "mdi:shape-outline",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: ["windows_icon", "windows_icon_open", "covers_icon", "covers_icon_open", "lights_icon", "lights_icon_on"].map(
+              (name) => ({ name, selector: { icon: {} } })
+            ),
+          },
         ],
       },
       headerSchema({ color: { ui_color: { default_color: "green" } } }),
@@ -12805,23 +12828,22 @@ const STRINGS = {
   },
 };
 
-const P = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
-const SVG = {
-  play: P("M8 5.1v13.8c0 .8.9 1.3 1.6.8l10.4-6.9a1 1 0 0 0 0-1.6L9.6 4.3C8.9 3.8 8 4.3 8 5.1z"),
-  pause: P("M7 5h3.2v14H7zM13.8 5H17v14h-3.2z"),
-  prev: P("M6 6h2v12H6zm3.5 6 8.5 6V6z"),
-  next: P("M16 6h2v12h-2zM6 18l8.5-6L6 6z"),
-  shuffle: P("M14.83 13.41L13.42 14.82L16.55 17.95L14.5 20H20V14.5L17.96 16.54L14.83 13.41M14.5 4L16.54 6.04L4 18.59L5.41 20L17.96 7.46L20 9.5V4M10.59 9.17L5.41 4L4 5.41L9.17 10.58L10.59 9.17Z"),
-  repeat: P("M17 17H7V14L3 18L7 22V19H19V13H17M7 7H17V10L21 6L17 2V5H5V11H7V7Z"),
-  repeat_one: P("M13 15V9H12L10 10V11H11.5V15M17 17H7V14L3 18L7 22V19H19V13H17M7 7H17V10L21 6L17 2V5H5V11H7V7Z"),
-  vol: P("M14 3.23V5.29C16.89 6.15 19 8.83 19 12S16.89 17.84 14 18.7V20.77C18 19.86 21 16.28 21 12S18 4.14 14 3.23M16.5 12C16.5 10.23 15.5 8.71 14 7.97V16C15.5 15.29 16.5 13.76 16.5 12M3 9V15H7L12 20V4L7 9H3Z"),
-  muted: P("M12 4L9.91 6.09L12 8.18M4.27 3L3 4.27L7.73 9H3V15H7L12 20V13.27L16.25 17.53C15.58 18.04 14.83 18.46 14 18.7V20.77C15.38 20.45 16.63 19.82 17.68 18.96L19.73 21L21 19.73L12 10.73M19 12C19 12.94 18.8 13.82 18.46 14.64L19.97 16.15C20.62 14.91 21 13.5 21 12C21 7.72 18 4.14 14 3.23V5.29C16.89 6.15 19 8.83 19 12M16.5 12C16.5 10.23 15.5 8.71 14 7.97V10.18L16.45 12.63C16.5 12.43 16.5 12.21 16.5 12Z"),
-  power: P("M16.56 5.44L15.11 6.89C16.84 7.94 18 9.83 18 12A6 6 0 0 1 12 18A6 6 0 0 1 6 12C6 9.83 7.16 7.94 8.88 6.88L7.44 5.44C5.36 6.88 4 9.28 4 12A8 8 0 0 0 12 20A8 8 0 0 0 20 12C20 9.28 18.64 6.88 16.56 5.44M13 3H11V13H13"),
-  more: P("M12 16A2 2 0 0 1 14 18A2 2 0 0 1 12 20A2 2 0 0 1 10 18A2 2 0 0 1 12 16M12 10A2 2 0 0 1 14 12A2 2 0 0 1 12 14A2 2 0 0 1 10 12A2 2 0 0 1 12 10M12 4A2 2 0 0 1 14 6A2 2 0 0 1 12 8A2 2 0 0 1 10 6A2 2 0 0 1 12 4Z"),
-  speaker: P("M17 2H7C5.9 2 5 2.9 5 4V20C5 21.1 5.9 22 7 22H17C18.1 22 19 21.1 19 20V4C19 2.9 18.1 2 17 2M12 4C13.1 4 14 4.9 14 6S13.1 8 12 8 10 7.1 10 6 10.9 4 12 4M12 20C9.24 20 7 17.76 7 15S9.24 10 12 10 17 12.24 17 15 14.76 20 12 20M12 12C10.34 12 9 13.34 9 15S10.34 18 12 18 14 16.66 14 15 12.66 12 12 12Z"),
-  music: P("M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17S7.79 21 10 21 14 19.21 14 17V7H18V3H12Z"),
-  movie: P("M18 4L20 8H17L15 4H13L15 8H12L10 4H8L10 8H7L5 4H4C2.9 4 2 4.9 2 6V18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V4H18Z"),
-  tv: P("M21 17H3V5H21M21 3H3C1.89 3 1 3.89 1 5V17C1 18.1 1.9 19 3 19H8V21H16V19H21C22.1 19 23 18.1 23 17V5C23 3.89 22.1 3 21 3Z"),
+const iconHtml = (icon) => `<ha-icon icon="${icon}"></ha-icon>`;
+const ICON = {
+  play: "mdi:play",
+  pause: "mdi:pause",
+  prev: "mdi:skip-previous",
+  next: "mdi:skip-next",
+  shuffle: "mdi:shuffle",
+  repeat: "mdi:repeat",
+  repeat_one: "mdi:repeat-once",
+  vol: "mdi:volume-high",
+  muted: "mdi:volume-off",
+  power: "mdi:power",
+  more: "mdi:dots-vertical",
+  music: "mdi:music-note",
+  movie: "mdi:movie",
+  tv: "mdi:television",
 };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -12887,7 +12909,7 @@ class HaMoonMediaPlayerCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return SVG.music;
+    return ICON.music;
   }
 
   static getConfigElement() {
@@ -13091,7 +13113,7 @@ class HaMoonMediaPlayerCard extends MoonCardBase {
   }
 
   get _kindIcon() {
-    return { tv: SVG.tv, movie: SVG.movie, channel: SVG.tv }[this._kind] || SVG.music;
+    return iconHtml({ tv: ICON.tv, movie: ICON.movie, channel: ICON.tv }[this._kind] || ICON.music);
   }
 
   /* ---------------- Aufbau ---------------- */
@@ -13220,12 +13242,12 @@ class HaMoonMediaPlayerCard extends MoonCardBase {
 
     // Tasten
     const a = st.attributes;
-    const btn = (act, svg, title, show = true) => {
+    const btn = (act, icon, title, show = true) => {
       for (const el of mp.querySelectorAll(`[data-act="${act}"]`)) {
         el.hidden = !show;
-        if (el.dataset.svg !== svg) {
-          el.dataset.svg = svg;
-          el.innerHTML = SVG[svg];
+        if (el.dataset.icon !== icon) {
+          el.dataset.icon = icon;
+          el.innerHTML = iconHtml(ICON[icon]);
         }
         el.title = title;
       }
@@ -13372,14 +13394,15 @@ const STYLE = `
   .btn {
     flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
     display: grid; place-items: center; background: transparent; color: var(--primary-text-color); transition: background .15s, transform .1s;
+    --mdc-icon-size: 24px;
   }
-  .btn svg { width: 24px; height: 24px; }
+  .btn ha-icon, .fb ha-icon { display: flex; }
   .btn.sm { width: 32px; height: 32px; color: var(--secondary-text-color); }
-  .btn.sm svg { width: 20px; height: 20px; }
+  .btn.sm { --mdc-icon-size: 20px; }
   .btn.tg.on { color: var(--mc); }
   .btn.play { color: var(--mc); background: color-mix(in srgb, var(--mc) 18%, transparent); }
   .btn.big { width: 52px; height: 52px; background: var(--mc); color: #fff; box-shadow: 0 6px 14px -8px var(--mc); }
-  .btn.big svg { width: 28px; height: 28px; }
+  .btn.big { --mdc-icon-size: 28px; }
   .btn:active { transform: scale(.94); }
   @media (hover: hover) {
     .btn:hover { background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
@@ -13432,7 +13455,8 @@ const STYLE = `
   .fb { display: none; }
   .empty { background: color-mix(in srgb, var(--mc) 20%, var(--card-background-color, #fff)); }
   .empty .fb { display: grid; place-items: center; position: absolute; inset: 0; color: var(--mc); }
-  .fb svg { width: 45%; height: 45%; max-width: 64px; max-height: 64px; }
+  .empty .fb { container-type: size; }
+  .fb ha-icon { --mdc-icon-size: min(45cqmin, 64px); }
   ha-card.idle .art, ha-card.idle .cov { filter: grayscale(.9); opacity: .55; }
 
   /* ---------- Kachel: Cover als Icon ---------- */

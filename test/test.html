@@ -10,12 +10,12 @@
   .grid { display:flex; flex-wrap:wrap; gap:16px; }
   ha-moon-history-card { width: 420px; display:block; }
 </style>
+<script src="mock-icon.js"></script>
 <script>
   // Platzhalter für HA-Elemente
   customElements.define("ha-card", class extends HTMLElement {
     connectedCallback(){ Object.assign(this.style,{background:"#fff",borderRadius:"16px",border:"1px solid #e4ded3"}); }
   });
-  customElements.define("ha-icon", class extends HTMLElement {});
 </script>
 <script type="module" src="../dist/ha-moon-cards.js"></script>
 </head>

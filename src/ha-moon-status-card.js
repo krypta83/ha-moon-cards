@@ -12,6 +12,8 @@
  * categories: [windows, covers, lights]     # welche Tasten erscheinen
  * expand_on: [windows, lights]              # was die Karte aufklappt und als „nicht in Ordnung“ gilt
  * invert_shutters: false                    # true = Cover der Klasse shutter: oben ist gut, gezählt werden geschlossene
+ * windows_icon / windows_icon_open: mdi:window-closed    # eigene Icons je Bereich und Stellung (leer = Icons von HA),
+ *                                          # ebenso covers_icon / covers_icon_open, lights_icon / lights_icon_on
  * collapse: true                            # false = Tasten immer anzeigen
  */
 
@@ -58,16 +60,24 @@ const STRINGS = {
 
 /** Bereiche in der Reihenfolge ihrer Wichtigkeit */
 const CATS = {
-  windows: { icon: "mdi:window-closed-variant", active: "mdi:window-open-variant", color: "orange", word: "open" },
-  covers: { icon: "mdi:roller-shade-closed", active: "mdi:roller-shade", color: "blue", word: "open" },
+  windows: { icon: "mdi:window-closed", active: "mdi:window-open", color: "orange", word: "open" },
+  covers: { icon: "mdi:window-shutter", active: "mdi:window-shutter-open", color: "blue", word: "open" },
   lights: { icon: "mdi:lightbulb-outline", active: "mdi:lightbulb", color: "amber", word: "on" },
 };
 const KEYS = Object.keys(CATS);
+/** Icons von HA je Geräteklasse der Cover: [geschlossen, offen] (sonst Rollladen) */
+const COVER_ICONS = {
+  blind: ["mdi:blinds-horizontal-closed", "mdi:blinds-horizontal"],
+  curtain: ["mdi:curtains-closed", "mdi:curtains"],
+  shade: ["mdi:roller-shade-closed", "mdi:roller-shade"],
+};
 
 /** Cover, die keine Rollos sind */
 const NOT_BLIND = new Set(["garage", "door", "gate", "damper", "window"]);
 const UNREACHABLE = new Set(["unavailable", "unknown"]);
 const INACTIVE = new Set(["off", "closed", ...UNREACHABLE]);
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 class HaMoonStatusCard extends MoonCardBase {
   constructor() {
@@ -191,6 +201,17 @@ class HaMoonStatusCard extends MoonCardBase {
     return h.areas?.[area]?.name || "";
   }
 
+  /** Icon eines Bereichs nach Stellung (offen/an oder zu/aus): eigenes, sonst das von HA */
+  _catIcon(key, open) {
+    const c = this._config;
+    const own = c[`${key}_icon`];
+    const ownOpen = c[`${key}_icon_${key === "lights" ? "on" : "open"}`];
+    if (open ? ownOpen || own : own) return open ? ownOpen || own : own;
+    const cls = key === "covers" ? this._hass.states[this._cats.covers?.all[0]]?.attributes?.device_class : null;
+    const [closed, opened] = COVER_ICONS[cls] || [CATS[key].icon, CATS[key].active];
+    return open ? opened : closed;
+  }
+
   _count(key, n) {
     return `${n} ${this._t[key][n === 1 ? 0 : 1]}`;
   }
@@ -253,7 +274,7 @@ class HaMoonStatusCard extends MoonCardBase {
         const label = `${this._count(key, n)} ${this._t[cat.word]}`;
         const inv = cat.word === "closed"; // umgekehrt: das Icon zeigt weiterhin die wirkliche Stellung
         return `<button class="chip${n ? " on" : ""}" data-cat="${key}" title="${label}" aria-label="${label}" style="--c:${cssColor(def.color)}">
-          <ha-icon icon="${!!n !== inv ? def.active : def.icon}"></ha-icon><span class="n">${n}</span><span class="w">${this._t[key][n === 1 ? 0 : 1]}</span></button>`;
+          <ha-icon icon="${esc(this._catIcon(key, !!n !== inv))}"></ha-icon><span class="n">${n}</span><span class="w">${this._t[key][n === 1 ? 0 : 1]}</span></button>`;
       })
       .join("");
     if (chips.dataset.sig !== html) {
@@ -291,7 +312,7 @@ class HaMoonStatusCard extends MoonCardBase {
     if (!shown.length) return;
     const cards = [];
     for (const key of shown) {
-      if (shown.length > 1) cards.push({ type: "heading", heading: this._t[key][1].replace(/^./, (x) => x.toUpperCase()), icon: CATS[key].icon });
+      if (shown.length > 1) cards.push({ type: "heading", heading: this._t[key][1].replace(/^./, (x) => x.toUpperCase()), icon: this._catIcon(key, false) });
       for (const entity of active.length ? cats[key].active : cats[key].all) {
         const tile = { type: "tile", entity, grid_options: { columns: 6, rows: 1 } };
         if (key === "covers") {
@@ -343,6 +364,12 @@ class HaMoonStatusCardEditor extends MoonEditorBase {
       expand_on: "Karte aufklappen bei",
       invert_shutters: "Rollläden umkehren (Geräteklasse „shutter“)",
       collapse: "Einklappen, wenn alles in Ordnung ist",
+      windows_icon: "Fenster geschlossen",
+      windows_icon_open: "Fenster offen",
+      covers_icon: "Rollos geschlossen",
+      covers_icon_open: "Rollos offen",
+      lights_icon: "Lichter aus",
+      lights_icon_on: "Lichter an",
       title: "Titel (leer = Zuhause)",
       icon: "Icon (leer = je nach Status)",
       color: "Farbe, wenn alles in Ordnung ist",
@@ -377,6 +404,21 @@ class HaMoonStatusCardEditor extends MoonEditorBase {
           pick("covers", { domain: "cover" }),
           pick("lights", { domain: "light" }),
           pick("exclude", [{ domain: "binary_sensor", device_class: "window" }, { domain: "cover" }, { domain: "light" }]),
+        ],
+      },
+      {
+        type: "expandable",
+        name: "",
+        title: "Icons (leer = Icons von Home Assistant)",
+        icon: "mdi:shape-outline",
+        schema: [
+          {
+            type: "grid",
+            name: "",
+            schema: ["windows_icon", "windows_icon_open", "covers_icon", "covers_icon_open", "lights_icon", "lights_icon_on"].map(
+              (name) => ({ name, selector: { icon: {} } })
+            ),
+          },
         ],
       },
       headerSchema({ color: { ui_color: { default_color: "green" } } }),

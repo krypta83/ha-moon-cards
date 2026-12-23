@@ -18,18 +18,14 @@
   .grid > .dh.wide { width: 516px; }
   .grid > .dh.tall { height: 184px; }
 </style>
+<script src="mock-icon.js"></script>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
     constructor(){ super(); this.attachShadow({mode:"open"}).innerHTML = `<style>:host{display:flex;flex-direction:column;box-sizing:border-box;background:var(--card-background-color,#fff);border-radius:12px;border:1px solid #e4ded3}</style><slot></slot>`; }
   });
-  customElements.define("ha-icon", class extends HTMLElement {
-    static get observedAttributes(){ return ["icon"]; }
-    attributeChangedCallback(){ this.innerHTML=`<iconify-icon icon="${this.getAttribute("icon")}" width="${getComputedStyle(this).getPropertyValue("--mdc-icon-size")||20}"></iconify-icon>`; }
-  });
 </script>
 </script>
 <script type="module" src="../dist/ha-moon-cards.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
 </head>
 <body>
 <div class="grid">

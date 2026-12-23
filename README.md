@@ -660,6 +660,9 @@ expand_on: [windows, lights]
 | `expand_on`  | `[windows, lights]`         | Diese Bereiche klappen die Karte auf                                  |
 | `invert_shutters` | `false`                | `true` = Rollos der Geräteklasse `shutter` umgekehrt zählen: offen (oben) ist in Ordnung, gezählt werden die geschlossenen |
 | `collapse`   | `true`                      | `false` = Tasten immer anzeigen                                       |
+| `windows_icon`, `windows_icon_open` | Icons von HA    | Icon der Fenster geschlossen / offen (nur das erste gesetzt = gilt für beide) |
+| `covers_icon`, `covers_icon_open` | Icons von HA nach Geräteklasse | Icon der Rollos geschlossen / offen |
+| `lights_icon`, `lights_icon_on` | Icons von HA        | Icon der Lichter aus / an |
 | `title`, `icon`, `color` | „Zuhause“, je nach Status, `green` | Kopfzeile; `color` gilt, wenn alles in Ordnung ist |
 
 Versteckte Entitäten und solche der Kategorien Konfiguration/Diagnose zählen automatisch nicht mit.

@@ -421,6 +421,7 @@ class HaMoonVehicleCard extends MoonCardBase {
     const charging = this._isCharging();
     const plugged = this._isPlugged();
     card.classList.toggle("charging", charging);
+    this._iconBadge(charging ? "mdi:lightning-bolt" : null);
     // Beim Laden immer die Ladefarbe (übersteuert Kartenfarbe und „niedrig“-Rot)
     card.style.setProperty("--moon-charge", cssColor(c.charging_color || DEFAULTS.charging_color));
     card.classList.toggle("still", c.animate === false);
@@ -764,19 +765,12 @@ const STYLE = `
   }
   @keyframes moon-flow { to { background-position: 17px 0, 0 0; } }
   @keyframes moon-tip { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
-  /* Kopf-Icon: Puls-Ring und Blitz-Plakette */
+  /* Kopf-Icon: Puls-Ring (dazu die Blitz-Plakette aus _iconBadge) */
   ha-card.charging .icon-wrap { animation: moon-ring 2s ease-out infinite; }
   @keyframes moon-ring {
     0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 55%, transparent); }
     100% { box-shadow: 0 0 0 10px transparent; }
   }
-  ha-card.charging .icon-wrap::after {
-    content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M11 15H6l7-14v8h5l-7 14v-8z'/%3E%3C/svg%3E") center / 12px no-repeat, var(--moon-color);
-    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
-    animation: moon-bolt 1.6s ease-in-out infinite;
-  }
-  @keyframes moon-bolt { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
   ha-card.charging.still *, ha-card.charging.still *::after { animation: none !important; }
   @media (prefers-reduced-motion: reduce) { ha-card.charging *, ha-card.charging *::after { animation: none !important; } }
   /* Unbekannt ohne früheren Wert: Platzhalter, der sanft schimmert */

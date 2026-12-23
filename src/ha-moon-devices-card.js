@@ -18,7 +18,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, cssColor,
 } from "./ha-moon-common.js";
 
@@ -104,7 +104,7 @@ class HaMoonDevicesCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.plug;
+    return "mdi:power-plug";
   }
   get _actionEntity() {
     return this._config?.home_entity || this._list[0]?.entity;
@@ -405,7 +405,7 @@ class HaMoonDevicesCard extends MoonCardBase {
         restRow = document.createElement("div");
         restRow.className = "row rest";
         restRow.innerHTML = `
-          <div class="ico">${ICONS.home}</div>
+          <div class="ico"><ha-icon icon="mdi:home"></ha-icon></div>
           <div class="main">
             <div class="line1"><span class="name"></span><span class="val"></span></div>
             <div class="track"><div class="fill"></div></div>
@@ -462,13 +462,11 @@ class HaMoonDevicesCard extends MoonCardBase {
       si.stateObj = st;
       if (d.icon) si.icon = d.icon;
       el.replaceChildren(si);
-    } else if (d.icon) {
-      const hi = document.createElement("ha-icon");
-      hi.setAttribute("icon", d.icon);
-      hi.icon = d.icon;
-      el.replaceChildren(hi);
     } else {
-      el.innerHTML = ICONS.plug;
+      const hi = document.createElement("ha-icon");
+      hi.icon = d.icon || "mdi:power-plug";
+      hi.setAttribute("icon", hi.icon);
+      el.replaceChildren(hi);
     }
   }
 }
@@ -504,7 +502,6 @@ const STYLE = `
     --mdc-icon-size: 20px;
   }
   .row.off .ico { color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
-  .ico svg { width: 20px; height: 20px; }
   .ico ha-state-icon, .ico ha-icon { display: flex; }
   .main { flex: 1; min-width: 0; }
   .line1 { display: flex; align-items: baseline; gap: 8px; }

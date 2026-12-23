@@ -19,7 +19,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema,
   statHtml, interactionsSchema, summaryColorSchema, startOfDay, addDays, toMs, cssColor,
 } from "./ha-moon-common.js";
 
@@ -131,7 +131,7 @@ class HaMoonFlowCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.bolt;
+    return "mdi:lightning-bolt";
   }
   get _actionEntity() {
     const n = this._nodes;
@@ -472,11 +472,11 @@ class HaMoonFlowCard extends MoonCardBase {
     }
     svg += `<circle class="hub" cx="${HUB_X}" cy="${L.hubY}" r="4"/></svg>`;
     const t = this._t;
-    const icon = { solar: ICONS.solar, grid: ICONS.tower, home: ICONS.home, battery: ICONS.battery };
+    const icon = { solar: "mdi:solar-power-variant", grid: "mdi:transmission-tower", home: "mdi:home", battery: "mdi:home-battery" };
     const ownIcon = { grid: c.grid_icon, home: c.home_icon, battery: c.battery_icon };
     const iconOf = (nd) => {
       const own = nd.kind === "solar" ? n.solar[Number(nd.key.slice(5))]?.icon : ownIcon[nd.kind];
-      return own ? `<ha-icon icon="${own}"></ha-icon>` : icon[nd.kind];
+      return `<ha-icon icon="${own || icon[nd.kind]}"></ha-icon>`;
     };
     const names = { grid: t.grid, home: t.home, battery: t.battery };
     let html = svg;
@@ -626,7 +626,6 @@ const STYLE = `
   }
   .node.clickable:hover .circle { background: color-mix(in srgb, var(--c) 18%, var(--card-background-color, #fff)); }
   .ico { color: var(--c); display: flex; width: clamp(16px, 6cqw, 24px); height: clamp(16px, 6cqw, 24px); }
-  .ico svg { width: 100%; height: 100%; }
   .ico ha-icon { --mdc-icon-size: clamp(16px, 6cqw, 24px); display: flex; }
   .val {
     font-size: clamp(10px, 3.3cqw, 13px); font-weight: var(--ha-font-weight-medium, 500);

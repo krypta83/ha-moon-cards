@@ -10,6 +10,7 @@
   .grid { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
   .grid > * { width: 420px; display:block; }
 </style>
+<script src="mock-icon.js"></script>
 <script>
   // ?shift=N verschiebt die Uhr um N Stunden (zum Testen anderer Tageszeiten)
   const SHIFT = Number(new URLSearchParams(location.search).get("shift") || 0) * 3600e3;
@@ -23,7 +24,6 @@
   customElements.define("ha-card", class extends HTMLElement {
     connectedCallback(){ Object.assign(this.style,{display:"flex",background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3"}); }
   });
-  customElements.define("ha-icon", class extends HTMLElement {});
 </script>
 <script type="module" src="../dist/ha-moon-cards.js"></script>
 </head>

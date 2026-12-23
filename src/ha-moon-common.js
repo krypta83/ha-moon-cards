@@ -4,7 +4,7 @@
  * Standard-Interaktionen und Editor-Grundlage für alle ha-moon-* Karten.
  */
 
-export const VERSION = "3.3.0";
+export const VERSION = "3.3.1";
 
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 250;
@@ -87,25 +87,6 @@ export function niceStep(max, targetTicks = 3) {
   return 10 * mag;
 }
 
-/* ---------------- Icons ---------------- */
-
-const svg = (paths) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
-
-export const ICONS = {
-  chart: svg(`<path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V7"/><path d="M17 16v-3"/>`),
-  bolt: svg(`<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>`),
-  sun: svg(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`),
-  clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
-  peak: svg(`<path d="M3 20h18"/><path d="M5 16l4-6 3 3 5-8 2 3"/>`),
-  solar: svg(`<path d="M4.5 13h15l2 7h-19l2-7z"/><path d="M12 13v7M3.5 16.5h17"/><path d="M12 3v2.5M5.6 5.6l1.6 1.6M18.4 5.6l-1.6 1.6M8.5 10a3.5 3.5 0 0 1 7 0"/>`),
-  tower: svg(`<path d="M8 21 12 3l4 18"/><path d="M5 8h14M6.5 13h11M9.5 13 12 8l2.5 5M7.5 21l4.5-8 4.5 8"/>`),
-  battery: svg(`<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M10 3h4M10 11l-1.5 3h7L14 17"/>`),
-  home: svg(`<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>`),
-  plug: svg(`<path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0V8z"/><path d="M12 17v4"/>`),
-  devices: svg(`<rect x="3" y="5" width="12" height="9" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8" width="4" height="11" rx="1"/>`),
-};
-
 /* ---------------- Gemeinsames Design ---------------- */
 
 export const BASE_STYLE = `
@@ -154,7 +135,15 @@ export const BASE_STYLE = `
   .icon-wrap.clickable { cursor: pointer; }
   .icon-wrap.clickable:hover::before { opacity: 0.35; }
   .icon-wrap ha-icon, .icon-wrap ha-state-icon { display: flex; position: relative; }
-  .icon-wrap svg { width: 24px; height: 24px; position: relative; }
+  .i-badge {
+    position: absolute; z-index: 1; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; line-height: 0;
+    color: #fff; background: var(--moon-color); --mdc-icon-size: 12px;
+    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
+    animation: moon-badge 1.6s ease-in-out infinite;
+  }
+  @keyframes moon-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+  @media (prefers-reduced-motion: reduce) { .i-badge { animation: none; } }
 
   /* Schrift analog ha-tile-info */
   .title, .stat-value {
@@ -204,7 +193,6 @@ export const BASE_STYLE = `
     background: var(--card-background-color, #fff);
     color: var(--secondary-text-color);
   }
-  .stat-icon svg { width: 24px; height: 24px; }
   .stat-icon ha-icon { --mdc-icon-size: 24px; display: flex; }
   ha-card.compact .footer .stat-icon { display: none; }
   /* Zusammenfassung ohne Icons: Label und Wert zentriert untereinander */
@@ -580,7 +568,7 @@ export class MoonCardBase extends HTMLElement {
     return this._entity;
   }
   get _fallbackIcon() {
-    return ICONS.chart;
+    return "mdi:chart-bar";
   }
   _onResize() {}
 
@@ -751,18 +739,29 @@ export class MoonCardBase extends HTMLElement {
     }
   }
 
-  _setIcon(el, icon, fallbackSvg) {
+  _setIcon(el, own, fallback) {
     if (!el) return;
+    const icon = own || fallback;
     const key = icon || "";
     if (el.dataset.icon === key && el.firstChild) return;
     el.dataset.icon = key;
-    if (icon) {
-      const hi = document.createElement("ha-icon");
-      hi.icon = icon;
-      hi.setAttribute("icon", icon);
-      el.replaceChildren(hi);
-    } else {
-      el.innerHTML = fallbackSvg;
+    const hi = document.createElement("ha-icon");
+    hi.icon = icon;
+    hi.setAttribute("icon", icon);
+    el.replaceChildren(hi);
+  }
+
+  /** Kleine Plakette unten rechts am Kopf-Icon (z.B. Blitz beim Laden); ohne Icon entfernen.
+   * Nach _applyCommon aufrufen – ein Wechsel des Kopf-Icons ersetzt den Inhalt */
+  _iconBadge(icon) {
+    const wrap = this.shadowRoot.querySelector(".icon-wrap");
+    let b = wrap.querySelector(".i-badge");
+    if (!icon) return void b?.remove();
+    if (!b) {
+      b = document.createElement("span");
+      b.className = "i-badge";
+      b.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
+      wrap.append(b);
     }
   }
 

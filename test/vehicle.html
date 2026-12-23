@@ -12,11 +12,11 @@
   .grid > .mob { width: 360px; }
   .grid > .half { width: 200px; }
 </style>
+<script src="mock-icon.js"></script>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
     constructor(){ super(); this.attachShadow({mode:"open"}).innerHTML = `<style>:host{display:flex;flex-direction:column;box-sizing:border-box;background:var(--card-background-color,#fff);border-radius:12px;border:1px solid #e4ded3}</style><slot></slot>`; }
   });
-  customElements.define("ha-icon", class extends HTMLElement {});
 </script>
 <script type="module" src="../dist/ha-moon-cards.js"></script>
 </head>

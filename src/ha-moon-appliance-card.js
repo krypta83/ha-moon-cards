@@ -509,6 +509,7 @@ class HaMoonApplianceCard extends MoonCardBase {
     dhEl.hidden = true;
     card.classList.toggle("dehumidifier", dh);
     card.classList.toggle("tint", dh && active);
+    this._iconBadge(dh && active ? "mdi:water" : null);
     card.classList.toggle("still", c.animate === false);
     if (dh) {
       root.querySelector(".body").hidden = true;
@@ -721,15 +722,8 @@ const STYLE = `
     0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--moon-color) 55%, transparent); }
     100% { box-shadow: 0 0 0 10px transparent; }
   }
-  ha-card.tint .icon-wrap::after {
-    content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M12 3.8s-6 6.6-6 10.7a6 6 0 0 0 12 0c0-4.1-6-10.7-6-10.7z'/%3E%3C/svg%3E") center / 11px no-repeat, var(--moon-color);
-    box-shadow: 0 0 0 2px var(--card-background-color, var(--ha-card-background, #fff));
-    animation: moon-badge 1.6s ease-in-out infinite;
-  }
-  @keyframes moon-badge { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
-  ha-card.tint.still .icon-wrap, ha-card.tint.still .icon-wrap::after { animation: none; }
-  @media (prefers-reduced-motion: reduce) { ha-card.tint .icon-wrap, ha-card.tint .icon-wrap::after { animation: none; } }
+  ha-card.tint.still .icon-wrap, ha-card.tint.still .i-badge { animation: none; }
+  @media (prefers-reduced-motion: reduce) { ha-card.tint .icon-wrap { animation: none; } }
   ha-card.tint { padding-bottom: 10px; }
   .dh { --c: var(--moon-color); }
   .dh:not(.tiles) .chip { background: none; }
@@ -742,7 +736,7 @@ const STYLE = `
   /* Animation je Gerätetyp, solange es läuft */
   .anim { width: 44px; height: 44px; flex: none; color: var(--moon-color); animation: moon-body-in .35s ease-out both; }
   /* Schmale Karte: Animation statt Icon, gleiche Grösse wie das Icon */
-  .icon-wrap.animated > :not(.icon-anim) { display: none; }
+  .icon-wrap.animated > :not(.icon-anim):not(.i-badge) { display: none; }
   .icon-wrap .icon-anim {
     position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; overflow: hidden;
   }

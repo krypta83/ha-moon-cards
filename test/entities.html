@@ -17,16 +17,12 @@
   .tile i { width:36px; height:36px; border-radius:50%; background:#e8f5e9; }
   .stack { grid-column: span 6; display: flex; flex-direction: column; gap: 8px; }
 </style>
+<script src="mock-icon.js"></script>
 <script>
   customElements.define("ha-card", class extends HTMLElement {
     connectedCallback(){ Object.assign(this.style,{background:"#fff",borderRadius:"12px",border:"1px solid #e4ded3",boxSizing:"border-box"}); }
   });
-  customElements.define("ha-icon", class extends HTMLElement {
-    static get observedAttributes(){ return ["icon"]; }
-    attributeChangedCallback(){ this.innerHTML=`<iconify-icon icon="${this.getAttribute("icon")}" width="${getComputedStyle(this).getPropertyValue("--mdc-icon-size")||20}"></iconify-icon>`; }
-  });
 </script>
-<script src="https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js"></script>
 <script type="module" src="../dist/ha-moon-cards.js"></script>
 </head>
 <body>

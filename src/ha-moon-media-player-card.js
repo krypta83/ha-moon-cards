@@ -56,23 +56,22 @@ const STRINGS = {
   },
 };
 
-const P = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
-const SVG = {
-  play: P("M8 5.1v13.8c0 .8.9 1.3 1.6.8l10.4-6.9a1 1 0 0 0 0-1.6L9.6 4.3C8.9 3.8 8 4.3 8 5.1z"),
-  pause: P("M7 5h3.2v14H7zM13.8 5H17v14h-3.2z"),
-  prev: P("M6 6h2v12H6zm3.5 6 8.5 6V6z"),
-  next: P("M16 6h2v12h-2zM6 18l8.5-6L6 6z"),
-  shuffle: P("M14.83 13.41L13.42 14.82L16.55 17.95L14.5 20H20V14.5L17.96 16.54L14.83 13.41M14.5 4L16.54 6.04L4 18.59L5.41 20L17.96 7.46L20 9.5V4M10.59 9.17L5.41 4L4 5.41L9.17 10.58L10.59 9.17Z"),
-  repeat: P("M17 17H7V14L3 18L7 22V19H19V13H17M7 7H17V10L21 6L17 2V5H5V11H7V7Z"),
-  repeat_one: P("M13 15V9H12L10 10V11H11.5V15M17 17H7V14L3 18L7 22V19H19V13H17M7 7H17V10L21 6L17 2V5H5V11H7V7Z"),
-  vol: P("M14 3.23V5.29C16.89 6.15 19 8.83 19 12S16.89 17.84 14 18.7V20.77C18 19.86 21 16.28 21 12S18 4.14 14 3.23M16.5 12C16.5 10.23 15.5 8.71 14 7.97V16C15.5 15.29 16.5 13.76 16.5 12M3 9V15H7L12 20V4L7 9H3Z"),
-  muted: P("M12 4L9.91 6.09L12 8.18M4.27 3L3 4.27L7.73 9H3V15H7L12 20V13.27L16.25 17.53C15.58 18.04 14.83 18.46 14 18.7V20.77C15.38 20.45 16.63 19.82 17.68 18.96L19.73 21L21 19.73L12 10.73M19 12C19 12.94 18.8 13.82 18.46 14.64L19.97 16.15C20.62 14.91 21 13.5 21 12C21 7.72 18 4.14 14 3.23V5.29C16.89 6.15 19 8.83 19 12M16.5 12C16.5 10.23 15.5 8.71 14 7.97V10.18L16.45 12.63C16.5 12.43 16.5 12.21 16.5 12Z"),
-  power: P("M16.56 5.44L15.11 6.89C16.84 7.94 18 9.83 18 12A6 6 0 0 1 12 18A6 6 0 0 1 6 12C6 9.83 7.16 7.94 8.88 6.88L7.44 5.44C5.36 6.88 4 9.28 4 12A8 8 0 0 0 12 20A8 8 0 0 0 20 12C20 9.28 18.64 6.88 16.56 5.44M13 3H11V13H13"),
-  more: P("M12 16A2 2 0 0 1 14 18A2 2 0 0 1 12 20A2 2 0 0 1 10 18A2 2 0 0 1 12 16M12 10A2 2 0 0 1 14 12A2 2 0 0 1 12 14A2 2 0 0 1 10 12A2 2 0 0 1 12 10M12 4A2 2 0 0 1 14 6A2 2 0 0 1 12 8A2 2 0 0 1 10 6A2 2 0 0 1 12 4Z"),
-  speaker: P("M17 2H7C5.9 2 5 2.9 5 4V20C5 21.1 5.9 22 7 22H17C18.1 22 19 21.1 19 20V4C19 2.9 18.1 2 17 2M12 4C13.1 4 14 4.9 14 6S13.1 8 12 8 10 7.1 10 6 10.9 4 12 4M12 20C9.24 20 7 17.76 7 15S9.24 10 12 10 17 12.24 17 15 14.76 20 12 20M12 12C10.34 12 9 13.34 9 15S10.34 18 12 18 14 16.66 14 15 12.66 12 12 12Z"),
-  music: P("M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17S7.79 21 10 21 14 19.21 14 17V7H18V3H12Z"),
-  movie: P("M18 4L20 8H17L15 4H13L15 8H12L10 4H8L10 8H7L5 4H4C2.9 4 2 4.9 2 6V18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V4H18Z"),
-  tv: P("M21 17H3V5H21M21 3H3C1.89 3 1 3.89 1 5V17C1 18.1 1.9 19 3 19H8V21H16V19H21C22.1 19 23 18.1 23 17V5C23 3.89 22.1 3 21 3Z"),
+const iconHtml = (icon) => `<ha-icon icon="${icon}"></ha-icon>`;
+const ICON = {
+  play: "mdi:play",
+  pause: "mdi:pause",
+  prev: "mdi:skip-previous",
+  next: "mdi:skip-next",
+  shuffle: "mdi:shuffle",
+  repeat: "mdi:repeat",
+  repeat_one: "mdi:repeat-once",
+  vol: "mdi:volume-high",
+  muted: "mdi:volume-off",
+  power: "mdi:power",
+  more: "mdi:dots-vertical",
+  music: "mdi:music-note",
+  movie: "mdi:movie",
+  tv: "mdi:television",
 };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -138,7 +137,7 @@ class HaMoonMediaPlayerCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return SVG.music;
+    return ICON.music;
   }
 
   static getConfigElement() {
@@ -342,7 +341,7 @@ class HaMoonMediaPlayerCard extends MoonCardBase {
   }
 
   get _kindIcon() {
-    return { tv: SVG.tv, movie: SVG.movie, channel: SVG.tv }[this._kind] || SVG.music;
+    return iconHtml({ tv: ICON.tv, movie: ICON.movie, channel: ICON.tv }[this._kind] || ICON.music);
   }
 
   /* ---------------- Aufbau ---------------- */
@@ -471,12 +470,12 @@ class HaMoonMediaPlayerCard extends MoonCardBase {
 
     // Tasten
     const a = st.attributes;
-    const btn = (act, svg, title, show = true) => {
+    const btn = (act, icon, title, show = true) => {
       for (const el of mp.querySelectorAll(`[data-act="${act}"]`)) {
         el.hidden = !show;
-        if (el.dataset.svg !== svg) {
-          el.dataset.svg = svg;
-          el.innerHTML = SVG[svg];
+        if (el.dataset.icon !== icon) {
+          el.dataset.icon = icon;
+          el.innerHTML = iconHtml(ICON[icon]);
         }
         el.title = title;
       }
@@ -623,14 +622,15 @@ const STYLE = `
   .btn {
     flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
     display: grid; place-items: center; background: transparent; color: var(--primary-text-color); transition: background .15s, transform .1s;
+    --mdc-icon-size: 24px;
   }
-  .btn svg { width: 24px; height: 24px; }
+  .btn ha-icon, .fb ha-icon { display: flex; }
   .btn.sm { width: 32px; height: 32px; color: var(--secondary-text-color); }
-  .btn.sm svg { width: 20px; height: 20px; }
+  .btn.sm { --mdc-icon-size: 20px; }
   .btn.tg.on { color: var(--mc); }
   .btn.play { color: var(--mc); background: color-mix(in srgb, var(--mc) 18%, transparent); }
   .btn.big { width: 52px; height: 52px; background: var(--mc); color: #fff; box-shadow: 0 6px 14px -8px var(--mc); }
-  .btn.big svg { width: 28px; height: 28px; }
+  .btn.big { --mdc-icon-size: 28px; }
   .btn:active { transform: scale(.94); }
   @media (hover: hover) {
     .btn:hover { background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
@@ -683,7 +683,8 @@ const STYLE = `
   .fb { display: none; }
   .empty { background: color-mix(in srgb, var(--mc) 20%, var(--card-background-color, #fff)); }
   .empty .fb { display: grid; place-items: center; position: absolute; inset: 0; color: var(--mc); }
-  .fb svg { width: 45%; height: 45%; max-width: 64px; max-height: 64px; }
+  .empty .fb { container-type: size; }
+  .fb ha-icon { --mdc-icon-size: min(45cqmin, 64px); }
   ha-card.idle .art, ha-card.idle .cov { filter: grayscale(.9); opacity: .55; }
 
   /* ---------- Kachel: Cover als Icon ---------- */

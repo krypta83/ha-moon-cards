@@ -65,13 +65,12 @@ function statusOf(st) {
 /** Ladezustand: Android charging/full, iOS Charging/Full, binary_sensor on */
 const isCharging = (st) => !!st && /^(charging|on|true)$/i.test(String(st.state).trim());
 
-/** Liegende Batterie wie am Handy: Füllung nach Stand, beim Laden mit Blitz */
-function batterySvg(v, charging) {
-  const w = Math.max(1.5, Math.round(14 * Math.max(0, Math.min(100, v))) / 100);
-  const bolt = charging
-    ? `<path d="M11.2 1.6 7.4 6.6h2.9l-1 3.8 3.9-5h-2.9z" fill="currentColor" stroke="var(--card-background-color, #fff)" stroke-width="1" stroke-linejoin="round"/>`
-    : "";
-  return `<svg viewBox="0 0 22 12" width="20" height="11" aria-hidden="true"><rect x=".75" y=".75" width="18" height="10.5" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="19.6" y="4" width="1.9" height="4" rx=".9" fill="currentColor"/><rect class="lvl" x="2.75" y="2.75" width="${w}" height="6.5" rx="1.2" fill="currentColor"/>${bolt}</svg>`;
+/** Akku-Icon von HA in 10er-Schritten, beim Laden mit Blitz */
+function batteryIcon(v, charging) {
+  const step = Math.round(Math.max(0, Math.min(100, v)) / 10) * 10;
+  if (charging) return step ? `mdi:battery-charging-${step}` : "mdi:battery-charging-outline";
+  if (v <= 5) return "mdi:battery-alert-variant-outline";
+  return step === 100 ? "mdi:battery" : `mdi:battery-${step}`;
 }
 
 class HaMoonPeopleCard extends MoonCardBase {
@@ -466,7 +465,7 @@ class HaMoonPeopleCard extends MoonCardBase {
       const key = `${Math.round(b.v)}|${b.charging}`;
       if (bi.dataset.key !== key) {
         bi.dataset.key = key;
-        bi.innerHTML = batterySvg(b.v, b.charging);
+        bi.innerHTML = `<ha-icon icon="${batteryIcon(b.v, b.charging)}"></ha-icon>`;
       }
       bat.dataset.level = b.charging ? "charging" : b.v <= 15 ? "low" : b.v <= 35 ? "mid" : "ok";
       bat.querySelector(".pct").textContent = this._compact ? "" : `${Math.round(b.v)} %`;
@@ -545,14 +544,13 @@ const STYLE = `
     font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1;
   }
   .bat[hidden] { display: none; }
-  .bi { display: flex; }
-  .bat[data-level="charging"] .lvl { opacity: .45; }
+  .bi, .bi ha-icon { display: flex; }
   .bat .pct:empty { display: none; }
   .bat[data-level="mid"] { color: var(--warning-color, #ff9800); }
   .bat[data-level="low"] { color: var(--error-color, #db4437); }
   .bat[data-level="charging"] { color: var(--success-color, #2e7d32); }
-  ha-card:not(.still) .bat[data-level="charging"] .lvl { animation: moon-charge 1.6s ease-in-out infinite; }
-  @keyframes moon-charge { 50% { opacity: .15; } }
+  ha-card:not(.still) .bat[data-level="charging"] .bi { animation: moon-charge 1.6s ease-in-out infinite; }
+  @keyframes moon-charge { 50% { opacity: .45; } }
 
   .name {
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
@@ -567,7 +565,7 @@ const STYLE = `
   .empty { grid-column: 1 / -1; padding: 16px 0; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
   @keyframes moon-p-in { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
   .p.enter { animation: moon-p-in .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
-  @media (prefers-reduced-motion: reduce) { .p.enter, .st, .bat .lvl { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .p.enter, .st, .bat .bi { animation: none !important; } }
 `;
 
 /* ---------------- Editor ---------------- */

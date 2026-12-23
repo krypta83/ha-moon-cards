@@ -314,9 +314,9 @@ class HaMoonTemperatureCard extends MoonCardBase {
             .map(
               (r, i) => `
           <div class="row" data-i="${i}" tabindex="0">
-            <div class="r-icon"><span class="ic"></span><span class="badge" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6.75" y="3" width="2.5" height="6.5" rx="1.25"/><circle cx="8" cy="12.25" r="1.4"/></svg></span></div>
+            <div class="r-icon"><span class="ic"></span><span class="badge" hidden><ha-icon icon="mdi:exclamation-thick"></ha-icon></span></div>
             <div class="main">
-              <div class="r-title"><div class="r-name"></div><span class="badge b-inl" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6.75" y="3" width="2.5" height="6.5" rx="1.25"/><circle cx="8" cy="12.25" r="1.4"/></svg></span></div>
+              <div class="r-title"><div class="r-name"></div><span class="badge b-inl" hidden><ha-icon icon="mdi:exclamation-thick"></ha-icon></span></div>
               <div class="r-sec"></div>
               <div class="r-bar"><i></i></div>
             </div>
@@ -538,7 +538,8 @@ const STYLE = `
     box-shadow: 0 0 0 2px var(--ha-card-background, var(--card-background-color, #fff));
   }
   .badge[hidden] { display: none; }
-  .badge svg { width: 16px; height: 16px; fill: currentColor; display: block; }
+  .badge { --mdc-icon-size: 12px; line-height: 0; }
+  .badge ha-icon { display: flex; }
   .main { flex: 1; min-width: 0; }
   .r-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .r-title .r-name { flex: 0 1 auto; min-width: 0; }

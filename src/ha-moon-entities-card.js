@@ -25,7 +25,7 @@
  * show_updated: true                                  # „vor 2 Min.“ rechts im Kopf
  */
 
-import { VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, cssColor } from "./ha-moon-common.js";
+import { VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, cssColor } from "./ha-moon-common.js";
 
 const DEFAULTS = {
   color: "orange",
@@ -114,7 +114,7 @@ class HaMoonEntitiesCard extends MoonCardBase {
     return this._rows[0]?.entity;
   }
   get _fallbackIcon() {
-    return ICONS.devices;
+    return "mdi:devices";
   }
   get _showHead() {
     return this._showHeader;

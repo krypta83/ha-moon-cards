@@ -23,7 +23,7 @@
  */
 
 import {
-  VERSION, ICONS, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema,
+  VERSION, HEADER_HTML, MoonCardBase, MoonEditorBase, headerSchema, interactionsSchema,
   cssColor, startOfDay, addDays, toMs,
 } from "./ha-moon-common.js";
 
@@ -159,7 +159,7 @@ class HaMoonChartCard extends MoonCardBase {
     return STRINGS;
   }
   get _fallbackIcon() {
-    return ICONS.chart;
+    return "mdi:chart-bar";
   }
   get _series() {
     return (this._config?.series || [])
